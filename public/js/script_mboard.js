@@ -7,11 +7,9 @@ const pressTimerPin = 600;
 let postInput;
 let postsDiv;
 let imageSelector;
-let progBarDiv;
-let progBar;
-
-let chatbotIsTyping;
-let photobotIsPainting;
+let boardImageUpload;
+let boardPresence;
+let cleanupBoardKeyboard;
 
 function callMessageBoard(){
     getRequest("./mboard/openBoard", displayMessageBoard);
@@ -19,6 +17,9 @@ function callMessageBoard(){
 };
 
 function displayMessageBoard(content){    
+    if (boardPresence) boardPresence.close();
+    if (cleanupBoardKeyboard) cleanupBoardKeyboard();
+    if (boardImageUpload) boardImageUpload.close();
     divMessageBoard.innerHTML = null;
     divMessageBoard.innerHTML = content;
     openWindows(divMessageBoard);
@@ -43,26 +44,37 @@ function displayMessageBoard(content){
 };
 
 function closeMessageBoard(){
+    if (boardImageUpload) {
+        boardImageUpload.close();
+        boardImageUpload = null;
+    }
+    if (cleanupBoardKeyboard) {
+        cleanupBoardKeyboard();
+        cleanupBoardKeyboard = null;
+    }
+    if (boardPresence) {
+        boardPresence.close();
+        boardPresence = null;
+    }
     hideWindows();
     return;
 };
 
 function mBoardUtilities(){
+    window.onkeydown = null;
     postInput = document.getElementById("postInput");    
     postInput.addEventListener("input",resetAutoLogoutMboard);
     imageSelector = document.getElementById("imageSelector");
     postsDiv = document.getElementById("messageBoardDivPosts");
+    setupBoardTools(divMessageBoard, postsDiv, resetAutoLogoutMboard, './mboard/instructions');
+    boardPresence = setupForumPresence(divMessageBoard, './mboard/presence');
     messageBoardRefreshPosts();
-    imagePreview();
-    createProgressBar();
-    keyboardFocusMboard();
+    boardImageUpload = setupBoardImageUpload(divMessageBoard, './mboard/insertImage', messageBoardRefreshPosts, messageBoardRefreshPostsNoScroll);
+    cleanupBoardKeyboard = setupBoardComposer(postInput);
     preventAutoCloseOnTyping();
     postsDiv.addEventListener('touchstart', (e) => {postContextMenu(e)});
     postsDiv.addEventListener('mousedown', (e) => {postContextMenu(e)});
     postInput.maxLength = PostLengthMax;
-    postInput.addEventListener("keydown",postLenghthCheck);
-    postInput.addEventListener("change",postLenghthCheck);
-    postInput.addEventListener("paste",postLenghthCheck);
     window.addEventListener('popstate', function() {
         divMessageBoard.innerHTML = null;
         closeMessageBoard();
@@ -169,90 +181,6 @@ function postContextMenu(e){
             };
         };
     },pressTimerTime);
-};
-
-function postLenghthCheck(){
-    calculateHeight();
-    if(postInput.value.length >= (PostLengthMax)){
-        document.getElementById("mboardSend").style.display="none";
-        document.getElementById("mboardSendError").style.display="block";
-    }else{
-        document.getElementById("mboardSend").style.display="block";
-        document.getElementById("mboardSendError").style.display="none";
-    }
-};
-
-//-------------
-var calculateContentHeight = function( ta, scanAmount ) {
-    var origHeight = ta.style.height,
-        height = ta.offsetHeight,
-        scrollHeight = ta.scrollHeight,
-        overflow = ta.style.overflow;
-    /// only bother if the ta is bigger than content
-    if ( height >= scrollHeight ) {
-        /// check that our browser supports changing dimension
-        /// calculations mid-way through a function call...
-        ta.style.height = (height + scanAmount) + 'px';
-        /// because the scrollbar can cause calculation problems
-        ta.style.overflow = 'hidden';
-        /// by checking that scrollHeight has updated
-        if ( scrollHeight < ta.scrollHeight ) {
-            /// now try and scan the ta's height downwards
-            /// until scrollHeight becomes larger than height
-            while (ta.offsetHeight >= ta.scrollHeight) {
-                ta.style.height = (height -= scanAmount)+'px';
-            }
-            /// be more specific to get the exact height
-            while (ta.offsetHeight < ta.scrollHeight) {
-                ta.style.height = (height++)+'px';
-            }
-            /// reset the ta back to it's original height
-            ta.style.height = origHeight;
-            /// put the overflow back
-            ta.style.overflow = overflow;
-            return height;
-        }
-    } else {
-        return scrollHeight;
-    }
-}
-
-var calculateHeight = function() {
-    var textDiv = document.getElementById("postInputDiv")
-    var ta = document.getElementById("postInput"),
-        style = (window.getComputedStyle) ?
-            window.getComputedStyle(ta) : ta.currentStyle,
-        
-        // This will get the line-height only if it is set in the css,
-        // otherwise it's "normal"
-        taLineHeight = parseInt(style.lineHeight, 10),
-        // Get the scroll height of the textarea
-        taHeight = calculateContentHeight(ta, taLineHeight),
-        // calculate the number of lines
-        numberOfLines = Math.ceil(taHeight / taLineHeight);
-
-
-    // document.getElementById("lines").innerHTML = "there are " +
-    //     numberOfLines + " lines in the text area";
-    // console.log(taLineHeight);
-    // console.log(taHeight);
-    // console.log(numberOfLines);
-    // textDiv.style.bottom = 50 + (numberOfLines)+"px";
-    // console.log(textDiv.style.bottom);
-    ta.style.height = (numberOfLines * 20)+"px";
-};
-
-function keyboardFocusMboard(){
-    if(document.getElementById("postInput") != null){
-    window.onkeydown = function () { postInput.focus(); };
-    postInput.addEventListener("keypress", function(event) {        
-        if (event.key === "Enter") {            
-            event.preventDefault();
-            document.getElementById("mboardSend").click();
-        }
-    });
-    }
-        return;
 };
 
 function preventAutoCloseOnTyping(){
@@ -377,103 +305,34 @@ function postImgFull(imgSrc){
         // let imageWindow = document.createElement('div');
         // let image = document.createElement('img');
         // image.src = imgSrc;
-        imgSrc = imgSrc.replace('/img','');
         panel.remove();
-        window.open(imgSrc,'Image','width=image.style.width,height=image.style.height,resizable=1');
+        openBoardImage(divMessageBoard, imgSrc);
         return;
     },pressTimerPin);
 };
 
 function postSend(){
-    var ta = document.getElementById("postInput");
-    ta.style.height = "40px"
     if (postInput.value == "" && imageSelector.files[0]==null){return;};
-    let img;
+    boardPresence.stop();
     let post = postInput.value;
     if(imageSelector.files[0]!=null){        
-        img = imageSelector.files[0].name;
-        postSendImage();
+        boardImageUpload.send();
         return;
     }
     let postJSON = JSON.stringify({
-        'post': post,
-        'img': img
+        'post': post
     });    
     postInput.value = "";
-    imageSelector.value = "";
-    imageCancel();
-    imagePreview();
+    resizeBoardComposer(postInput);
     postRequest('./mboard/insertPost', window.parent.messageBoardRefreshPosts, postJSON);
     scrollPosts();
     return;    
 };
 
-function postSendImage(){
-    if (postInput.value == "" && imageSelector.files[0]==null){return;};
-    let post = postInput.value;
-    const formData = new FormData();    
-    formData.append("img",imageSelector.files[0]);
-    formData.append("post",post);
-    var req = new XMLHttpRequest();       
-    req.upload.addEventListener("progress", updateProgress);
-    req.open("POST", "./mboard/insertImage");
-    req.send(formData);
-    postInput.value = "";
-    imageSelector.value = "";
-    imageCancel();
-    imagePreview();
-    return;
-};
-
-function resetProgressBar(){
-    progBar.style.width = "0px";
-};
-
-function updateProgress(e){
-    progBar.style.width = (((e.loaded/e.total)*100))+ "%";
-    if((e.loaded/e.total)==1){        
-        setTimeout(resetProgressBar,2000);
-    };
-};
-
-function createProgressBar(){
-    progBarDiv = document.getElementById("progBarDiv");
-    progBar = document.getElementById("progBar");
-    progBarDiv.className = "progressBarDiv";
-    progBar.className = "progressBar";
-};
-
-function imagePreview(){
-    var postImg = document.getElementById('postImgPreview');
-    var imageAddButton = document.getElementById('imageAddButton');
-    var imageRemoveButton = document.getElementById('imageRemoveButton');
-    postImg.style.display = "none";
-    imageSelector.addEventListener('change', function() {
-        if (this.files && this.files[0]) {
-            imageAddButton.style.display = "block";
-            imageRemoveButton.style.display = "none";
-            postImg.onload = () => {
-                URL.revokeObjectURL(postImg.src);
-                imageAddButton.style.display = "none";
-                imageRemoveButton.style.display = "block";
-            }
-            postImg.src = URL.createObjectURL(this.files[0]);
-            postImg.style.display = "block";            
-        }
-    });
-};
-
-function imageCancel(){
-    var postImg = document.getElementById('postImgPreview');
-    postImg.style.display = "none";
-    imageSelector.value = "";
-    imageAddButton.style.display = "block";
-    imageRemoveButton.style.display = "none";
-};
-
 function messageBoardRefreshPosts(){
-    if(document.getElementById("messageBoardDivPosts") != null){
-        getRequest("./mboard/reloadPosts", displayPostsInDiv);
+    const posts = document.getElementById("messageBoardDivPosts");
+    if(posts != null){
+        refreshBoardPosts(posts, "./mboard/reloadPosts", displayPostsInDiv);
         scrollPosts();
         return;
     }else{        
@@ -482,8 +341,9 @@ function messageBoardRefreshPosts(){
 };
 
 function messageBoardRefreshPostsNoScroll(){
-    if(document.getElementById("messageBoardDivPosts") != null){
-        getRequest("./mboard/reloadPosts", displayPostsInDivNoScroll);        
+    const posts = document.getElementById("messageBoardDivPosts");
+    if(posts != null){
+        refreshBoardPosts(posts, "./mboard/reloadPosts", displayPostsInDivNoScroll);
         return;
     }else{        
         return;
@@ -519,108 +379,4 @@ function scrollPosts(){
     postsDiv.scrollHeight;postsDiv.style = "scroll-behavior: smooth";
     setTimeout(() => {postsDiv.scrollTop = postsDiv.scrollHeight;},250);    
     setTimeout(() => {postsDiv.scrollTop = postsDiv.scrollHeight;postsDiv.style = "scroll-behavior: auto";}, 500);
-};
-
-function otherSideIsTyping(act){
-
-    if(chatbotIsTyping == 1){return;};
-    if(photobotIsPainting == 1){return;};
-
-    let placeholder = "";
-    let placeholderDefault = messageUi.mBoardPlaceHolder;    
-    let inputElement = document.getElementById("postInput");
-
-    if(act==1){
-        
-        chatbotIsTyping = 1;
-        let i = 0;
-        const txt = messageUi.otherSideIsTypingMessage;
-        let speed = Math.random() * (500 - 90) + 90;    
-
-        function type(){        
-            if(chatbotIsTyping==0){return;};
-            placeholder = txt.substring(0,i+1);
-            if(inputElement != null){
-                inputElement.setAttribute("placeholder",placeholder);
-            };            
-            i++;
-            speed = Math.random() * (500 - 90) + 90;
-            if(i>=txt.length){
-                placeholder = "";
-                i=11;
-            };
-            setTimeout(type,speed);            
-            };
-            setTimeout(() => {
-                type()
-            },1500);
-    };
-    if(act==2){
-        
-        photobotIsPainting = 1;
-        let i = 0;
-        const txt = messageUi.photobotIsPainting;
-        let speed = Math.random() * (500 - 90) + 90;        
-
-        function type(){        
-            if(photobotIsPainting==0){return;};
-            placeholder = txt.substring(0,i+1);
-            if(inputElement != null){
-                inputElement.setAttribute("placeholder",placeholder);
-            };
-            i++;
-            speed = Math.random() * (500 - 90) + 90;
-            if(i>=txt.length){
-                let rndStart = Math.random() * 12;
-                placeholder = "";
-                i=rndStart;
-            };
-            setTimeout(type,speed);            
-            };
-            setTimeout(() => {
-                type()
-            },1500);
-    };
-    if(act==3){
-        
-        photobotIsPainting = 1;
-        let i = 0;
-        const txt = messageUi.photobotIsPaintingPainting;
-        let speed = Math.random() * (500 - 90) + 90;        
-
-        function type(){        
-            if(photobotIsPainting==0){return;};
-            placeholder = txt.substring(0,i+1);
-            if(inputElement != null){
-                inputElement.setAttribute("placeholder",placeholder);
-            };
-            i++;
-            speed = Math.random() * (500 - 90) + 90;
-            if(i>=txt.length){
-                let rndStart = Math.random() * 12;
-                placeholder = "";
-                i=rndStart;
-            };
-            setTimeout(type,speed);            
-            };
-            setTimeout(() => {
-                type()
-            },1500);
-    };
-    if(act==0){
-        if(inputElement != null){
-            inputElement.setAttribute("placeholder",placeholderDefault);
-        }
-        return;
-    };
-    return;
-};
-
-function otherSideIsNotTyping(){
-    chatbotIsTyping = 0;
-    photobotIsPainting = 0;    
-};
-
-function photobotIsNotPainting(){
-    chatbotIsTyping = 0;    
 };

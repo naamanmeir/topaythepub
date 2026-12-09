@@ -4,7 +4,7 @@ exports.buildHtml = function (message) {
         `    
         <div class="topMenuDiv">
             <div id="conIndic" class="connectionIndic conOk"></div>
-            <div id="userPageButton" class="userPageHidden"></div>
+            <button type="button" id="userPageButton" class="userPageHidden"></button>
             <div id="userIndic" class="userIndicInsert"></div>
         </div>
     `;

@@ -83,10 +83,20 @@ function navtab(select, buttonEl) {
     }
     document.getElementById(select).style.display = "block";
     const buttons = document.querySelectorAll(".manageNavBtn[data-target]");
-    buttons.forEach(btn => btn.classList.remove("is-active"));
+    buttons.forEach(btn => {
+        btn.classList.remove("is-active");
+        btn.setAttribute('aria-pressed', 'false');
+    });
     const targetBtn = buttonEl || document.querySelector(`.manageNavBtn[data-target="${select}"]`);
     if (targetBtn) {
         targetBtn.classList.add("is-active");
+        targetBtn.setAttribute('aria-pressed', 'true');
+    }
+    if (select === 'chatbot') loadBotConfig();
+    setManageStatusActive(select === 'manage');
+    if (select === 'manage') {
+        loadUsageStatus();
+        loadSystemStatus();
     }
 };
 
@@ -206,7 +216,7 @@ function searchQuery(query, dest) {
     };
     if (query != "") {
         query = JSON.stringify(query);
-        xhttp.open("POST", "./manage/searchNameManage/" + query, true);
+        xhttp.open("POST", "/manage/searchNameManage/" + query, true);
         xhttp.send();
     } else {
         clients = null;
@@ -310,7 +320,7 @@ function userSearchMessage(select) {
 
 function getUserDetailsById() {
     console.log(clientId);
-    xhttp.open("POST", "./manage/getUserDetails/" + clientId, true);
+    xhttp.open("POST", "/manage/getUserDetails/" + clientId, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -346,7 +356,7 @@ function editClient(field, value) {
         value = document.getElementById(value).value;
         // console.log(field,value);
         let data = [clientId, field, value];
-        xhttp.open("POST", "./manage/editClientFields/" + data, true);
+        xhttp.open("POST", "/manage/editClientFields/" + data, true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -360,7 +370,7 @@ function editClient(field, value) {
 function clientDeleteLastOrder() {
     if (clientId == null || clientId == "") { return };
     if (window.confirm("למחוק רשימה אחרונה של משתמש?")) {
-        xhttp.open("POST", "./manage/deleteLastOrder/" + clientId, true);
+        xhttp.open("POST", "/manage/deleteLastOrder/" + clientId, true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -374,7 +384,7 @@ function clientDeleteLastOrder() {
 
 function clientGetOrderHistory() {
     if (clientId == null) { return };
-    xhttp.open("POST", "./manage/getUserOrders/" + clientId, true);
+    xhttp.open("POST", "/manage/getUserOrders/" + clientId, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -410,9 +420,7 @@ function clientOrderHistory(data) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:larger");
     table.setAttribute("class", "tableStyle");
-    var clientHistorytableWindow = window.open("", "טבלת חיובים", "width=1000, height=800, dir=rtl");
-    clientHistorytableWindow.document.write();
-    clientHistorytableWindow.document.appendChild(table);
+    openStaffTable(table, "טבלת חיובים");
 };
 
 function editLog(text) {
@@ -450,7 +458,7 @@ function insertName() {
     newName.value = '';
     newNick.value = '';
     newNumber.value = '';
-    xhttp.open("POST", "./manage/insertClient/" + newData, true);
+    xhttp.open("POST", "/manage/insertClient/" + newData, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -471,7 +479,7 @@ function deleteClient() {
     if (clientId == null || clientId == '') { return };
     if (window.confirm("למחוק את " + clientName + " ?")) {
         if (window.confirm("בטוח בטוח " + clientName + "," + clientNick + "," + clientId + " ???")) {
-            xhttp.open("POST", "./manage/deleteClient/" + clientId, true);
+            xhttp.open("POST", "/manage/deleteClient/" + clientId, true);
             xhttp.send();
         }
     }
@@ -516,7 +524,7 @@ function normalizeImageFilename(imagePath) {
     if (!imagePath) {
         return "";
     }
-    return imagePath.replace(/^img\/items\//, "");
+    return imagePath.replace(/^\/?img\/items\//, "");
 }
 
 function buildProductRow(product) {
@@ -579,9 +587,17 @@ function buildProductRow(product) {
     imageCell.dataset.label = "תמונה";
     const image = document.createElement("img");
     image.className = "productImageThumb";
-    image.src = product.itemimgpath || "";
-    image.alt = product.itemname || "product";
-    imageCell.appendChild(image);
+    if (product.itemimgpath) {
+        image.src = "/img/items/" + encodeURIComponent(normalizeImageFilename(product.itemimgpath));
+    }
+    image.alt = "";
+    const imageButton = document.createElement("button");
+    imageButton.type = "button";
+    imageButton.className = "product-image-button";
+    imageButton.setAttribute("aria-label", "שינוי תמונה: " + (product.itemname || "מוצר"));
+    imageButton.appendChild(image);
+    imageButton.addEventListener("click", () => openProductImagePicker(row));
+    imageCell.appendChild(imageButton);
 
     const actionsCell = document.createElement("div");
     actionsCell.className = "cell actionsCell";
@@ -771,7 +787,7 @@ function updateProductRow(row, silent) {
 
 function sendProductUpdate(data, silent) {
     const req = new XMLHttpRequest();
-    req.open("POST", "./manage/editProduct/" + data, true);
+    req.open("POST", "/manage/editProduct/" + data, true);
     req.send();
     req.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -834,6 +850,85 @@ function undoProductChange(row, prevState) {
     updateProductRow(row, true);
 }
 
+function openProductImagePicker(row) {
+    const dialog = document.getElementById("productImageDialog");
+    if (dialog.dataset.saving) {
+        document.getElementById("productsEditLog").textContent = "עדכון תמונה מתבצע";
+        return;
+    }
+    const options = document.getElementById("productImageOptions");
+    const error = document.getElementById("productImageError");
+    options.replaceChildren();
+    error.textContent = "";
+    const images = document.querySelectorAll("#imgDiv .imgSelector");
+    if (!images.length) {
+        error.textContent = "אין תמונות זמינות לבחירה";
+    }
+    images.forEach(source => {
+        const button = source.cloneNode(true);
+        const selected = source.dataset.filename === normalizeImageFilename(row.dataset.image);
+        button.classList.toggle("selected", selected);
+        button.setAttribute("aria-pressed", String(selected));
+        button.addEventListener("click", () => saveProductImage(row, source.dataset.filename, false));
+        options.appendChild(button);
+    });
+    dialog.showModal();
+}
+
+async function saveProductImage(row, filename, isUndo) {
+    const dialog = document.getElementById("productImageDialog");
+    const error = document.getElementById("productImageError");
+    const log = document.getElementById("productsEditLog");
+    const previous = normalizeImageFilename(row.dataset.image);
+    if (filename === previous) {
+        if (dialog.open) dialog.close();
+        return;
+    }
+    const controls = Array.from(row.querySelectorAll("input, button"));
+    const disabled = controls.map(control => control.disabled);
+    controls.forEach(control => { control.disabled = true; });
+    dialog.dataset.saving = "true";
+    dialog.querySelectorAll("button").forEach(button => { button.disabled = true; });
+    error.textContent = "";
+    let failureMessage = "לא ניתן לעדכן את תמונת המוצר";
+    try {
+        const response = await fetch("/manage/product-image/" + encodeURIComponent(row.dataset.id), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filename })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+            failureMessage = result.message || failureMessage;
+            throw new Error(failureMessage);
+        }
+        const imagePath = "img/items/" + filename;
+        row.dataset.image = imagePath;
+        row.querySelector(".productImageThumb").src = "/img/items/" + encodeURIComponent(filename);
+        const product = products.find(item => String(item.itemid) === row.dataset.id);
+        if (product) product.itemimgpath = imagePath;
+        const currentRow = Array.from(document.querySelectorAll("#productsTableBody .productsRow"))
+            .find(item => item.dataset.id === row.dataset.id);
+        if (currentRow && currentRow !== row) {
+            currentRow.dataset.image = imagePath;
+            currentRow.querySelector(".productImageThumb").src = "/img/items/" + encodeURIComponent(filename);
+        }
+        log.textContent = result.message;
+        if (dialog.open) dialog.close();
+        if (!isUndo) {
+            showUndoToast("תמונת המוצר עודכנה", () => saveProductImage(row, previous, true));
+        }
+    } catch (err) {
+        console.error("Error updating product image:", err);
+        if (dialog.open) error.textContent = failureMessage;
+        log.textContent = failureMessage;
+    } finally {
+        controls.forEach((control, index) => { control.disabled = disabled[index]; });
+        delete dialog.dataset.saving;
+        dialog.querySelectorAll("button").forEach(button => { button.disabled = false; });
+    }
+}
+
 function toggleHideOutOfStock(input) {
     hideOutOfStock = input.checked;
     renderProductRows(products);
@@ -869,17 +964,15 @@ function quickAddProduct() {
 }
 
 function getDefaultImageFilename() {
-    const firstImage = document.querySelector("#imgDiv img");
-    if (!firstImage) {
-        return "";
-    }
-    const src = firstImage.getAttribute("src") || "";
-    return normalizeImageFilename(src);
+    const firstImage = document.querySelector("#imgDiv .imgSelector");
+    return firstImage ? firstImage.dataset.filename : "";
 }
 
 function scrollToImagePicker() {
     const imgDiv = document.getElementById("imgDiv");
     if (imgDiv) {
+        document.querySelector(".addProduct").open = true;
+        imgDiv.closest("details").open = true;
         imgDiv.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 }
@@ -887,6 +980,7 @@ function scrollToImagePicker() {
 function scrollToAddProduct() {
     const addProduct = document.querySelector('.addProduct');
     if (addProduct) {
+        addProduct.open = true;
         addProduct.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 }
@@ -899,7 +993,7 @@ function deleteProductById(id, name) {
         return;
     }
     const req = new XMLHttpRequest();
-    req.open("POST", "./manage/deleteProduct/" + id, true);
+    req.open("POST", "/manage/deleteProduct/" + id, true);
     req.send();
     req.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -918,7 +1012,7 @@ async function getAllData(scope) {
     let itemsBought;
     // itemsBought = await this.getItemsBought().then((buys) => {return (buys)});   
     // console.log(itemsBought);
-    xhttp.open("POST", "./manage/getAllData/" + scope, true);
+    xhttp.open("POST", "/manage/getAllData/" + scope, true);
     xhttp.send();
     xhttp.onreadystatechange = async function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -943,23 +1037,26 @@ async function getAllData(scope) {
 
 async function getItemImagesAsHtml(){
     console.log('GET IMAGES');
-    getRequest('./manage/getItemImgs/', window.parent.displayItemImagesInDiv,null);
+    getRequest('/manage/getItemImgs/', window.parent.displayItemImagesInDiv,null);
     return;
 };
 
 function displayItemImagesInDiv(content){    
     let imgDiv = document.getElementById('imgDiv');
     imgDiv.innerHTML = content;
-    const firstImage = imgDiv.querySelector('.imgSelector');
-    if (firstImage && !imgSelect) {
-        const filename = firstImage.id.replace('image-', '');
-        setSelectedImage(firstImage, filename);
+    const images = imgDiv.querySelectorAll('.imgSelector');
+    images.forEach(image => {
+        image.addEventListener('click', () => setSelectedImage(image, image.dataset.filename));
+    });
+    const selected = Array.from(images).find(image => image.dataset.filename === imgSelect) || images[0];
+    if (selected) {
+        setSelectedImage(selected, selected.dataset.filename);
     }
     return;
 }
 
 async function getItemsBought() {
-    xhttp.open("GET", "./manage/getItemsBought/", false);
+    xhttp.open("GET", "/manage/getItemsBought/", false);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -971,7 +1068,7 @@ async function getItemsBought() {
 };
 
 async function getProducts() {
-    xhttp.open("GET", "./manage/getProducts/", true);
+    xhttp.open("GET", "/manage/getProducts/", true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -1001,18 +1098,14 @@ async function getProducts() {
 
 
 let imgSelect;
-function imgClickSelect(img, imgId) {
-    const imgEl = document.getElementById(imgId);
-    if (!imgEl) {
-        return;
-    }
-    setSelectedImage(imgEl, img);
-}
-
 function setSelectedImage(imgEl, filename) {
-    const images = document.querySelectorAll(".imgSelector");
-    images.forEach(element => element.classList.remove("selected"));
+    const images = document.querySelectorAll("#imgDiv .imgSelector");
+    images.forEach(element => {
+        element.classList.remove("selected");
+        element.setAttribute("aria-pressed", "false");
+    });
     imgEl.classList.add("selected");
+    imgEl.setAttribute("aria-pressed", "true");
     imgSelect = filename;
     updateSelectedImageLabel(filename);
 }
@@ -1037,7 +1130,7 @@ function insertProduct() {
     newItem.value = '';
     newPrice.value = '';
     if (window.confirm("להכניס מוצר?")) {
-        xhttp.open("POST", "./manage/insertProduct/" + newData, true);
+        xhttp.open("POST", "/manage/insertProduct/" + newData, true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -1058,7 +1151,7 @@ function productImageUploadSend(){
     formData.append("img",imageSelector.files[0]);
     var req = new XMLHttpRequest();       
     req.upload.addEventListener("progress", updateProgress);
-    req.open("POST", "./manage/uploadItemImg");
+    req.open("POST", "/manage/uploadItemImg");
     req.send(formData);
     imageSelector.value = "";
     imageCancel();
@@ -1128,10 +1221,10 @@ function openInfotables() {
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
             console.log(this.response);
-            window.open("./manage/infotables", "_blank");
+            window.open("/manage/infotables", "_blank");
         }
     };
-    xhttp.open("GET", "./manage/infotables", false);
+    xhttp.open("GET", "/manage/infotables", false);
     xhttp.send();
 };
 
@@ -1160,9 +1253,7 @@ function showOrdersTable(data) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:larger");
     table.setAttribute("class", "tableStyle");
-    var tableWindow = window.open("", "טבלת חיובים", "width=1000, height=800, dir=rtl");
-    tableWindow.document.write();
-    tableWindow.document.appendChild(table);
+    openStaffTable(table, "טבלת חיובים");
 };
 
 function showClientsTable(data) {
@@ -1190,9 +1281,7 @@ function showClientsTable(data) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:larger");
     table.setAttribute("class", "tableStyle");
-    var tableWindow = window.open("", "טבלת חיובים", "width=1000, height=800, dir=rtl");
-    tableWindow.document.write();
-    tableWindow.document.appendChild(table);
+    openStaffTable(table, "טבלת חיובים");
 };
 
 function showAccountTable(data, itemsBought) {
@@ -1240,15 +1329,12 @@ function showAccountTable(data, itemsBought) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:xx-large");
     table.setAttribute("class", "tableStyle");
-    var tableWindow = window.open("", "טבלת חיובים", "width=1000, height=800, dir=rtl");
-    tableWindow.document.write();
-    div.appendChild(table);
-    tableWindow.document.appendChild(div);
+    openStaffTable(table, "טבלת חיובים");
 };
 
 function backupTable() {
     if (window.confirm("לייצר גיבוי חדש לטבלת המשתמשים?")) {
-        xhttp.open("POST", "./manage/backupTable/", true);
+        xhttp.open("POST", "/manage/backupTable/", true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -1263,7 +1349,7 @@ function backupTable() {
 function requestReportArchive() {
     let selectBar = document.getElementById("reportArchive");
     data = selectBar.value;
-    xhttp.open("POST", "./manage/requestReportArchive/" + data, true);
+    xhttp.open("POST", "/manage/requestReportArchive/" + data, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -1275,7 +1361,7 @@ function requestReportArchive() {
 };
 
 function getReportArchiveList() {
-    xhttp.open("GET", "./manage/getListOfArchiveReport/", true);
+    xhttp.open("GET", "/manage/getListOfArchiveReport/", true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -1297,7 +1383,7 @@ function getReportArchiveList() {
 
 function resetAfterReport() {
     if (window.confirm("פעולה זו תנקה נתונים לאחר הפקת דוח דו חודשי")) {
-        xhttp.open("GET", "./manage/resetClientsDataAfterRead/", true);
+        xhttp.open("GET", "/manage/resetClientsDataAfterRead/", true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -1310,7 +1396,7 @@ function resetAfterReport() {
 
 function removeOldBackups() {
     if (window.confirm("זה כאילו למחוק את כל הגיבויים עד עכשיו לא ללחוץ סתם")) {
-        xhttp.open("GET", "./manage/removeOldBackups/", true);
+        xhttp.open("GET", "/manage/removeOldBackups/", true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -1364,13 +1450,19 @@ function login(name) {
     };
     if (name != "") {
         name = JSON.stringify(name);
-        xhttp.open("POST", "./manage/searchNameManage/" + name, true);
+        xhttp.open("POST", "/manage/searchNameManage/" + name, true);
         xhttp.send();
     };
 };
 
 window.addEventListener('load', loadUtiliti, false);
 function loadUtiliti() {
+    navtab('products');
+    const imageDialog = document.getElementById('productImageDialog');
+    document.getElementById('closeProductImageDialog').addEventListener('click', () => imageDialog.close());
+    imageDialog.addEventListener('cancel', event => {
+        if (imageDialog.dataset.saving) event.preventDefault();
+    });
     setTimeout(function () {
         getReportArchiveList();
     }, 100);
@@ -1378,7 +1470,6 @@ function loadUtiliti() {
         getProducts();
     }, 400);    
     setTimeout(function () {
-        connectedTerminalsStatus();
         imagePreview();
         createProgressBar();
     }, 800);
@@ -1422,7 +1513,7 @@ function loadThemeSelection() {
     if (!select) {
         return;
     }
-    getRequest("./manage/ui-config", function (response) {
+    getRequest("/manage/ui-config", function (response) {
         try {
             const data = JSON.parse(response);
             select.value = data.theme || 'default';
@@ -1455,7 +1546,7 @@ function loadThemeSelection() {
                 scrollLocation.value = data.scrollLocation || 'bottom';
             }
             if (scrollTextColor) {
-                scrollTextColor.value = data.scrollTextColor || 'default';
+                scrollTextColor.value = data.scrollTextColorCustom ? 'custom' : (data.scrollTextColor || 'default');
             }
             if (scrollTextColorCustom) {
                 scrollTextColorCustom.value = data.scrollTextColorCustom || '#f09e06';
@@ -1627,7 +1718,7 @@ function loadBackgroundImages() {
     if (!gallery) {
         return;
     }
-    getRequest("./manage/background-images", function (response) {
+    getRequest("/manage/background-images", function (response) {
         try {
             const data = JSON.parse(response);
             backgroundImages = Array.isArray(data) ? data : [];
@@ -1643,7 +1734,7 @@ function loadBackgroundFolders() {
     if (!list) {
         return;
     }
-    getRequest("./manage/background-folders", function (response) {
+    getRequest("/manage/background-folders", function (response) {
         try {
             const data = JSON.parse(response);
             backgroundFolders = Array.isArray(data) ? data : [];
@@ -1951,19 +2042,53 @@ function attachScrollDelayHandlers(sliderEl, labelEl) {
 
 let displayMessagesList = [];
 
-function loadDisplayMessages() {
+function managePostImageUrl(post) {
+    if (post.img == null || post.img === '' || String(post.img) === '0') return null;
+    try {
+        const image = JSON.parse(post.img);
+        if (typeof image !== 'string') throw new Error('Invalid image name');
+        const photobot = image.startsWith('../photobot/');
+        const name = photobot ? image.slice('../photobot/'.length) : image;
+        if (!name || name === '.' || name === '..' || /[\/\\]/.test(name)) throw new Error('Invalid image name');
+        const folder = photobot ? '/photobot/' : Number(post.user) === 77 ? '/qrCode/' : '/posts/';
+        return folder + encodeURIComponent(name);
+    } catch (error) {
+        console.error('Invalid post image:', error);
+        return '';
+    }
+}
+
+async function displayMessageRequest(url, payload) {
+    try {
+        const options = payload === undefined ? {} : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        };
+        const response = await fetch(url, options);
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return await response.json();
+    } catch (error) {
+        console.error('Display message request failed:', error);
+        document.getElementById('displayMessagesLog').textContent = 'לא ניתן לשמור או לטעון הודעות. נסו שוב.';
+        throw error;
+    }
+}
+
+async function loadDisplayMessages() {
     const table = document.getElementById("displayMessagesTable");
     if (!table) {
         return;
     }
-    getRequest("./manage/message-board/posts", function (response) {
-        try {
-            displayMessagesList = JSON.parse(response) || [];
-        } catch (error) {
-            displayMessagesList = [];
-        }
+    try {
+        const response = await displayMessageRequest("/manage/message-board/posts");
+        if (!Array.isArray(response)) throw new Error('Invalid message list');
+        displayMessagesList = response;
         renderDisplayMessages();
-    }, null);
+    } catch (error) {
+        console.error('Unable to render display messages:', error);
+        document.getElementById('displayMessagesLog').textContent = 'לא ניתן לטעון הודעות. נסו שוב.';
+    }
 }
 
 function renderDisplayMessages() {
@@ -1975,44 +2100,70 @@ function renderDisplayMessages() {
         table.innerHTML = '<div class="hintText">אין הודעות זמינות.</div>';
         return;
     }
-    const html = displayMessagesList.map((post) => {
-        const text = String(post.post || '').trim();
-        const shortText = text.length > 120 ? text.substring(0, 117) + '...' : text;
-        const enabledChecked = post.display_enabled ? 'checked' : '';
-        const tempChecked = post.display_is_temporary ? 'checked' : '';
-        const pinChecked = post.pin ? 'checked' : '';
-        const duration = Number.isFinite(Number(post.display_duration_min)) ? Number(post.display_duration_min) : 5;
-        const orderValue = Number.isFinite(Number(post.display_order)) ? Number(post.display_order) : 0;
-        const priorityValue = Number.isFinite(Number(post.display_priority)) ? Number(post.display_priority) : 1;
-        const expiresAt = post.display_expires_at ? String(post.display_expires_at) : '-';
-        return (
-            '<div class="messageRow" data-postid="' + post.postid + '">' +
+    table.replaceChildren();
+    displayMessagesList.forEach((post) => {
+        const row = document.createElement('div');
+        row.className = 'messageRow';
+        row.dataset.postid = post.postid;
+        const imageUrl = managePostImageUrl(post);
+        row.innerHTML =
                 '<div>' +
-                    '<div class="messageText" title="' + text.replace(/"/g, '&quot;') + '">' + shortText + '</div>' +
-                    '<div class="messageMeta">ID ' + post.postid + ' | תפוגה: ' + expiresAt + '</div>' +
+                    '<textarea class="messageText" rows="2" maxlength="400" aria-label="תוכן ההודעה"></textarea>' +
+                    (imageUrl === null ? '' : '<div class="messageImage"><button type="button" class="messageImagePreview" aria-label="הגדלת התמונה"><img alt=""></button><span class="messageImageError" hidden>לא ניתן להציג את התמונה</span><button type="button" class="outline messageRemoveImageBtn">הסרת תמונה</button></div>') +
+                    '<div class="messageMeta"></div>' +
                 '</div>' +
                 '<label class="toggleGroup">' +
-                    '<input type="checkbox" class="messageToggle" data-field="display_enabled" ' + enabledChecked + '>תצוגה' +
+                    '<input type="checkbox" class="messageToggle" data-field="display_enabled">תצוגה' +
                 '</label>' +
                 '<label class="toggleGroup">' +
-                    '<input type="checkbox" class="messageToggle" data-field="display_is_temporary" ' + tempChecked + '>זמני' +
+                    '<input type="checkbox" class="messageToggle" data-field="display_is_temporary">זמני' +
                 '</label>' +
                 '<label class="toggleGroup">' +
-                    '<input type="checkbox" class="messageToggle" data-field="pin" ' + pinChecked + '>נעוץ' +
+                    '<input type="checkbox" class="messageToggle" data-field="pin">נעוץ' +
                 '</label>' +
-                '<select class="select messagePriority" data-field="display_priority">' +
-                    '<option value="2" ' + (priorityValue === 2 ? 'selected' : '') + '>גבוהה</option>' +
-                    '<option value="1" ' + (priorityValue === 1 ? 'selected' : '') + '>רגילה</option>' +
-                    '<option value="0" ' + (priorityValue === 0 ? 'selected' : '') + '>נמוכה</option>' +
+                '<select class="select messagePriority" data-field="display_priority" aria-label="עדיפות">' +
+                    '<option value="2">גבוהה</option>' +
+                    '<option value="1">רגילה</option>' +
+                    '<option value="0">נמוכה</option>' +
                 '</select>' +
-                '<input type="number" class="textboxNumber messageDuration" min="1" max="180" value="' + duration + '">' +
-                '<input type="number" class="textboxNumber messageOrder" min="0" max="999" value="' + orderValue + '">' +
+                '<input type="number" class="textboxNumber messageDuration" min="1" max="180" aria-label="משך בדקות">' +
+                '<input type="number" class="textboxNumber messageOrder" min="0" max="999" aria-label="סדר">' +
                 '<button class="outline messageSaveBtn">שמירה</button>' +
-                '<button class="outline messageDeleteBtn">מחיקה</button>' +
-            '</div>'
-        );
-    }).join('');
-    table.innerHTML = html;
+                '<button class="outline messageDeleteBtn">מחיקה</button>';
+        row.querySelector('.messageText').value = post.post || '';
+        if (imageUrl !== null) {
+            const image = row.querySelector('.messageImage img');
+            const preview = row.querySelector('.messageImagePreview');
+            const imageError = row.querySelector('.messageImageError');
+            image.addEventListener('error', () => {
+                preview.hidden = true;
+                imageError.hidden = false;
+            });
+            if (imageUrl) {
+                image.src = imageUrl;
+                preview.addEventListener('click', () => {
+                    const dialog = document.getElementById('manageImageDialog');
+                    dialog.querySelector('img').src = imageUrl;
+                    dialog.onclick = () => dialog.close();
+                    dialog.showModal();
+                });
+            }
+            else {
+                preview.hidden = true;
+                imageError.hidden = false;
+            }
+        }
+        row.dataset.hasImage = imageUrl === null ? 'false' : 'true';
+        row.dataset.hasText = post.post && post.post.trim() ? 'true' : 'false';
+        row.querySelector('.messageMeta').textContent = 'ID ' + post.postid + ' | תפוגה: ' + (post.display_expires_at || '-');
+        row.querySelector('[data-field="display_enabled"]').checked = Number(post.display_enabled) === 1;
+        row.querySelector('[data-field="display_is_temporary"]').checked = Number(post.display_is_temporary) === 1;
+        row.querySelector('[data-field="pin"]').checked = Number(post.pin) === 1;
+        row.querySelector('[data-field="display_priority"]').value = String(post.display_priority ?? 1);
+        row.querySelector('.messageDuration').value = post.display_duration_min ?? 5;
+        row.querySelector('.messageOrder').value = post.display_order ?? 0;
+        table.appendChild(row);
+    });
     attachDisplayMessageHandlers();
 }
 
@@ -2035,16 +2186,36 @@ function attachDisplayMessageHandlers() {
                 deleteDisplayMessageRow(row);
             });
         }
+        const removeImageBtn = row.querySelector('.messageRemoveImageBtn');
+        if (removeImageBtn) {
+            removeImageBtn.addEventListener('click', function () {
+                removeDisplayMessageImage(row);
+            });
+        }
     });
 }
 
-function addCustomDisplayMessage() {
+async function removeDisplayMessageImage(row) {
+    const postid = Number(row.getAttribute('data-postid'));
+    if (!Number.isSafeInteger(postid) || postid <= 0) return;
+    if (!window.confirm('להסיר את התמונה מלוח ההודעות? הטקסט יישאר.')) return;
+    try {
+        await displayMessageRequest('/manage/message-board/remove-image', { postid: postid });
+        document.getElementById('displayMessagesLog').textContent = 'התמונה הוסרה מההודעה #' + postid;
+        await loadDisplayMessages();
+    } catch (error) {
+        return;
+    }
+}
+
+async function addCustomDisplayMessage() {
     const textInput = document.getElementById("customMessageText");
     if (!textInput) {
         return;
     }
     const text = String(textInput.value || '').trim();
     if (!text) {
+        document.getElementById("displayMessagesLog").textContent = 'יש להזין הודעה';
         return;
     }
     const tempToggle = document.getElementById("customMessageTemporary");
@@ -2054,42 +2225,47 @@ function addCustomDisplayMessage() {
     const duration = durationInput ? Number(durationInput.value) : 5;
     const orderValue = orderInput ? Number(orderInput.value) : 0;
     const priorityValue = prioritySelect ? Number(prioritySelect.value) : 1;
-    const payload = JSON.stringify({
+    const payload = {
         text: text,
         display_is_temporary: tempToggle ? tempToggle.checked : false,
         display_priority: priorityValue,
         display_duration_min: duration,
         display_order: orderValue
-    });
-    postRequest("./manage/message-board/custom", function () {
+    };
+    try {
+        await displayMessageRequest("/manage/message-board/custom", payload);
         textInput.value = '';
         const log = document.getElementById("displayMessagesLog");
         if (log) {
             log.innerText = 'נוספה הודעה חדשה';
         }
-        loadDisplayMessages();
-    }, payload);
+        await loadDisplayMessages();
+    } catch (error) {
+        return;
+    }
 }
 
-function deleteDisplayMessageRow(row) {
+async function deleteDisplayMessageRow(row) {
     const postid = Number(row.getAttribute('data-postid'));
     if (!Number.isInteger(postid)) {
         return;
     }
-    if (!window.confirm('למחוק את ההודעה?')) {
+    if (!window.confirm('למחוק את ההודעה גם מלוח ההודעות?')) {
         return;
     }
-    const payload = JSON.stringify({ postid: postid });
-    postRequest("./manage/message-board/delete", function () {
+    try {
+        await displayMessageRequest("/manage/message-board/delete", { postid: postid });
         const log = document.getElementById("displayMessagesLog");
         if (log) {
             log.innerText = 'נמחקה הודעה #' + postid;
         }
-        loadDisplayMessages();
-    }, payload);
+        await loadDisplayMessages();
+    } catch (error) {
+        return;
+    }
 }
 
-function saveDisplayMessageRow(row) {
+async function saveDisplayMessageRow(row) {
     const postid = Number(row.getAttribute('data-postid'));
     if (!Number.isInteger(postid)) {
         return;
@@ -2103,7 +2279,12 @@ function saveDisplayMessageRow(row) {
     const duration = durationInput ? Number(durationInput.value) : 5;
     const orderValue = orderInput ? Number(orderInput.value) : 0;
     const priorityValue = prioritySelect ? Number(prioritySelect.value) : 1;
-    const payload = JSON.stringify({
+    const text = row.querySelector('.messageText').value.trim();
+    if (!text && (row.dataset.hasImage !== 'true' || row.dataset.hasText === 'true')) {
+        document.getElementById("displayMessagesLog").textContent = 'יש להזין הודעה';
+        return;
+    }
+    const payload = {
         postid: postid,
         display_enabled: enabledToggle ? enabledToggle.checked : false,
         display_is_temporary: tempToggle ? tempToggle.checked : false,
@@ -2111,14 +2292,39 @@ function saveDisplayMessageRow(row) {
         display_duration_min: duration,
         display_order: orderValue,
         pin: pinToggle ? (pinToggle.checked ? 1 : 0) : 0
-    });
-    postRequest("./manage/message-board/post", function () {
+    };
+    if (text) payload.post = text;
+    try {
+        await displayMessageRequest("/manage/message-board/post", payload);
         const log = document.getElementById("displayMessagesLog");
         if (log) {
             log.innerText = 'נשמרה הודעה #' + postid;
         }
-        loadDisplayMessages();
-    }, payload);
+        await loadDisplayMessages();
+    } catch (error) {
+        return;
+    }
+}
+
+async function saveScrollSelection() {
+    const color = document.getElementById("scrollTextColor").value;
+    const payload = {
+        scrollEnabled: document.getElementById("scrollEnabled").checked,
+        scrollLocation: document.getElementById("scrollLocation").value,
+        scrollTextColor: color === 'custom' ? 'default' : color,
+        scrollTextColorCustom: color === 'custom' ? document.getElementById("scrollTextColorCustom").value : '',
+        scrollTextSizePx: clampScrollTextSize(document.getElementById("scrollTextSize").value),
+        scrollTextWeight: document.getElementById("scrollTextWeight").value,
+        scrollTextSpacing: clampScrollTextSpacing(document.getElementById("scrollTextSpacing").value),
+        scrollDelayMs: clampDelay(document.getElementById("scrollDelayMs").value),
+        scrollOrderMode: document.getElementById("scrollOrderMode").value
+    };
+    try {
+        await displayMessageRequest("/manage/ui-config", payload);
+        document.getElementById("displayMessagesLog").textContent = 'הגדרות התצוגה נשמרו';
+    } catch (error) {
+        return;
+    }
 }
 
 function saveThemeSelection() {
@@ -2131,22 +2337,10 @@ function saveThemeSelection() {
     const backgroundImageOpacity = document.getElementById("backgroundImageOpacity");
     const backgroundOverlayColor = document.getElementById("backgroundOverlayColor");
     const backgroundPattern = document.getElementById("backgroundPattern");
-    const scrollEnabled = document.getElementById("scrollEnabled");
-    const scrollLocation = document.getElementById("scrollLocation");
-    const scrollTextColor = document.getElementById("scrollTextColor");
-    const scrollTextColorCustom = document.getElementById("scrollTextColorCustom");
-    const scrollTextSize = document.getElementById("scrollTextSize");
-    const scrollTextSpacing = document.getElementById("scrollTextSpacing");
-    const scrollTextWeight = document.getElementById("scrollTextWeight");
-    const scrollOrderMode = document.getElementById("scrollOrderMode");
-    const scrollDelayMs = document.getElementById("scrollDelayMs");
     const log = document.getElementById("themeLog");
     if (!select) {
         return;
     }
-    const delayValue = scrollDelayMs ? clampDelay(scrollDelayMs.value) : 10;
-    const textSizeValue = scrollTextSize ? clampScrollTextSize(scrollTextSize.value) : 18;
-    const textSpacingValue = scrollTextSpacing ? clampScrollTextSpacing(scrollTextSpacing.value) : 0;
     const randomInterval = backgroundRandomIntervalMin
         ? clampIntervalMinutes(backgroundRandomIntervalMin.value)
         : 10;
@@ -2171,18 +2365,9 @@ function saveThemeSelection() {
         backgroundFolderAllowList: Array.from(backgroundFolderAllowList),
         backgroundImageOpacity: imageOpacity,
         backgroundOverlayColor: backgroundOverlayColor ? backgroundOverlayColor.value : '',
-        backgroundPattern: backgroundPattern ? backgroundPattern.value : 'none',
-        scrollEnabled: scrollEnabled ? scrollEnabled.checked : true,
-        scrollLocation: scrollLocation ? scrollLocation.value : 'bottom',
-        scrollTextColor: scrollTextColor ? scrollTextColor.value : 'default',
-        scrollTextColorCustom: scrollTextColorCustom ? scrollTextColorCustom.value : '',
-        scrollTextSizePx: textSizeValue,
-        scrollTextWeight: scrollTextWeight ? scrollTextWeight.value : '400',
-        scrollTextSpacing: textSpacingValue,
-        scrollDelayMs: delayValue,
-        scrollOrderMode: scrollOrderMode ? scrollOrderMode.value : 'random'
+        backgroundPattern: backgroundPattern ? backgroundPattern.value : 'none'
     });
-    postRequest("./manage/ui-config", function (response) {
+    postRequest("/manage/ui-config", function (response) {
         if (log) {
             const mode = response.backgroundMode || (backgroundSelect ? backgroundSelect.value : 'none');
             log.innerText = "נשמר: " + (response.theme || select.value) + " | רקע: " + mode;
@@ -2192,24 +2377,12 @@ function saveThemeSelection() {
 
 function refreshAllClients() {
     if (window.confirm("לטעון מחדש את המסופים המחוברים?")) {
-        xhttp.open("GET", "./events/refreshClients", true);
+        xhttp.open("GET", "/events/refreshClients", true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
             console.log(this.response);
-            return;
-        }
-    };
-};
-
-function connectedTerminalsStatus() {
-    let connectedTerminals = document.getElementById("connectedTerminals");        
-    xhttp.open("GET", "./events/status", true);
-    xhttp.send();    
-    xhttp.onreadystatechange = function () {
-        if (this.readyState == 4 && this.status == 200) {            
-            connectedTerminals.innerText = (JSON.parse(this.response).clients);
             return;
         }
     };

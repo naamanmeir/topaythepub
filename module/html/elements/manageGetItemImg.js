@@ -1,11 +1,9 @@
-exports.buildHtml = function (images) {    
-    let html = ``;
-    for(let i = 0;i<images.length;i++){        
-        html +=`        
-        <img src="img/items/${images[i]}" class="imgSelector" id="image-${images[i]}" alt="" width="50px" height="50px" onclick="imgClickSelect('${images[i]}','image-${images[i]}')">
-        `;
-    }
-    return html;
+exports.buildHtml = function (images) {
+    return images.map(filename => {
+        const escaped = filename.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<button type="button" class="imgSelector" data-filename="${escaped}" aria-label="${escaped}" aria-pressed="false"><img src="/img/items/${encodeURIComponent(filename)}" alt=""></button>`;
+    }).join('');
 };
 
 

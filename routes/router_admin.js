@@ -1,38 +1,115 @@
 const express = require('express');
 const routerAdmin = express.Router();
-const functions = require('../module/utils/functions');
 const db = require('../module/database/db');
-const sessionClassMW = require("../module/session/sessionClass");
 const bcrypt = require("bcrypt");
 
+const USER_CLASSES = [
+    { value: 0, name: 'Admin', description: 'Full access, including this admin panel' },
+    { value: 50, name: 'Manager', description: 'Products, clients and shop management (/manage)' },
+    { value: 75, name: 'Accountant', description: 'Reports and accounting (/accountant)' },
+    { value: 100, name: 'Staff', description: 'Order taking, clients and message board (/app, /client, /mboard)' },
+    { value: 120, name: 'Basic', description: 'Basic access to static content only' }
+];
+
+function parseClass(value) {
+    if (value === undefined || value === null || String(value).trim() === '') return null;
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 0 && n <= 120 ? n : null;
+}
+
+function cleanName(value) {
+    const name = typeof value === 'string' ? value.trim() : '';
+    return name.length >= 1 && name.length <= 45 ? name : null;
+}
+
+function validPassword(value) {
+    return typeof value === 'string' && value.length >= 1 && value.length <= 72;
+}
+
+function fail(res, status, error) {
+    return res.status(status).json({ ok: false, error });
+}
+
 routerAdmin.get('/', (req, res) => {
-    console.log("LOGIN TO ADMIN PANEL ON: " + Date());
-    let session = req.session;
-    let message = "message from ejs";
-    res.render('admin', {
-        message: message,
-        username: session.userid
-    })
+    res.render('admin', { username: req.session.userid, classes: USER_CLASSES });
 });
 
-routerAdmin.post("/createUser", async (req, res) => {
-    console.log(req.body);
-    if (!req.body.username || !req.body.password || !req.body.class) { res.end; return }
-
-    const username = req.body.username;
-    const password = await bcrypt.hash(req.body.password, 10);
-    const userclass = req.body.class;
-
-    let dbResponse = await db.createUser(username, password, userclass);
-
-    console.log("DB response: " + dbResponse[2]);
-    if (dbResponse[0] == 0) {
-        console.log("user creation failed");
-        res.redirect(req.get('referer'));
+routerAdmin.get('/users', async (req, res) => {
+    try {
+        res.json({ ok: true, users: await db.listUsers(), classes: USER_CLASSES });
+    } catch (err) {
+        console.error('list users failed:', err);
+        fail(res, 500, 'Could not load users');
     }
-    if (dbResponse[0] == 1) {
-        console.log("user created");
-        res.redirect(req.get('referer'));
+});
+
+routerAdmin.post('/createUser', async (req, res) => {
+    try {
+        const username = cleanName(req.body.username);
+        const userclass = parseClass(req.body.class);
+        if (!username) return fail(res, 400, 'Username is required (max 45 characters)');
+        if (!validPassword(req.body.password)) return fail(res, 400, 'Password is required (max 72 characters)');
+        if (userclass === null) return fail(res, 400, 'User class must be a whole number from 0 to 120');
+
+        const hash = await bcrypt.hash(req.body.password, 10);
+        const dbResponse = await db.createUser(username, hash, userclass);
+        if (dbResponse[0] !== 1) return fail(res, 409, `Username "${username}" already exists`);
+        res.json({ ok: true, message: `User ${username} created` });
+    } catch (err) {
+        console.error('create user failed:', err);
+        fail(res, 500, 'Could not create user');
+    }
+});
+
+routerAdmin.post('/users/:id/update', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const existing = Number.isInteger(id) ? await db.getUserById(id) : null;
+        if (!existing) return fail(res, 404, 'User not found');
+
+        const fields = {};
+        if (req.body.username !== undefined && req.body.username !== existing.user) {
+            const name = cleanName(req.body.username);
+            if (!name) return fail(res, 400, 'Username is required (max 45 characters)');
+            fields.user = name;
+        }
+        if (req.body.class !== undefined && parseClass(req.body.class) !== existing.class) {
+            const userclass = parseClass(req.body.class);
+            if (userclass === null) return fail(res, 400, 'User class must be a whole number from 0 to 120');
+            if (existing.class === 0 && await db.countUsersInClass(0) <= 1) {
+                return fail(res, 400, 'Cannot change the class of the last admin');
+            }
+            fields.class = userclass;
+        }
+        if (req.body.password) {
+            if (!validPassword(req.body.password)) return fail(res, 400, 'Password must be 1-72 characters');
+            fields.password = await bcrypt.hash(req.body.password, 10);
+        }
+        if (!Object.keys(fields).length) return res.json({ ok: true, message: 'No changes' });
+
+        const result = await db.updateUser(id, fields);
+        if (!result.ok) return fail(res, 409, result.error);
+        res.json({ ok: true, message: `User ${fields.user || existing.user} updated` });
+    } catch (err) {
+        console.error('update user failed:', err);
+        fail(res, 500, 'Could not update user');
+    }
+});
+
+routerAdmin.post('/users/:id/delete', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const existing = Number.isInteger(id) ? await db.getUserById(id) : null;
+        if (!existing) return fail(res, 404, 'User not found');
+        if (existing.user === req.session.userid) return fail(res, 400, 'You cannot delete your own account');
+        if (existing.class === 0 && await db.countUsersInClass(0) <= 1) {
+            return fail(res, 400, 'Cannot delete the last admin');
+        }
+        await db.deleteUser(id);
+        res.json({ ok: true, message: `User ${existing.user} deleted` });
+    } catch (err) {
+        console.error('delete user failed:', err);
+        fail(res, 500, 'Could not delete user');
     }
 });
 

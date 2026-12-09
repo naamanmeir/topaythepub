@@ -19,6 +19,42 @@ const tableTokens = process.env.DB_TABLE_TOKENS;
 const tablePosts = process.env.DB_TABLE_POSTS;
 const tableFacts = process.env.DB_TABLE_FACTS;
 
+function quoteTable(name) {
+    if (!name) throw new Error('Database table name is not configured');
+    return '`' + name.replace(/`/g, '``') + '`';
+}
+
+exports.dbGetUsageStatistics = async function() {
+    const clients = quoteTable(tableClients);
+    const orders = quoteTable(tableOrders);
+    const products = quoteTable(tableProducts);
+    const posts = quoteTable(tablePosts);
+    const users = quoteTable(tableUsers);
+    const rows = await pool.query(`SELECT * FROM
+        (SELECT COUNT(*) AS clients, COALESCE(SUM(\`sum\`), 0) AS balance,
+            COUNT(CASE WHEN \`sum\` > 0 THEN 1 END) AS clientsWithBalance
+         FROM ${clients}) AS client_stats
+        CROSS JOIN
+        (SELECT COUNT(*) AS orders,
+            COUNT(CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN 1 END) AS ordersToday,
+            COUNT(DISTINCT CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN clientid END) AS clientsOrderedToday,
+            COALESCE(SUM(CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN \`sum\` ELSE 0 END), 0) AS orderValueToday,
+            COUNT(CASE WHEN sign = 0 THEN 1 END) AS unreportedOrders,
+            COALESCE(SUM(CASE WHEN sign = 0 THEN \`sum\` ELSE 0 END), 0) AS unreportedOrderValue
+         FROM ${orders}) AS order_stats
+        CROSS JOIN
+        (SELECT COUNT(*) AS products, COUNT(CASE WHEN stock > 0 THEN 1 END) AS availableProducts
+         FROM ${products}) AS product_stats
+        CROSS JOIN (SELECT COUNT(*) AS posts FROM ${posts}) AS post_stats
+        CROSS JOIN (SELECT COUNT(*) AS staff FROM ${users}) AS staff_stats`);
+    return Object.fromEntries(Object.entries(rows[0]).map(([key, value]) => [key, Number(value)]));
+};
+
+exports.dbGetServerVersion = async function() {
+    const rows = await pool.query('SELECT VERSION() AS version');
+    return rows[0].version;
+};
+
 //-----------------------------INIT----------------------------------//
 exports.dbConnectionTest = async function() {
     try {
@@ -196,6 +232,67 @@ exports.dbCreateTableFacts = async function() {
     }
 };
 
+// Create the database itself if it is missing (needs CREATE privilege).
+async function ensureDatabase() {
+    const dbName = process.env.DB_DB;
+    const conn = await mariadb.createConnection({
+        host: process.env.DB_HOST,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        port: process.env.DB_PORT ? Number(process.env.DB_PORT) : undefined
+    });
+    try {
+        await conn.query("CREATE DATABASE IF NOT EXISTS `" + dbName.replace(/`/g, "``") +
+            "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+    } finally {
+        await conn.end();
+    }
+}
+
+// Ordered, idempotent schema steps. ADD EVERY FUTURE TABLE / COLUMN / INDEX CHANGE HERE
+// (as a new step at the end) so it is applied on every startup and by `npm run init-db`.
+const schemaSteps = [
+    { name: "users table", run: () => exports.createUserTable() },
+    { name: "sessions table", run: () => exports.createSessionTable() },
+    { name: "tokens table", run: () => exports.createTokenTable() },
+    { name: "clients table", run: () => exports.dbCreateTableClients() },
+    { name: "orders table", run: () => exports.dbCreateTableOrders() },
+    { name: "products table", run: () => exports.dbCreateTableProducts() },
+    { name: "posts table", run: () => exports.dbCreateTablePosts() },
+    { name: "posts columns", run: () => exports.dbEnsurePostColumns() },
+    { name: "facts table", run: () => exports.dbCreateTableFacts() },
+    { name: "default admin user", run: ensureDefaultAdmin }
+];
+
+async function ensureDefaultAdmin() {
+    const rows = await pool.query("SELECT COUNT(*) AS count FROM `" + tableUsers + "`;");
+    if (Number(rows[0].count) > 0) return;
+    if (!process.env.DEFAULTADMIN || !process.env.DEFAULTADMINPASS) {
+        console.warn("DEFAULTADMIN / DEFAULTADMINPASS not set, skipping default admin creation");
+        return;
+    }
+    const hash = await bcrypt.hash(process.env.DEFAULTADMINPASS, 10);
+    const res = await exports.createUser(process.env.DEFAULTADMIN, hash, 0);
+    console.log("DB response: " + res[2]);
+}
+
+exports.dbInitSchema = async function() {
+    await ensureDatabase();
+    for (const step of schemaSteps) {
+        try {
+            await step.run();
+        } catch (err) {
+            console.error("Database init failed at step '" + step.name + "':", err);
+            throw err;
+        }
+    }
+    console.log("Database schema is up to date");
+};
+
+exports.dbClose = async function() {
+    await pool.end();
+};
+
 exports.connectionStatus = async function() {
     console.log("Total connections: ", pool.totalConnections());
     console.log("Active connections: ", pool.activeConnections());
@@ -219,6 +316,41 @@ exports.createUser = async function(user, password, userclass) {
         console.error("Error creating user:", err);
         throw err;
     }
+};
+
+exports.listUsers = async function() {
+    return await pool.query(`SELECT userId, user, class FROM ${tableUsers} ORDER BY class, user;`);
+};
+
+exports.getUserById = async function(id) {
+    const rows = await pool.query(`SELECT userId, user, class FROM ${tableUsers} WHERE userId = ?;`, [id]);
+    return rows[0] || null;
+};
+
+exports.countUsersInClass = async function(userclass) {
+    const rows = await pool.query(`SELECT COUNT(*) AS count FROM ${tableUsers} WHERE class = ?;`, [userclass]);
+    return Number(rows[0].count);
+};
+
+// fields: { user?, class?, password? (already hashed) }
+exports.updateUser = async function(id, fields) {
+    const sets = [];
+    const values = [];
+    if (fields.user !== undefined) {
+        const dup = await pool.query(`SELECT userId FROM ${tableUsers} WHERE user = ? AND userId <> ?;`, [fields.user, id]);
+        if (dup.length) return { ok: false, error: `Username "${fields.user}" already exists` };
+        sets.push('user = ?'); values.push(fields.user);
+    }
+    if (fields.class !== undefined) { sets.push('class = ?'); values.push(fields.class); }
+    if (fields.password !== undefined) { sets.push('password = ?'); values.push(fields.password); }
+    if (!sets.length) return { ok: false, error: 'Nothing to update' };
+    values.push(id);
+    await pool.query(`UPDATE ${tableUsers} SET ${sets.join(', ')} WHERE userId = ?;`, values);
+    return { ok: true };
+};
+
+exports.deleteUser = async function(id) {
+    await pool.query(`DELETE FROM ${tableUsers} WHERE userId = ?;`, [id]);
 };
 
 exports.userLogin = async function(user, password) {
@@ -744,6 +876,13 @@ exports.dbInsertProduct = async function(newProduct) {
 };
 
 //--------------------EDIT PRODUCT IN DB----------------//
+exports.dbEditProductImage = async function(productId, filename) {
+    return await pool.query(
+        "UPDATE " + tableProducts + " SET itemimgpath = ? WHERE itemid = ?;",
+        ["img/items/" + filename, productId]
+    );
+};
+
 exports.dbEditProduct = async function(values) {
     console.log("DB EDIT PRODUCT");
     let productId = values[0];
@@ -808,11 +947,18 @@ exports.dbGetProductDetailsById = async function(itemId) {
 exports.dbInsertPost = async function(post, user, img) {
     if (user == null) { user = 0 }
     if (img == null) { img = 0 }
-    let sql = ('INSERT INTO ' + tablePosts + ' (user, post,img) VALUES (?);');
-    let values = [
-        [user, post, img]
-    ];
-    return await pool.query(sql, values);
+    let sql = ('INSERT INTO ' + tablePosts + ' (user, post, img, date) VALUES (?, ?, ?, CURDATE());');
+    return await pool.query(sql, [user, post, img]);
+};
+
+// Text posts for the bots, newest first; sinceDate (YYYY-MM-DD) skips undated and older posts.
+exports.dbGetPostsForBots = async function(limit, sinceDate) {
+    const params = [];
+    let sql = `SELECT postid, DATE_FORMAT(date, '%Y-%m-%d') AS date, user, post FROM ${tablePosts} WHERE post IS NOT NULL AND post <> ''`;
+    if (sinceDate) { sql += ' AND date >= ?'; params.push(sinceDate); }
+    sql += ' ORDER BY postid DESC LIMIT ?;';
+    params.push(limit);
+    return await pool.query(sql, params);
 };
 
 exports.dbGetAllPosts = async function() {
@@ -835,9 +981,11 @@ exports.dbGetDisplayPosts = async function() {
 };
 
 exports.dbGetManagePosts = async function() {
-    let sql = (`SELECT postid, post, user, pin, display_enabled, display_order, display_priority, display_is_temporary,
+    let sql = (`SELECT postid, post, img, user, pin, display_enabled, display_order, display_priority, display_is_temporary,
         display_duration_min, display_expires_at
         FROM ${tablePosts}
+        WHERE (post IS NOT NULL AND TRIM(post) <> '')
+           OR (img IS NOT NULL AND img <> '' AND img <> '0')
         ORDER BY postid DESC;`);
     return await pool.query(sql);
 };
@@ -872,8 +1020,9 @@ exports.dbPinPostById = async function(pin, postid) {
     return await pool.query(sql, [pin, postid]);
 };
 
-exports.dbUpdateDisplayPost = async function(postid, displayEnabled, displayTemporary, durationMin, displayOrder, displayPriority, pinValue) {
+exports.dbUpdateDisplayPost = async function(postid, displayEnabled, displayTemporary, durationMin, displayOrder, displayPriority, pinValue, post) {
     const setPin = Number.isInteger(pinValue);
+    const setPost = typeof post === 'string';
     const sql = `UPDATE ${tablePosts}
         SET display_enabled = ?,
             display_is_temporary = ?,
@@ -882,6 +1031,7 @@ exports.dbUpdateDisplayPost = async function(postid, displayEnabled, displayTemp
             display_priority = ?,
             display_expires_at = CASE WHEN ? = 1 AND ? = 1 THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE NULL END
             ${setPin ? ', pin = ?' : ''}
+            ${setPost ? ', post = ?' : ''}
         WHERE postid = ?;`;
     const values = [
         displayEnabled,
@@ -895,6 +1045,9 @@ exports.dbUpdateDisplayPost = async function(postid, displayEnabled, displayTemp
     ];
     if (setPin) {
         values.push(pinValue);
+    }
+    if (setPost) {
+        values.push(post);
     }
     values.push(postid);
     return await pool.query(sql, values);
@@ -913,6 +1066,12 @@ exports.dbDeletePostById = async function(postid) {
     return await pool.query(sql, [postid]);
 };
 
+exports.dbRemovePostImage = async function(postid) {
+    const sql = `UPDATE ${tablePosts} SET img = '0'
+        WHERE postid = ? AND img IS NOT NULL AND img <> '' AND img <> '0';`;
+    return await pool.query(sql, [postid]);
+};
+
 exports.dbDeletePostByUsername = async function(user) {
     let sql = ('DELETE FROM ' + tablePosts + ' WHERE user = ?;');
     return await pool.query(sql, [user]);
@@ -921,10 +1080,8 @@ exports.dbDeletePostByUsername = async function(user) {
 //-------------------------CHATBOT FACTS----------------------//
 exports.dbInsertFact = async function(fact, level) {
     if (level == null) { level = 0 };
-    let sql = ('INSERT INTO ' + tableFacts + ' (fact, level) VALUES (?);');
-    let values = [
-        [fact, level]
-    ];
+    let sql = ('INSERT INTO ' + tableFacts + ' (fact, level) VALUES (?, ?);');
+    let values = [fact, level];
     return await pool.query(sql, values);
 };
 
@@ -943,6 +1100,18 @@ exports.dbRemoveOldestFact = async function(fact, level) {
 exports.dbRemoveAllFacts = async function() {
     let sql = ("DELETE FROM " + tableFacts + " WHERE factid > 1;");
     return await pool.query(sql);
+};
+
+exports.dbGetFactsList = async function() {
+    return await pool.query('SELECT factid AS id, fact FROM ' + tableFacts + ' ORDER BY factid ASC;');
+};
+
+exports.dbUpdateFactById = async function(id, fact) {
+    return await pool.query('UPDATE ' + tableFacts + ' SET fact = ? WHERE factid = ?;', [fact, id]);
+};
+
+exports.dbRemoveFactById = async function(id) {
+    return await pool.query('DELETE FROM ' + tableFacts + ' WHERE factid = ? AND factid > 1;', [id]);
 };
 
 exports.dbGetFacts = async function() {

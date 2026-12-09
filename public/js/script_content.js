@@ -1,7 +1,6 @@
 //------------------------ PARAMETERS ------------------------//
 const maxAutoCompleteResults = 5;
 const messageTimeoutTime = 3000;
-let displaySpeed = 10;
 
 //------------------------ UI ELEMENTS DECLATE ------------------------//
 
@@ -15,108 +14,6 @@ const autoCompleteDiv = document.getElementById("autoComplete");
 const contentDiv = document.getElementById("divContent");
 const userPage = document.getElementById("userPage");
 const userIndic = document.getElementById("userIndic");
-const display = document.getElementById("display");
-
-let displayMessages;
-let displayRefreshTimer;
-let displayIsScrolling = 0;
-
-window.applyScrollConfig = function (config) {
-    if (!display) {
-        return;
-    }
-    const enabled = config && config.scrollEnabled !== false;
-    setScrollVisibility(enabled);
-    setScrollLocation(config && config.scrollLocation ? config.scrollLocation : 'top');
-    const customColor = config && config.scrollTextColorCustom ? String(config.scrollTextColorCustom).trim() : '';
-    const resolvedColor = customColor || resolveScrollTextColor(config && config.scrollTextColor) || '';
-    document.documentElement.style.setProperty('--scroll-text-color', resolvedColor);
-    if (config && Number.isFinite(Number(config.scrollTextSizePx))) {
-        document.documentElement.style.setProperty('--scroll-text-size', Number(config.scrollTextSizePx) + 'px');
-    }
-    if (config && config.scrollTextWeight) {
-        document.documentElement.style.setProperty('--scroll-text-weight', String(config.scrollTextWeight));
-    }
-    if (config && Number.isFinite(Number(config.scrollTextSpacing))) {
-        document.documentElement.style.setProperty('--scroll-text-spacing', Number(config.scrollTextSpacing) + 'px');
-    }
-    window.scrollOrderMode = config && config.scrollOrderMode ? String(config.scrollOrderMode) : 'random';
-    if (config && Number.isFinite(Number(config.scrollDelayMs))) {
-        setScrollDelayMs(config.scrollDelayMs);
-    } else {
-        setScrollSpeed(config && config.scrollSpeed);
-    }
-};
-
-function setScrollVisibility(enabled) {
-    if (!document.body) {
-        return;
-    }
-    if (enabled) {
-        document.body.classList.remove('scroll-display-off');
-        return;
-    }
-    document.body.classList.add('scroll-display-off');
-}
-
-function setScrollLocation(choice) {
-    const fullPage = document.getElementById('divFullPage');
-    const header = document.getElementById('divHeader');
-    const topMenu = document.getElementById('divTopMenu');
-    const footer = document.getElementById('divFooter');
-    if (!fullPage || !display) {
-        return;
-    }
-    if (choice === 'bottom') {
-        if (footer) {
-            fullPage.insertBefore(display, footer);
-            return;
-        }
-        fullPage.appendChild(display);
-        return;
-    }
-    if (topMenu) {
-        fullPage.insertBefore(display, topMenu);
-        return;
-    }
-    if (header) {
-        header.insertAdjacentElement('afterend', display);
-    }
-}
-
-function resolveScrollTextColor(choice) {
-    if (choice === 'mint') {
-        return '#6fffd7';
-    }
-    if (choice === 'amber') {
-        return '#ffcc66';
-    }
-    if (choice === 'rose') {
-        return '#ff9dbb';
-    }
-    return '';
-}
-
-function setScrollSpeed(choice) {
-    if (choice === 'slow') {
-        displaySpeed = 20;
-        return;
-    }
-    if (choice === 'fast') {
-        displaySpeed = 5;
-        return;
-    }
-    displaySpeed = 10;
-}
-
-function setScrollDelayMs(value) {
-    const parsed = Math.round(Number(value));
-    if (!Number.isFinite(parsed)) {
-        displaySpeed = 10;
-        return;
-    }
-    displaySpeed = Math.min(50, Math.max(5, parsed));
-}
 
 let userWindow;
 let messageWindow;
@@ -131,10 +28,17 @@ let autoLogoutTimer;
 //------------------------ ELEMENTS ------------------------//
 
 searchBox1.placeholder = (messageClient.inputPlaceholder);
+searchBox1.setAttribute('aria-label', messageClient.inputPlaceholder);
 
 function keyboardFocusMain(){
     if(document.getElementById("postInput") == null){
-        window.onkeydown = function () { searchBox1.focus(); };
+        window.onkeydown = function (event) {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1 ||
+                event.target.closest('input, textarea, select, button, [contenteditable="true"]')) {
+                return;
+            }
+            searchBox1.focus();
+        };
     }
     return;
 };
@@ -204,7 +108,6 @@ function loadUtiliti() {
     buttonsMain.className = ("buttons");
     buttonOrder.className = ("placeOrder");
     buttonCancel.className = ("cancel");
-    requestDisplayInfo(1);
     monitorSwitch(0);
     interactSearchbox1();
 };
@@ -270,7 +173,8 @@ function autoComplete(names) {
     if (names.length == 0) { userIndicState(1); return; };
     autoCompleteDiv.className = "autoCompleteSuggestions";
     for (i = 0; i < names.length && i < maxAutoCompleteResults; i++) {
-        const row = document.createElement("p");
+        const row = document.createElement("button");
+        row.type = "button";
         row.className = "autocomplete-items";
         if (i % 2 === 0) { row.classList.add("autocomplete-itemsEven"); }
         row.innerText = names[i].nick;
@@ -661,135 +565,17 @@ function generateRandomColor() {
 //---------------------- UI ELEMENTS ----------------------//
 
 function monitorSwitch(fnc){    
-    let pDiv = document.getElementById('displayMessage');
     let fade = 1;
-    pDiv.style.transition = 'opacity '+fade+'s';
     userIndic.style.transition = 'opacity '+fade+'s';
     switch (fnc) {
         case 0:
             userIndic.style.opacity = '0';
-            pDiv.style.opacity = '1';
             break;
         case 1:
             userIndic.style.opacity = '1';
-            pDiv.style.opacity = '0';
             break;
         default:
             break;
     };
     return;    
-};
-
-function requestDisplayInfo(id) {
-    // console.log("send req to monitor");
-    id = JSON.stringify({ "id": id });
-    postRequest('./client/getDisplayInfo/', window.parent.storeDisplayMessagesArrayAndStartPlay, id);
-    return;
-};
-
-function requestDisplayInfoRefresh(id) {
-    // console.log("send req to monitor");
-    id = JSON.stringify({ "id": id });
-    if(displayIsScrolling==0){
-        postRequest('./client/getDisplayInfo/', window.parent.storeDisplayMessagesArrayAndStartPlay, id);
-    }
-    if(displayIsScrolling==1){
-        postRequest('./client/getDisplayInfo/', window.parent.storeDisplayMessagesArray, id);    
-    }    
-    return;
-};
-
-function storeDisplayMessagesArrayAndStartPlay(content){
-    displayMessages = content;
-    openDisplayInfo();
-};
-
-function storeDisplayMessagesArray(content){
-    displayMessages = content;    
-};
-
-function openDisplayInfo() {
-    // console.log("open display");
-    // console.log(displayMessages.length);
-    if(displayMessages.length == 0 || displayMessages == ''){displayIsScrolling = 0;return;};
-    if (window.scrollOrderMode === 'random') {
-        displayMessages = shuffleDisplayMessages(displayMessages);
-    }
-    document.getElementById('displayMessage').innerHTML = '';
-    let pDiv = document.getElementById('displayMessage');  
-    pDiv.innerHTML = '';
-    for(let i=0;i<displayMessages.length;i++){
-        let p = document.createElement('p');
-        p.className = 'displayPs';
-        let text = String(displayMessages[i].post);
-        let textNode = document.createTextNode(text);
-        // p.appendChild(textNode);
-        p.innerHTML = text;
-        // p.innerHTML = "&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp"+text+"&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp";
-        pDiv.appendChild(p);        
-    };
-    display.appendChild(pDiv);
-    scrollScrollBar();
-    return;
-};
-
-function shuffleDisplayMessages(messages) {
-    const groups = {};
-    messages.forEach((msg) => {
-        const priority = Number.isFinite(Number(msg.display_priority)) ? Number(msg.display_priority) : 1;
-        if (!groups[priority]) {
-            groups[priority] = [];
-        }
-        groups[priority].push(msg);
-    });
-    const priorities = Object.keys(groups)
-        .map((value) => Number(value))
-        .sort((a, b) => b - a);
-    const result = [];
-    priorities.forEach((priority) => {
-        const list = groups[priority];
-        for (let i = list.length - 1; i > 0; i -= 1) {
-            const j = Math.floor(Math.random() * (i + 1));
-            const temp = list[i];
-            list[i] = list[j];
-            list[j] = temp;
-        }
-        result.push(...list);
-    });
-    return result;
-}
-
-function scrollScrollBar(){
-    let items = [...document.getElementsByClassName('displayPs')];
-    const displayMessage = document.getElementById("displayMessage");
-    const displayDiv = document.getElementById("display");
-    let displayRight = displayDiv.getBoundingClientRect().right;
-    let displayLeft = displayDiv.getBoundingClientRect().left;
-    let displayMessageRight = displayMessage.getBoundingClientRect().right;
-    let displayMessageLeft = displayMessage.getBoundingClientRect().left;
-    let displayFirstMessage = items[0];
-
-    let left = -displayMessageRight;
-    let amnt = 1
-
-    function moveLoop(){
-        displayIsScrolling = 1;
-        let displayFirstMessageLeft = displayFirstMessage.getBoundingClientRect().left;
-        if(items.length == 0){
-            clearTimeout(displayRefreshTimer);            
-            return openDisplayInfo();
-        };        
-        for(let i = 0;i<items.length;i++){
-            items[i].style.left = `${left}px`;
-            if(items[i].getBoundingClientRect().left > displayRight && items.length>=1){                
-                items.splice(i,1);
-            };
-            if(items.length==0){
-                requestDisplayInfoRefresh(1);
-            };
-        };
-        left = left+amnt;
-        displayRefreshTimer = setTimeout(moveLoop, displaySpeed);
-    };
-    return moveLoop();    
 };

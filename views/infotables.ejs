@@ -1,19 +1,20 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>דיווח</title>
-    <link rel="stylesheet" type="text/css" href="css/manage.css">
-    <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+    <link rel="stylesheet" type="text/css" href="/css/manage.css">
+    <link rel="stylesheet" href="/css/staff.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
-<body>
+<body class="staff-panel">
 
     <%- include('./partials/headerStatic'); %>
 
     <div class="row linebreak"></div>
 
-    <div class="content row">
+    <div class="content row staff-actions">
 
         <div class="function" id="getAccounData">
             <button onclick="currentReport()">הצגת נתונים לדו"ח</button>
@@ -35,7 +36,7 @@
 
     <div class="row linebreak"></div>
 
-    <div class="tableContainer">
+    <div class="tableContainer" role="region" aria-label="טבלה" tabindex="0">
         <div class="table">
             
         </div>
@@ -44,7 +45,7 @@
     
     <%- include('./partials/footer'); %>
 
-    <script src="js/script-infotables.js"></script>
+    <script src="/js/script-infotables.js"></script>
     
 </body>
 </html>

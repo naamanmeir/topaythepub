@@ -3,9 +3,9 @@ exports.buildHtml = function (messageUi,array) {
     array.forEach(item => {
         html +=
             `
-        <div 
+        <button type="button"
         class="item" id="item${item.itemid}"
-        onmousedown="addItem(${item.itemid})">
+        onclick="addItem(${item.itemid})">
         <itemName>${item.itemname}</itemName>
         `        
         if(item.price>0){
@@ -15,13 +15,12 @@ exports.buildHtml = function (messageUi,array) {
         }else{
             html +=`
             <itemPrice></itemPrice>
-            <br><br>
             `;
         }
         html +=`        
         <img src="${item.itemimgpath}">        
-        <div class="itemCount" id="itemCount${item.itemid}"></div>
-        </div>
+        <span class="itemCount" id="itemCount${item.itemid}" aria-live="polite"></span>
+        </button>
         
         `;
 

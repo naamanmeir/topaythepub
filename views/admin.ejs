@@ -2,30 +2,102 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>admin</title>
+    <title>Admin</title>
+    <link rel="stylesheet" href="/css/staff.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
-<body>
-    <p> admin page </p>
-
-    <P>hello <%=username%></P>
-    <a href='./logout'>click here to logout</a>
-    <h1><%= message %></h1>
-
-    
-    <form action="./secretadminpanel/createUser" method="post" enctype="application/x-www-form-urlencoded">
-        <h2>Create User</h2>
-        <div class="input-field">
-            <input type="text" name="username" id="username" placeholder="Enter New Username">
-        </div>
-        <div class="input-field">
-            <input type="password" name="password" id="password" placeholder="Enter New Password">
-        </div>
-        <div class="input-field">
-            <input type="number" name="class" id="class" placeholder="Enter User Class">
-        </div>
-        <input type="submit" value="create user">
-    </form>
+<body class="staff-panel admin-panel">
+    <main class="staff-main">
+        <header class="staff-admin-header">
+            <div>
+                <h1>Admin</h1>
+                <p><%= username %></p>
+            </div>
+            <a href="/logout">Log out</a>
+        </header>
+        <nav class="admin-nav" aria-label="Admin sections">
+            <button type="button" class="admin-tab is-active" data-tab="users">Users</button>
+            <button type="button" class="admin-tab" data-tab="classes">User Classes</button>
+            <button type="button" class="admin-tab" data-tab="stats">Stats</button>
+            <button type="button" class="admin-tab" data-tab="info">Info</button>
+            <a class="admin-tab" href="/manage">Management</a>
+        </nav>
+        <p id="adminStatus" class="admin-status" role="status"></p>
+        <section class="admin-page" id="tab-users">
+        <details class="staff-section" open>
+            <summary>Create User</summary>
+            <form id="createUserForm" class="staff-form" autocomplete="off">
+                <label for="username">Username</label>
+                <input type="text" name="username" id="username" maxlength="45" autocomplete="off" required>
+                <label for="password">Password</label>
+                <input type="password" name="password" id="password" maxlength="72" autocomplete="new-password" required>
+                <label for="class">User Class</label>
+                <select name="class" id="class" required>
+                    <% classes.forEach(function (c) { %>
+                        <option value="<%= c.value %>" <%= c.value === 100 ? 'selected' : '' %>><%= c.value %> - <%= c.name %></option>
+                    <% }) %>
+                </select>
+                <button type="submit">Create user</button>
+            </form>
+        </details>
+        <details class="staff-section" open>
+            <summary>Users</summary>
+            <div class="report-table-scroll">
+                <table class="admin-users">
+                    <thead><tr><th>ID</th><th>Username</th><th>Password</th><th>Class</th><th>Actions</th></tr></thead>
+                    <tbody id="userRows"></tbody>
+                </table>
+            </div>
+        </details>
+        </section>
+        <section class="admin-page" id="tab-classes" hidden>
+        <details class="staff-section" open>
+            <summary>User Classes</summary>
+            <p>Lower number = more access. A user can open any area whose limit is at or above their class number.</p>
+            <div class="report-table-scroll">
+                <table>
+                    <thead><tr><th>Class</th><th>Role</th><th>Access</th></tr></thead>
+                    <tbody>
+                        <% classes.forEach(function (c) { %>
+                            <tr><td><%= c.value %></td><td><%= c.name %></td><td><%= c.description %></td></tr>
+                        <% }) %>
+                    </tbody>
+                </table>
+            </div>
+        </details>
+        </section>
+        <section class="admin-page" id="tab-stats" hidden>
+            <div class="row">
+                <button type="button" class="green" id="usageRefresh">Refresh store data</button>
+                <span id="usageStatus" role="status" aria-live="polite"></span>
+            </div>
+            <details class="staff-section" open>
+                <summary>Clients and balances</summary>
+                <dl class="statusGrid" id="clientMetrics"></dl>
+            </details>
+            <details class="staff-section" open>
+                <summary>Orders and products</summary>
+                <dl class="statusGrid" id="usageMetrics"></dl>
+            </details>
+            <details class="staff-section" open>
+                <summary>Connections</summary>
+                <p id="connectedTerminals" role="status" aria-live="polite"></p>
+                <button type="button" onclick="connectedTerminalsStatus()">Refresh connections</button>
+            </details>
+            <details class="staff-section" open>
+                <summary>System</summary>
+                <div class="row"><button type="button" class="green" id="systemRefresh">Refresh system data</button>
+                    <span id="systemStatus" role="status" aria-live="polite"></span></div>
+                <dl class="statusGrid" id="systemMetrics"></dl>
+            </details>
+        </section>
+        <section class="admin-page" id="tab-info" hidden>
+            <iframe class="admin-frame" id="infoFrame" title="Info tables" data-src="/manage/infotables"></iframe>
+        </section>
+        <script type="application/json" id="classData"><%- JSON.stringify(classes).replace(/</g, '\\u003c') %></script>
+        <script src="/js/manage-status.js" defer></script>
+        <script src="/js/admin.js" defer></script>
+    </main>
 </body>
 </html>

@@ -1,3 +1,5 @@
+const { escapeHtml } = require('./boardTools');
+
 exports.buildHtml = function (messageUi,posts) {  
 
     let html = ``;
@@ -17,7 +19,7 @@ exports.buildHtml = function (messageUi,posts) {
                 console.log("error on image loading");
             }; 
             html += `<div class="postDisplay systemPost" id="postImg${posts[i].postid}">
-            <div class="postDisplayImg"><img src="../img/qRcode/${img}"></div></div>`
+            <button type="button" class="postDisplayImg" aria-label="${escapeHtml(messageUi.boardOpenImage)}"><img src="../img/qRcode/${img}" alt=""></button></div>`
         };
         if(posts[i].user == 77 && posts[i].post != null && posts[i].post != ''){
             html += `<div class="postDisplay systemPost" id="post${posts[i].postid}"><p>${postValid}</p></div>`;            
@@ -36,7 +38,7 @@ exports.buildHtml = function (messageUi,posts) {
                 console.log("error on image loading");
             };            
             html += `<div class="postDisplay" id="postImg${posts[i].postid}">
-            <div class="postDisplayImg"><img src="../img/posts/${img}"></div></div>`
+            <button type="button" class="postDisplayImg" aria-label="${escapeHtml(messageUi.boardOpenImage)}"><img src="../img/posts/${img}" alt=""></button></div>`
         };
         if(posts[i].post==''){continue;};
         if(i%2==0){

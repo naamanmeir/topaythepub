@@ -1,31 +1,32 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ניהול</title>
-    <link rel="stylesheet" href="css/manage.css">
-    <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+    <link rel="stylesheet" href="/css/manage.css">
+    <link rel="stylesheet" href="/css/staff.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
 
-<body class="fade-in">
+<body class="fade-in staff-panel">
 
     <%- include('./partials/headerStatic'); %>
 
-        <nav class="manageNav" id="navbar">
+        <nav class="manageNav" id="navbar" aria-label="ניווט ניהול">
             <div class="manageNavInner">
                 <button class="manageNavBtn is-active" data-target="products"
                     onclick="navtab('products', this)">מוצרים</button>
                 <button class="manageNavBtn" data-target="clients" onclick="navtab('clients', this)">משתמשים</button>
+                <button class="manageNavBtn" data-target="shopTheme" onclick="navtab('shopTheme', this)">עיצוב
+                    חנות</button>
                 <button class="manageNavBtn" data-target="data" onclick="navtab('data', this)">נתונים</button>
                 <button class="manageNavBtn" data-target="manage" onclick="navtab('manage', this)">ניהול</button>
                 <button class="manageNavBtn" data-target="messages" onclick="navtab('messages', this)">הודעות</button>
-                <button class="manageNavBtn" data-target="shopTheme" onclick="navtab('shopTheme', this)">עיצוב
-                    חנות</button>
                 <button class="manageNavBtn" data-target="chatbot" onclick="navtab('chatbot', this)">אוטומטים</button>
-                <a class="manageNavBtn manageNavLink" href="./accountant" target="_blank">דף הנהלת חשבונות</a>
-                <a class="manageNavBtn manageNavLink" href="./app">מסך משתמש</a>
+                <a class="manageNavBtn manageNavLink" href="/accountant" target="_blank">דף הנהלת חשבונות</a>
+                <a class="manageNavBtn manageNavLink" href="/app">מסך משתמש</a>
             </div>
         </nav>
 
@@ -37,9 +38,9 @@
 
             <div class="row linebreak"></div>
 
-            <div class="productManager">
+            <details class="productManager staff-section">
+                <summary>רשימת מוצרים</summary>
                 <div class="productToolbar">
-                    <p class="sectionTitle">רשימת מוצרים</p>
                     <div class="toolbarActions">
                         <button class="green" onclick="getProducts()">רענן רשימה</button>
                         <button class="outline jumpAddBtn" onclick="scrollToAddProduct()">הוסף מוצר</button>
@@ -51,7 +52,7 @@
                     </div>
                 </div>
 
-                <div class="productsTable" id="productsTable">
+                <div class="productsTable" id="productsTable" role="region" aria-label="רשימת מוצרים" tabindex="0">
                     <div class="productsRow productsHeader">
                         <div class="cell dragCell">גרור</div>
                         <div class="cell orderCell">סדר</div>
@@ -67,40 +68,49 @@
                 <div class="row">
                     <div class="logText" id="productsEditLog">-</div>
                 </div>
-            </div>
+            </details>
 
             <div class="undoToast" id="productUndoToast">
                 <span id="undoMessage"></span>
                 <button class="undoBtn" onclick="undoLastProductChange()">בטל</button>
             </div>
 
+            <dialog class="product-image-dialog" id="productImageDialog" aria-labelledby="productImageDialogTitle">
+                <div class="product-image-dialog-header">
+                    <h2 id="productImageDialogTitle">בחירת תמונה</h2>
+                    <button type="button" id="closeProductImageDialog">סגירה</button>
+                </div>
+                <div class="product-image-options" id="productImageOptions"></div>
+                <p class="product-image-error" id="productImageError" role="alert"></p>
+            </dialog>
+
             <div class="row linebreak"></div>
 
-            <div class="addProduct">
+            <details class="addProduct staff-section">
+                <summary>הכנסת מוצר</summary>
                 <div class="function column">
-                    <p>הכנסת מוצר</p>
                     <p>שם מוצר : </p>
                     <input type="search" class="textbox" id="insertProduct" spellcheck="false" placeholder=" הכנס מוצר">
                     <p> מחיר : </p>
                     <input type="text" class="textboxNumber" id="insertPrice" min="0" maxlength="4" id="pin"
                         pattern="\d{4}" required spellcheck="false" placeholder=" הכנס מחיר  ">
-                    <p> תמונה : </p>
-                    <div class="imgDiv row" id="imgDiv"></div>
+                    <details class="image-pool">
+                        <summary>בחירת תמונה</summary>
+                        <div class="imgDiv row" id="imgDiv"></div>
+                    </details>
                     <div class="selectedImageLabel" id="selectedImageLabel">תמונה נבחרת: -</div>
                     <button class="green" onclick="insertProduct()">הכנס מוצר</button>
-                    </p>
                 </div>
 
                 <div class="row">
                     <div class="logText" id="productsLog">-</div>
                 </div>
-
-            </div>
+            </details>
 
             <div class="row linebreak"></div>
 
-            <div class="uploadImg">
-                <p>הוספת תמונה</p>
+            <details class="uploadImg staff-section">
+                <summary>הוספת תמונה</summary>
                 <input id="imageSelector" type="file" name="imgUpload" text="" style="display: none;">
                 <input type="button" class="mboardButton" value="בחר תמונה"
                     onclick="document.getElementById('imageSelector').click();" id="imageAddButton"
@@ -113,7 +123,7 @@
                 <div id="progBarDiv" class="progBarDiv">
                     <div id="progBar" class="progBar"></div>
                 </div>
-            </div>
+            </details>
 
             <div class="row linebreak"></div>
 
@@ -129,10 +139,20 @@
 
             <div class="messageControlBar">
                 <button class="green" onclick="loadDisplayMessages()">רענון הודעות</button>
-                <span class="hintText">סמן הודעה לתצוגה, קבע זמני והזן סדר ידני.</span>
+                <span class="hintText">הגדרות התצוגה חלות על ההודעות הרצות. הסרת תמונה מסירה אותה מלוח השיחה ומשאירה את הטקסט.</span>
             </div>
 
+            <details class="staff-section">
+                <summary>הגדרות תצוגה</summary>
             <div class="messageControlBar">
+                <label class="toggleGroup">
+                    <input type="checkbox" id="scrollEnabled" onchange="saveScrollSelection()">
+                    <span>הפעל</span>
+                </label>
+                <select class="select" id="scrollLocation" onchange="saveScrollSelection()" aria-label="מיקום ההודעות">
+                    <option value="top">מיקום: למעלה</option>
+                    <option value="bottom">מיקום: למטה</option>
+                </select>
                 <label class="rangeGroup">
                     <span>מהירות גלילה</span>
                     <input type="range" id="scrollDelayMs" min="5" max="50" step="1">
@@ -143,13 +163,15 @@
                     <option value="mint">מנטה</option>
                     <option value="amber">ענבר</option>
                     <option value="rose">ורוד</option>
+                    <option value="custom">צבע מותאם</option>
                 </select>
-                <input type="color" id="scrollTextColorCustom" value="#f09e06" title="צבע מותאם">
+                <input type="color" id="scrollTextColorCustom" value="#f09e06" title="צבע מותאם"
+                    onchange="document.getElementById('scrollTextColor').value = 'custom'">
                 <select class="select" id="scrollOrderMode">
                     <option value="random">סדר אקראי</option>
                     <option value="order">סדר ידני</option>
                 </select>
-                <button class="outline" onclick="saveThemeSelection()">שמירת הגדרות תצוגה</button>
+                <button class="outline" onclick="saveScrollSelection()">שמירת הגדרות תצוגה</button>
                 <span class="hintText">5 = מהיר, 50 = איטי</span>
             </div>
 
@@ -170,9 +192,12 @@
                     <option value="700">מודגש</option>
                 </select>
             </div>
+            </details>
 
+            <details class="staff-section">
+            <summary>הוספת הודעה</summary>
             <div class="messageControlBar messageAddBar">
-                <textarea class="messageInput" id="customMessageText" rows="2" placeholder="הוסף הודעה חדשה"></textarea>
+                <textarea class="messageInput" id="customMessageText" rows="2" maxlength="400" placeholder="הוסף הודעה חדשה"></textarea>
                 <label class="toggleGroup">
                     <input type="checkbox" id="customMessageTemporary">
                     <span>זמני</span>
@@ -186,8 +211,14 @@
                 <input type="number" class="textboxNumber" id="customMessageOrder" min="0" max="999" value="0">
                 <button class="green" onclick="addCustomDisplayMessage()">הוספה</button>
             </div>
+            </details>
 
             <div class="messageTable" id="displayMessagesTable"></div>
+            <dialog class="manageImageDialog" id="manageImageDialog" aria-label="תמונה מוגדלת">
+                <button type="button" class="manageImageDialogClose" aria-label="סגירת התמונה">
+                    <img alt="תמונה מוגדלת מהשיחה">
+                </button>
+            </dialog>
 
             <div class="row">
                 <div class="logText" id="displayMessagesLog">-</div>
@@ -205,9 +236,9 @@
 
             <div class="row linebreak"></div>
 
-            <div class="editUser">
+            <details class="editUser staff-section">
+                <summary>עריכת משתמש קיים</summary>
                 <div class="function">
-                    <p>עריכת משתמש קיים</p>
                     <input type="search" class="searchBoxNoLogged" id="getUserByName" spellcheck="false"
                         placeholder=" הכנס שם">
                     <div class="autoCompleteNone" id="autoComplete"></div>
@@ -231,13 +262,13 @@
                 <div class="row">
                     <div class="logText" id="editLog">-</div>
                 </div>
-            </div>
+            </details>
 
             <div class="row linebreak"></div>
 
-            <div class="addUser">
+            <details class="addUser staff-section">
+                <summary>הכנסת משתמש חדש</summary>
                 <div class="function column">
-                    <p>הכנסת משתמש חדש</p>
                     <p>שם משתמש : </p>
                     <input type="search" class="textbox" id="insertName" spellcheck="false" placeholder=" הכנס שם"
                         onchange="copyNameToNick()">
@@ -247,24 +278,22 @@
                     <input type="text" class="textboxNumber" id="insertNumber" min="0" maxlength="4" id="pin"
                         pattern="\d{4}" required spellcheck="false" placeholder=" הכנס מספר חשבון ">
                     <button class="green" onclick="insertName()">הכנס משתמש</button>
-                    </p>
                 </div>
 
                 <div class="row">
                     <div class="logText" id="addLog">-</div>
                 </div>
-
-            </div>
+            </details>
 
             <div class="row linebreak"></div>
 
-            <div class="addUser">
+            <details class="addUser staff-section">
+                <summary>טעינת קובץ משתמשים</summary>
                 <div class="function column">
-                    <p>טעינת קובץ משתמשים</p>
                     <button class="green" onclick="importNameListFile()">טעינת קובץ משתמשים</button>
                 </div>
 
-            </div>
+            </details>
 
         </div>
 
@@ -276,38 +305,41 @@
 
             <div class="row linebreak"></div>
 
-            <button onClick="openInfotables()">הצגת </button>
+            <details class="staff-section">
+                <summary>נתונים</summary>
+                <button onClick="openInfotables()">הצגת </button>
 
-            <div class="content row">
+                <div class="content row">
 
-                <div class="function" id="getAccounData">
-                    <button onclick="getAllData(4)">נתונים לדו"ח</button>
+                    <div class="function" id="getAccounData">
+                        <button onclick="getAllData(4)">נתונים לדו"ח</button>
+                    </div>
+
+                    <div class="function" id="getOrdersData">
+                        <button onclick="getAllData(1)">נתוני עסקאות</button>
+                    </div>
+
+                    <div class="function" id="getCLientData">
+                        <button onclick="getAllData(2)">נתוני משתמשים</button>
+                    </div>
+
+                    <div class="function" id="getCLientData">
+                        <button onclick="getAllData(3)">נתוני משתמשים כולל כלבים</button>
+                    </div>
+
                 </div>
-
-                <div class="function" id="getOrdersData">
-                    <button onclick="getAllData(1)">נתוני עסקאות</button>
-                </div>
-
-                <div class="function" id="getCLientData">
-                    <button onclick="getAllData(2)">נתוני משתמשים</button>
-                </div>
-
-                <div class="function" id="getCLientData">
-                    <button onclick="getAllData(3)">נתוני משתמשים כולל כלבים</button>
-                </div>
-
-            </div>
+            </details>
 
             <div class="row"></div>
 
             <div class="row linebreak"></div>
 
-            <div class="archive">
-                <p>ארכיון</p>
+            <details class="archive staff-section">
+                <summary>ארכיון</summary>
                 <select class="select" name="reportArchive" id="reportArchive">
                 </select>
                 <button class="green" onclick="requestReportArchive()">הצג נתוני ארכיון</button>
-            </div>
+            </details>
 
             <div class="function" id="backupTable">
                 <button class="orange" onclick="backupTable()">יצירת גיבוי חדש</button>
@@ -328,30 +360,43 @@
         <div class="content column manage page" id="manage">
 
             <p2>ניהול</p2>
-
-            <div class="row linebreak"></div>
-
             <div class="row">
-                <p>מסופים מחוברים :</p>
-                <p id="connectedTerminals"></p>
-                <button onclick="connectedTerminalsStatus()">לחץ לרענון</button>
+                <button type="button" class="green" id="usageRefresh">רענון נתוני החנות</button>
+                <span id="usageStatus" role="status" aria-live="polite"></span>
             </div>
-
-            <div class="row">
-                <button onclick="refreshAllClients()">טען מחדש את כל המסופים</button>
-            </div>
-
-            <div class="row linebreak"></div>
-
-            <br>
+            <p class="hintText">נתונים נוכחיים במסד הנתונים. היום לפי שעון מסד הנתונים; סכומי הזמנות אינם תשלומים.</p>
+            <details class="staff-section" open>
+                <summary>לקוחות וכספים</summary>
+                <dl class="statusGrid" id="clientMetrics"></dl>
+            </details>
+            <details class="staff-section" open>
+                <summary>הזמנות ומוצרים</summary>
+                <dl class="statusGrid" id="usageMetrics"></dl>
+            </details>
+            <details class="staff-section">
+                <summary>מסופים וחיבורים</summary>
+                <p id="connectedTerminals" role="status" aria-live="polite"></p>
+                <p class="hintText">חיבורי אירועים פעילים אינם בהכרח מסופים ייחודיים. הספירה מתעדכנת כל 20 שניות בזמן שמסך הניהול פתוח.</p>
+                <div class="row">
+                    <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
+                    <button type="button" onclick="refreshAllClients()">טען מחדש את כל המסופים</button>
+                </div>
+            </details>
+            <details class="staff-section">
+                <summary>מצב ומידע מערכת</summary>
+                <div class="row"><button type="button" class="green" id="systemRefresh">רענון נתונים</button>
+                    <span id="systemStatus" role="status" aria-live="polite"></span></div>
+                <p class="hintText">תמונת מצב של תהליך השרת והמחשב המארח. שטח הדיסק מתייחס למערכת הקבצים של האפליקציה.</p>
+                <dl class="statusGrid" id="systemMetrics"></dl>
+            </details>
+            <details class="staff-section">
+            <summary>Console</summary>
             <div class="clear">
                 <button onclick="clearConsole()">clear console</button>
             </div>
             <div class="console" id="console">
             </div>
-
-            <div class="row linebreak"></div>
-
+            </details>
         </div>
 
         <!-- shop theme editor -->
@@ -363,8 +408,8 @@
             <div class="row linebreak"></div>
 
             <div class="themeEditor">
-                <div class="editorSection">
-                    <p>ערכת תצוגה</p>
+                <details class="editorSection staff-section">
+                    <summary>ערכת תצוגה</summary>
                     <div class="row">
                         <select class="select" id="themeSelect">
                             <option value="default">ברירת מחדל</option>
@@ -374,10 +419,10 @@
                             <option value="forest-mist">Forest Mist</option>
                         </select>
                     </div>
-                </div>
+                </details>
 
-                <div class="editorSection">
-                    <p>רקע עדין</p>
+                <details class="editorSection staff-section">
+                    <summary>רקע עדין</summary>
                     <div class="row">
                         <select class="select" id="backgroundSelect">
                             <option value="none">ללא</option>
@@ -385,10 +430,10 @@
                             <option value="animated">תנועה עדינה</option>
                         </select>
                     </div>
-                </div>
+                </details>
 
-                <div class="editorSection">
-                    <p>רקע תמונה</p>
+                <details class="editorSection staff-section">
+                    <summary>רקע תמונה</summary>
                     <div class="row">
                         <label class="toggleGroup">
                             <input type="checkbox" id="backgroundRandomEnabled">
@@ -411,10 +456,10 @@
                     <div class="backgroundFolderList" id="backgroundFolderList"></div>
                     <div class="hintText">בחר תמונה ראשית ולסמן מאגר לרנדום.</div>
                     <div class="backgroundGallery" id="backgroundGallery"></div>
-                </div>
+                </details>
 
-                <div class="editorSection">
-                    <p>שכבות רקע</p>
+                <details class="editorSection staff-section">
+                    <summary>שכבות רקע</summary>
                     <div class="row backgroundControlRow">
                         <label class="rangeGroup">
                             <span>עוצמת תמונה</span>
@@ -442,29 +487,7 @@
                         </select>
                     </div>
                     <div class="hintText">צבע ודוגמה נשארים גם כשאין תמונה.</div>
-                </div>
-
-                <div class="editorSection">
-                    <p>תצוגת הודעות רצות</p>
-                    <div class="row">
-                        <label class="toggleGroup">
-                            <input type="checkbox" id="scrollEnabled" onchange="saveThemeSelection()">
-                            <span>הפעל</span>
-                        </label>
-                    </div>
-                    <div class="row">
-                        <select class="select" id="scrollLocation">
-                            <option value="top">מיקום: למעלה</option>
-                            <option value="bottom">מיקום: למטה</option>
-                        </select>
-                        <select class="select" id="scrollTextColor">
-                            <option value="default">צבע רגיל</option>
-                            <option value="mint">מנטה</option>
-                            <option value="amber">ענבר</option>
-                            <option value="rose">ורוד</option>
-                        </select>
-                    </div>
-                </div>
+                </details>
 
                 <div class="editorSection">
                     <button class="green" onclick="saveThemeSelection()">שמירה והחלה</button>
@@ -476,35 +499,61 @@
 
         </div>
 
-        <!-- chatbot -->
-
         <div class="content column manage page" id="chatbot">
-
-            <p2>ניהול צ'אטבוט</p2>
-
-            <div class="row linebreak"></div>
-
-            <div class="row">
-                <p>קבלת הגדרות0 לפה ועריכה של הנתונים</p>
-            </div>
-
-            <div class="row">
-                <p>הוספת עובדות</p>
-                <p>עריכת עובדות</p>
-                <p>מחיקת עובדות</p>
-            </div>
-
-            <div class="row linebreak"></div>
-
-        </div>
-
+            <p2>הגדרות אוטומטים</p2>
+            <p class="hintText">השינויים יחולו על בקשות חדשות. מפתחות קיימים אינם מוצגים.</p>
+            <form id="botConfigForm" hidden>
+                <div id="botConfigSections"></div>
+                <details class="staff-section">
+                    <summary>מפתחות API</summary>
+                    <p class="hintText">השאירו ריק לשמירת המפתח הנוכחי. מחיקת מפתח שמור מחזירה לשימוש במשתנה הסביבה, אם הוגדר.</p>
+                    <div class="botConfigGrid" id="botCredentials"></div>
+                </details>
+                <div class="botSaveBar">
+                    <button class="green" type="submit">שמירת הגדרות</button>
+                    <span id="botSaveState" role="status" aria-live="polite">ההגדרות חלות מיד לאחר השמירה, ללא הפעלה מחדש.</span>
+                </div>
+            </form>
+            <p id="botConfigLog" class="logText" role="status" aria-live="polite"></p>
+            <details class="staff-section" id="botTestSection" hidden>
+                    <summary>בדיקת צ׳אטבוט</summary>
+                <p class="hintText">שיחה ישירה עם הצ׳אטבוט לפי ההגדרות השמורות (שמרו שינויים לפני הבדיקה). השיחה אינה נשמרת ואינה מתפרסמת בלוח.</p>
+                <div id="botTestMessages" class="botTestMessages" aria-live="polite"></div>
+                <form id="botTestForm" class="row">
+                    <input id="botTestInput" type="text" maxlength="2000" autocomplete="off" placeholder="כתבו הודעה לבדיקה" required>
+                    <button type="submit" id="botTestSend">שליחה</button>
+                    <button type="button" id="botTestClear">ניקוי שיחה</button>
+                </form>
+            </details>
+            <details class="staff-section" id="botFactsSection" hidden>
+                    <summary>עובדות שהצ׳אטבוט זוכר</summary>
+                <p class="hintText">לחצו על ״עריכה״ ואז ״שמירה״ (Enter לשמירה, Esc לביטול). התיבה בצד ימין מפעילה/מכבה עובדה: עובדה כבויה נשמרת אך אינה נשלחת לרובוטים. העובדה הראשונה (בסיס) ניתנת לעריכה אך לא למחיקה.</p>
+                <div id="botFactsList"></div>
+                <div id="botFactAddForm" class="row">
+                    <input id="botFactNew" type="text" maxlength="1000" autocomplete="off" placeholder="עובדה חדשה">
+                    <button type="button" id="botFactAdd">הוספה</button>
+                </div>
+                <p id="botFactsLog" class="logText" role="status" aria-live="polite"></p>
+            </details>
+            <details class="staff-section" id="botErrorsSection" hidden>
+                    <summary>שגיאות אוטומטים</summary>
+                <p class="hintText">פרטי התקלות נשמרים ביומן השגיאות של השרת וזמינים למנהל בלבד.</p>
+                <button type="button" id="botErrorsRefresh">רענון שגיאות</button>
+                <div id="botErrorsList"></div>
+                <button type="button" id="botErrorsMore" hidden>טעינת שגיאות ישנות יותר</button>
+                <p id="botErrorsLog" class="logText" role="status" aria-live="polite"></p>
+            </details>
         </div>
 
         <button class="backToTopBtn" id="manageBackToTop" title="חזרה למעלה" aria-label="חזרה למעלה">↑</button>
 
         <%- include('./partials/footer'); %>
 
-            <script src="js/script-manage.js"></script>
+            <script src="/js/staff-tables.js"></script>
+            <script src="/js/bot-config.js"></script>
+            <script src="/js/manage-status.js"></script>
+            <script src="/js/script-manage.js"></script>
+            <script src="/js/admin-live.js"></script>
 
 </body>
 

@@ -10,11 +10,21 @@ const formidable = require('formidable');
 const { stringify } = require("csv-stringify");
 const clientEvents = require('./router_client_events');
 const uiConfigStore = require('../module/tools/uiConfigStore');
+const botConfigStore = require('../module/tools/botConfigStore');
+const botErrors = require('../module/tools/botErrors');
+const botFacts = require('../module/tools/facts');
+const adminEvents = require('../module/tools/adminEvents');
+const statusRouter = require('./router_manage_status');
+
+adminEvents.onChange(name => clientEvents.sendEvents(name));
+const chatbot = require('../module/outsource/chatbot');
 
 const publicDir = path.join(__dirname, '../public');
 const imgDir = path.join(publicDir, 'img');
 const allowedImageExts = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg']);
 const rootFolderKey = '__root__';
+
+routerManage.use('/status', statusRouter);
 
 function listBackgroundImages(dirPath) {
     let results = [];
@@ -71,6 +81,122 @@ routerManage.get('/', (req, res) => {
     res.render('manage', {
         imgArray: itemImgArray
     })
+});
+
+function requireBotAdmin(req, res, next) {
+    if (!req.session || !req.session.userid || (req.session.userclass !== 0 && req.session.userclass !== '0')) {
+        return res.status(403).json({ error: 'Administrator access required' });
+    }
+    next();
+}
+
+// Compare hosts only: behind a proxy the protocol seen by Express may differ from the browser's.
+function isSameOrigin(req) {
+    try {
+        return new URL(req.get('origin')).host === req.get('host');
+    } catch (error) {
+        return false;
+    }
+}
+
+routerManage.get('/bot-config', requireBotAdmin, (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store').json(botConfigStore.getPublicConfig());
+    } catch (error) {
+        console.error('Unable to load bot settings:', error.message);
+        res.status(500).json({ error: 'Unable to load bot settings' });
+    }
+});
+
+routerManage.post('/bot-config', requireBotAdmin, (req, res) => {
+    if (!isSameOrigin(req) || !req.is('application/json')) {
+        return res.status(403).json({ error: 'Invalid request origin' });
+    }
+    try {
+        const { settings, credentials, clearCredentials } = req.body;
+        const result = botConfigStore.save(settings, credentials, clearCredentials);
+        res.set('Cache-Control', 'no-store').json(result);
+    } catch (error) {
+        if (error.message.startsWith('Invalid ')) return res.status(400).json({ error: error.message });
+        console.error('Unable to save bot settings:', error.message);
+        res.status(500).json({ error: 'Unable to save bot settings' });
+    }
+});
+
+routerManage.post('/bot-test', requireBotAdmin, async (req, res) => {
+    if (!isSameOrigin(req) || !req.is('application/json')) {
+        return res.status(403).json({ error: 'Invalid request origin' });
+    }
+    const { message, history = [] } = req.body || {};
+    const validTurn = turn => turn && ['user', 'assistant'].includes(turn.role)
+        && typeof turn.content === 'string' && turn.content.length > 0 && turn.content.length <= 4000;
+    if (typeof message !== 'string' || !message.trim() || message.length > 2000
+        || !Array.isArray(history) || history.length > 20 || !history.every(validTurn)) {
+        return res.status(400).json({ error: 'Invalid test message' });
+    }
+    const started = Date.now();
+    try {
+        const settings = botConfigStore.getSettings().chatbot;
+        const reply = await chatbot.talkToDavid(message.trim(), { history });
+        res.set('Cache-Control', 'no-store').json({ reply, provider: settings.provider, ms: Date.now() - started });
+    } catch (error) {
+        botErrors.logBotError('chatbot-test', error);
+        res.status(502).json({ error: botConfigStore.redactSecrets(error.message || 'Chatbot test failed').slice(0, 1000), ms: Date.now() - started });
+    }
+});
+
+const validFactId = value => /^\d{1,9}$/.test(value) && Number(value) > 0;
+const validFactText = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 1000;
+const writeGuard = (req, res, next) => (isSameOrigin(req) && (req.method === 'DELETE' || req.is('application/json')) ? next() : res.status(403).json({ error: 'Invalid request origin' }));
+
+async function respondFacts(res, action) {
+    try {
+        await action();
+        adminEvents.notify('factsChanged');
+        res.set('Cache-Control', 'no-store').json({ facts: await botFacts.listFacts() });
+    } catch (error) {
+        console.error('Unable to update bot facts:', error.message);
+        res.status(500).json({ error: 'Unable to update facts' });
+    }
+}
+
+routerManage.get('/bot-facts', requireBotAdmin, (req, res) => respondFacts(res, async () => {}));
+
+routerManage.post('/bot-facts', requireBotAdmin, writeGuard, (req, res) => {
+    const fact = req.body && req.body.fact;
+    if (!validFactText(fact)) return res.status(400).json({ error: 'Invalid fact' });
+    respondFacts(res, () => db.dbInsertFact(fact.trim()));
+});
+
+routerManage.put('/bot-facts/:id', requireBotAdmin, writeGuard, (req, res) => {
+    const fact = req.body && req.body.fact;
+    if (!validFactId(req.params.id) || !validFactText(fact)) return res.status(400).json({ error: 'Invalid fact' });
+    respondFacts(res, () => db.dbUpdateFactById(Number(req.params.id), fact.trim()));
+});
+
+routerManage.patch('/bot-facts/:id/enabled', requireBotAdmin, writeGuard, (req, res) => {
+    const enabled = req.body && req.body.enabled;
+    if (!validFactId(req.params.id) || typeof enabled !== 'boolean') return res.status(400).json({ error: 'Invalid fact' });
+    respondFacts(res, async () => botConfigStore.setFactEnabled(Number(req.params.id), enabled));
+});
+
+routerManage.delete('/bot-facts/:id', requireBotAdmin, writeGuard, (req, res) => {
+    if (!validFactId(req.params.id)) return res.status(400).json({ error: 'Invalid fact' });
+    respondFacts(res, () => db.dbRemoveFactById(Number(req.params.id)));
+});
+
+routerManage.get('/bot-errors', requireBotAdmin, async (req, res) => {
+    const raw = req.query.before;
+    if (raw !== undefined && (typeof raw !== 'string' || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)))) {
+        return res.status(400).json({ error: 'Invalid log position' });
+    }
+    try {
+        const result = await botErrors.listBotErrors(raw === undefined ? undefined : Number(raw));
+        res.set('Cache-Control', 'no-store').json(result);
+    } catch (error) {
+        console.error('Unable to load bot errors:', error.message);
+        res.status(500).json({ error: 'Unable to load bot errors' });
+    }
 });
 
 routerManage.get('/theme', (req, res) => {
@@ -133,20 +259,24 @@ routerManage.post('/ui-config', (req, res) => {
 
 routerManage.get('/message-board/posts', async (req, res) => {
     try {
-        const posts = await db.dbGetManagePinnedPosts();
+        const posts = await db.dbGetManagePosts();
         res.json(posts);
     } catch (err) {
         console.error('Error loading manage posts:', err);
-        res.status(500).json([]);
+        res.status(500).json({ ok: false, error: 'Unable to load messages' });
     }
 });
 
 routerManage.post('/message-board/post', async (req, res) => {
     try {
         const postid = Number(req.body && req.body.postid);
-        if (!Number.isInteger(postid)) {
+        if (!Number.isSafeInteger(postid) || postid <= 0) {
             res.status(400).json({ error: 'Invalid post id' });
             return;
+        }
+        const post = req.body.post;
+        if (post !== undefined && (typeof post !== 'string' || !post.trim() || post.length > 400)) {
+            return res.status(400).json({ ok: false, error: 'Invalid message' });
         }
         const displayEnabled = req.body && req.body.display_enabled ? 1 : 0;
         const displayTemporary = req.body && req.body.display_is_temporary ? 1 : 0;
@@ -163,7 +293,8 @@ routerManage.post('/message-board/post', async (req, res) => {
         const pinValue = Number.isInteger(Number(req.body && req.body.pin))
             ? Number(req.body.pin)
             : null;
-        await db.dbUpdateDisplayPost(postid, displayEnabled, displayTemporary, durationMin, displayOrder, displayPriority, pinValue);
+        const result = await db.dbUpdateDisplayPost(postid, displayEnabled, displayTemporary, durationMin, displayOrder, displayPriority, pinValue, post === undefined ? undefined : post.trim());
+        if (!result.affectedRows) return res.status(404).json({ ok: false, error: 'Message not found' });
         clientEvents.sendEvents('reloadPosts');
         res.json({ ok: true });
     } catch (err) {
@@ -175,8 +306,8 @@ routerManage.post('/message-board/post', async (req, res) => {
 routerManage.post('/message-board/custom', async (req, res) => {
     try {
         const text = req.body && req.body.text ? String(req.body.text).trim() : '';
-        if (!text) {
-            res.status(400).json({ ok: false, error: 'Empty message' });
+        if (!text || text.length > 400) {
+            res.status(400).json({ ok: false, error: 'Invalid message' });
             return;
         }
         const rawDuration = Number(req.body && req.body.display_duration_min);
@@ -202,16 +333,33 @@ routerManage.post('/message-board/custom', async (req, res) => {
 routerManage.post('/message-board/delete', async (req, res) => {
     try {
         const postid = Number(req.body && req.body.postid);
-        if (!Number.isInteger(postid)) {
+        if (!Number.isSafeInteger(postid) || postid <= 0) {
             res.status(400).json({ ok: false });
             return;
         }
-        await db.dbDeletePostById(postid);
+        const result = await db.dbDeletePostById(postid);
+        if (!result.affectedRows) return res.status(404).json({ ok: false, error: 'Message not found' });
         clientEvents.sendEvents('reloadPosts');
         res.json({ ok: true });
     } catch (err) {
         console.error('Error deleting post:', err);
         res.status(500).json({ ok: false });
+    }
+});
+
+routerManage.post('/message-board/remove-image', async (req, res) => {
+    try {
+        const postid = Number(req.body && req.body.postid);
+        if (!Number.isSafeInteger(postid) || postid <= 0) {
+            return res.status(400).json({ ok: false, error: 'Invalid post id' });
+        }
+        const result = await db.dbRemovePostImage(postid);
+        if (!result.affectedRows) return res.status(404).json({ ok: false, error: 'Image not found' });
+        clientEvents.sendEvents('reloadPosts');
+        res.json({ ok: true });
+    } catch (err) {
+        console.error('Error removing post image:', err);
+        res.status(500).json({ ok: false, error: 'Unable to remove image' });
     }
 });
 
@@ -350,6 +498,26 @@ routerManage.post('/editProduct/:data', async (req, res) => {
     response = await db.dbEditProduct(newArray).then((res) => { return (res) })
     clientEvents.sendEvents("reloadItems");
     res.send(response);
+});
+
+routerManage.post('/product-image/:id', async (req, res) => {
+    const productId = Number(req.params.id);
+    const filename = req.body && req.body.filename;
+    try {
+        if (!Number.isSafeInteger(productId) || productId <= 0 ||
+            typeof filename !== 'string' || !functions.itemImgArray().includes(filename)) {
+            return res.status(400).json({ ok: false, message: 'תמונה או מוצר לא תקינים' });
+        }
+        const result = await db.dbEditProductImage(productId, filename);
+        if (!result.affectedRows) {
+            return res.status(404).json({ ok: false, message: 'המוצר לא נמצא' });
+        }
+        clientEvents.sendEvents("reloadItems");
+        return res.json({ ok: true, message: 'תמונת המוצר עודכנה' });
+    } catch (err) {
+        console.error('Error updating product image:', err);
+        return res.status(500).json({ ok: false, message: 'לא ניתן לעדכן את תמונת המוצר' });
+    }
 });
 
 routerManage.post('/deleteProduct/:data', async (req, res, next) => {

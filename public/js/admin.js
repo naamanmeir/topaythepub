@@ -1,0 +1,142 @@
+(function () {
+    const base = '/secretadminpanel';
+    const statusEl = document.getElementById('adminStatus');
+    const tbody = document.getElementById('userRows');
+    const createForm = document.getElementById('createUserForm');
+    const classes = JSON.parse(document.getElementById('classData').textContent);
+
+    function show(message, ok) {
+        statusEl.textContent = message;
+        statusEl.className = 'admin-status ' + (ok ? 'ok' : 'err');
+    }
+
+    async function api(path, body) {
+        const opts = body === undefined
+            ? { credentials: 'same-origin' }
+            : {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            };
+        try {
+            const res = await fetch(base + path, opts);
+            return await res.json();
+        } catch (e) {
+            return { ok: false, error: 'Network or server error' };
+        }
+    }
+
+    function classSelect(current) {
+        const sel = document.createElement('select');
+        sel.className = 'f-class';
+        const known = classes.some(c => c.value === current);
+        const list = known ? classes : classes.concat({ value: current, name: 'Custom' });
+        list.forEach(c => {
+            const o = document.createElement('option');
+            o.value = c.value;
+            o.textContent = c.value + ' - ' + c.name;
+            if (c.value === current) o.selected = true;
+            sel.appendChild(o);
+        });
+        return sel;
+    }
+
+    function cell(child) {
+        const td = document.createElement('td');
+        td.appendChild(child);
+        return td;
+    }
+
+    function input(cls, type, value, placeholder) {
+        const i = document.createElement('input');
+        i.className = cls;
+        i.type = type;
+        if (value !== undefined) i.value = value;
+        if (placeholder) i.placeholder = placeholder;
+        if (type === 'password') i.autocomplete = 'new-password';
+        return i;
+    }
+
+    function button(label, cls, onClick) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.className = cls;
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
+    function renderRow(u) {
+        const tr = document.createElement('tr');
+        const idTd = document.createElement('td');
+        idTd.textContent = u.userId;
+        const name = input('f-user', 'text', u.user);
+        name.maxLength = 45;
+        const pass = input('f-pass', 'password', '', 'New password (leave blank to keep)');
+        const cls = classSelect(u.class);
+        const actions = document.createElement('td');
+        actions.className = 'admin-actions';
+
+        actions.appendChild(button('Save', 'green', async () => {
+            const r = await api('/users/' + u.userId + '/update', {
+                username: name.value, class: cls.value, password: pass.value
+            });
+            show(r.ok ? r.message : r.error, r.ok);
+            if (r.ok) loadUsers(true);
+        }));
+        actions.appendChild(button('Delete', 'danger', async () => {
+            if (!confirm('Delete user "' + u.user + '"?')) return;
+            const r = await api('/users/' + u.userId + '/delete', {});
+            show(r.ok ? r.message : r.error, r.ok);
+            if (r.ok) loadUsers(true);
+        }));
+
+        tr.append(idTd, cell(name), cell(pass), cell(cls), actions);
+        return tr;
+    }
+
+    async function loadUsers(keepStatus) {
+        const r = await api('/users');
+        if (!r.ok) return show(r.error, false);
+        tbody.replaceChildren(...r.users.map(renderRow));
+        if (keepStatus !== true) statusEl.textContent = '';
+    }
+
+    createForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const data = {
+            username: createForm.username.value,
+            password: createForm.password.value,
+            class: createForm.class.value
+        };
+        const r = await api('/createUser', data);
+        show(r.ok ? r.message : r.error, r.ok);
+        if (r.ok) {
+            createForm.reset();
+            loadUsers(true);
+        }
+    });
+
+    const tabs = document.querySelectorAll('button.admin-tab');
+    function openTab(name) {
+        if (!document.getElementById('tab-' + name)) name = 'users';
+        tabs.forEach(t => t.classList.toggle('is-active', t.dataset.tab === name));
+        document.querySelectorAll('.admin-page').forEach(p => { p.hidden = p.id !== 'tab-' + name; });
+        if (typeof setManageStatusActive === 'function') setManageStatusActive(name === 'stats');
+        if (name === 'stats' && typeof loadUsageStatus === 'function') {
+            loadUsageStatus();
+            loadSystemStatus();
+        }
+        if (name === 'info') {
+            const frame = document.getElementById('infoFrame');
+            if (!frame.getAttribute('src')) frame.src = frame.dataset.src;
+        }
+        if (name === 'users') loadUsers(true);
+        history.replaceState(null, '', '#' + name);
+    }
+    tabs.forEach(t => t.addEventListener('click', () => openTab(t.dataset.tab)));
+
+    loadUsers();
+    window.addEventListener('load', () => openTab(location.hash.slice(1)));
+})();

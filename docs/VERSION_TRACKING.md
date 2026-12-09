@@ -44,6 +44,35 @@ If you later want git tags, tag with the same version string:
 
 ## Version Log
 
+### 2026.12.08.5
+
+- Rebuild the scrolling message player with live updates, expiry checks, and reduced-motion support.
+- Allow staff to edit stored message text and configure the display independently of the shop theme.
+- Files: views/index.ejs, views/manage.ejs, public/js/display-messages.js, public/js/script_main.js, public/js/script_content.js, public/js/script-manage.js, public/css/shop.css, public/css/staff.css, module/database/db.js, routes/router_client.js, routes/router_manage.js
+
+### 2026.12.08.4
+
+- Keep management navigation visible while scrolling and enlarge the staff header.
+- Add a product image picker and a collapsible image pool.
+- Files: views/manage.ejs, public/css/staff.css, public/js/script-manage.js, module/html/elements/manageGetItemImg.js, module/database/db.js, routes/router_manage.js
+
+### 2026.12.08.3
+
+- Refresh staff and admin panels with responsive controls, collapsible sections, and scrollable tables.
+- Keep report windows and existing management/accounting actions.
+- Files: views/manage.ejs, views/accountant.ejs, views/admin.ejs, views/infotables.ejs, public/css/staff.css, public/js/staff-tables.js, public/js/script-manage.js, public/js/script-accountant.js
+
+### 2026.12.08.2
+
+- Remove unnecessary product and login copy and tighten screen spacing.
+- Files: views/content.ejs, views/login.ejs, public/css/shop.css, public/css/login.css, public/js/script_content.js, ui/en.json, ui/he.json
+
+### 2026.12.08.1
+
+- Refresh the login and ordering screens with responsive layouts and touch-friendly controls.
+- Keep shop themes and display settings working with the new layout.
+- Files: views/login.ejs, views/index.ejs, views/content.ejs, public/css/login.css, public/css/shop.css, public/js/script_main.js, public/js/script_content.js, module/html/content/productItem.js, module/html/main/topMenu.js, module/html/main/floatMenu.js, module/html/main/sideMenu.js, routes/router_app.js, ui/en.json, ui/he.json
+
 ### 2026.02.13.2
 
 - Show app version in management panel footer

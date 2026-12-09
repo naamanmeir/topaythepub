@@ -1,19 +1,22 @@
-module.exports = function (limit) {
-    return async function (req, res, next) {        
-        if(!req||req==null||!req.session||req.session==null){res.redirect('./login');return;}
-        // console.log(req.session);
-        // let back = req.header('Referer') || '/';
-        if (req.session.userclass > limit) {
-            res.redirect('./');
-            // res.redirect(back);
-            return;
-        } else if (req.session.userclass <= limit) {
-            next();
-        } else {
-            console.log(`CREDENTIALS NEEDED ${limit} AND SESSIONCLASS FOUND NO REQUEST DATA AT: ${Date()}`);
-            res.redirect(req.baseUrl+'./login');
-            // res.redirect(back);
-            return;
+function hasValidSession(session) {
+    if (!session || typeof session.userid !== 'string' || !session.userid.trim()) return false;
+    const userclass = session.userclass;
+    if (typeof userclass !== 'number' && (typeof userclass !== 'string' || !userclass.trim())) return false;
+    const value = Number(userclass);
+    return Number.isInteger(value) && value >= 0 && value <= 120;
+}
+
+function sessionClass(limit) {
+    return function (req, res, next) {
+        if (!hasValidSession(req.session)) {
+            return res.redirect('/login');
         }
+        if (Number(req.session.userclass) > limit) {
+            return res.redirect('/');
+        }
+        return next();
     };
-};
+}
+
+sessionClass.hasValidSession = hasValidSession;
+module.exports = sessionClass;

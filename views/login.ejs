@@ -1,42 +1,32 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" id="viewport"
-        content="width=window-width, height=window-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="stylesheet" type="text/css" href="css/login.css">
-    <% if(typeof cssVariable !=='undefined' ){ %>
-        <link rel='stylesheet' type="text/css" href='<%=cssVariable %>' />
-        <% } %>
-            <link rel="icon" type="image/x-icon" href="img/favicon.ico">
-            <title>התחברות לפאב</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#34231a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="לרשום בפאב">
+    <link rel="manifest" href="/install/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/install/icon-192.png">
+    <link rel="stylesheet" href="/css/login.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title>התחברות לפאב</title>
 </head>
-
-<body class="fade-in">
-
-    <%- include('./partials/header'); %>
-
-        <div class="loginDiv">
-
-            <form action="./login" method="post" enctype="application/x-www-form-urlencoded">
-                <h1>שלום נא להתחבר למערכת</h1>
-                <h3>הסיסמא אמורה להיות שמורה </h3>
-                <h3>בגדול רק צריך ללחוץ על השורה ולבחור את הסיסמא</h3>
-                <!-- <h1><%= message %></h1> -->
-                <div class="input-field">
-                    <p>שם משתמש:</p>
-                    <input type="text" name="username" id="username" placeholder="משתמש">
-                </div>
-                <div class="input-field">
-                    <p>סיסמא:</p>
-                    <input type="password" name="password" id="password" placeholder="סיסמא">
-                </div>
-                <input class="inputButton" type="submit" value="התחבר">
+<body>
+    <main class="login-layout">
+        <section class="welcome">
+            <h1>לרשום בפאב</h1>
+        </section>
+        <section class="login-card" aria-labelledby="login-title">
+            <h2 id="login-title">התחברות</h2>
+            <form action="/login" method="post">
+                <label for="username">שם משתמש</label>
+                <input type="text" name="username" id="username" placeholder="שם משתמש" autocomplete="username" required>
+                <label for="password">סיסמה</label>
+                <input type="password" name="password" id="password" placeholder="סיסמה" autocomplete="current-password" required>
+                <button type="submit">התחבר</button>
             </form>
-        </div>
+        </section>
+    </main>
 </body>
-
 </html>

@@ -2,22 +2,34 @@ const express = require('express');
 const routerRemoteMessageBoard = express.Router();
 const functions = require('../module/utils/functions');
 const db = require('../module/database/db');
-const fs = require('fs');
-const path = require('path');
-const formidable = require('formidable');
+const boardImageUpload = require('../module/html/messageBoard/imageUpload');
 const clientEvents = require('./router_client_events');
 const { messageBoardLogger, actionsLogger, errorLogger } = require('../module/logger');
 const localizationService = require('../module/localization/LocalizationService');
+const botConfigStore = require('../module/tools/botConfigStore');
+const adminEvents = require('../module/tools/adminEvents');
+const botErrors = require('../module/tools/botErrors');
+const boardTools = require('../module/html/messageBoard/boardTools');
+const forumPresence = require('../module/html/messageBoard/presence');
+const busyNotice = require('../module/html/messageBoard/busyNotice');
 let messagesJson = localizationService.getMessages();
 let messageUi = messagesJson.ui[0];
 let messageClient = messagesJson.client[0];
 let messageError = messagesJson.error[0];
 
+function getLanguage(req) {
+    return req.session?.lang === 'en' ? 'en' : 'he';
+}
+
+function getMessageUi(req) {
+    return localizationService.getMessages(getLanguage(req)).ui[0];
+}
+
 const MaxPostLength = 400;
+routerRemoteMessageBoard.use('/presence', forumPresence.router);
 
 let chatbot = require("../module/outsource/chatbot");
-let photobot = require("../module/outsource/hug_circulus")
-let translate = require("../module/outsource/gpt_translate");
+let photobot = require("../module/outsource/photobot")
 let qrTools = require("../module/tools/qrTools");
 
 let chatbotCall = messageUi.chatbotName1;
@@ -33,11 +45,14 @@ routerRemoteMessageBoard.get('/', async function(req, res) {
     // IP: ${clientIp}
     // `);
 
-    if (req.session != null) { session = req.session };
+    const session = req.session;
+    const messageUi = getMessageUi(req);
 
     if (session.userid) {
         //   res.redirect('./');
         res.render('remoteMessage', {
+            boardTools,
+            boardUi: messageUi,
             msgHeader: messageUi.remoteMessageBoardHeader,
             msgButtonSend: messageUi.remoteMessageBoardButtonSendMessage,
             msgButtonSendError: messageUi.remoteMessageBoardButtonErrorMessage,
@@ -72,10 +87,19 @@ routerRemoteMessageBoard.post('/insertPost/', async(req, res) => {
     if (!req.body.post || req.body.post == null || req.body.post == "") { res.end(); return; };
     var post = (req.body.post);
     if (post.length > MaxPostLength) { res.end(); return; };
-    if (findReferences(post, messageUi.chatbotName1Variations) == true) { sendPostToChatbot(post); };
-    if (findReferences(post, messageUi.photobotCodeActivate) == true) { sendPostToPhotobot(1, post); };
-    if (findReferences(post, messageUi.photobotCodeActivatePainting) == true) { sendPostToPhotobot(2, post); };
-    if (findReferences(post, messageUi.photobotCodeActivateItemImage) == true) { sendPostToPhotobotItemPhoto(post); };
+    const messageUi = getMessageUi(req);
+    let botSettings;
+    try {
+        botSettings = botConfigStore.getBoardSettings(messageUi, getLanguage(req));
+    } catch (error) {
+        botErrors.logBotError('configuration', error);
+        return res.status(500).send('Unable to load bot settings');
+    }
+    const botUi = botSettings.ui;
+    const chatBusyAtArrival = chatbot.chatbotIsBusy == 1;
+    const chatGeneration = busyNotice.current('chatbot');
+    const painterBusyAtArrival = photobot.photobotIsBusy == 1;
+    const painterGeneration = busyNotice.current('painter');
     if (findReferences(post, messageUi.createQrToRemoteBoard) == true) { createQrToRemoteBoard(); };
     if (findReferences(post, messageUi.createQrToRemoteBoard) == true) {
         createQrToRemoteBoard();
@@ -83,6 +107,20 @@ routerRemoteMessageBoard.post('/insertPost/', async(req, res) => {
     };
     var img;
     let dbResponse = await db.dbInsertPost(post, null, img);
+    if (botSettings.chatbotEnabled && findReferences(post, botUi.chatbotName1Variations)) {
+        if (chatBusyAtArrival) busyNotice.notify('chatbot', botSettings.chatbotBusy, botUi.chatbotBusy, botSettings.lang, chatGeneration);
+        else sendPostToChatbot(post, botUi, botSettings);
+    }
+    if (botSettings.painterEnabled) {
+        const command = [
+            { code: botUi.photobotCodeActivate, mode: 1 },
+            { code: botUi.photobotCodeActivatePainting, mode: 2 },
+            { code: botUi.photobotCodeActivateItemImage, item: true }
+        ].filter(entry => findReferences(post, entry.code)).sort((a, b) => b.code.length - a.code.length)[0];
+        if (command && painterBusyAtArrival) busyNotice.notify('painter', botSettings.painterBusy, botUi.photobotBusy, botSettings.lang, painterGeneration);
+        else if (command?.item) sendPostToPhotobotItemPhoto(post, botUi, botSettings);
+        else if (command) sendPostToPhotobot(command.mode, post, botUi, botSettings);
+    }
     var funcTime = getTime();
     // messageBoardLogger.clientMessageBoard(`
     // time: ${funcTime} 
@@ -140,63 +178,27 @@ routerRemoteMessageBoard.post('/deletePost/', async(req, res) => {
     return;
 });
 
-function renameFileIfExist(file) {
-    if (fs.existsSync(file)) {
-        let fileNameDir = path.parse(file).dir;
-        let fileNameBase = path.parse(file).name;
-        let fileNameExt = path.parse(file).ext;
-        let currentTime = Date.now();
-        let nameAfterRename = fileNameDir + "/" + fileNameBase + currentTime + fileNameExt;
-        return nameAfterRename;
-    } else {
-        return file;
-    }
-};
-
 routerRemoteMessageBoard.post('/insertImage', async(req, res) => {
-    const options = {
-        uploadDir: __dirname + '/../public/img/posts/',
-        filter: function({ name, originalFilename, mimetype }) {
-            return mimetype && mimetype.includes("image");
-        }
-    };
-    const form = formidable(options);
-    let newName;
-    let originalName;
+    const messageUi = getMessageUi(req);
+    const chatBusyAtArrival = chatbot.chatbotIsBusy == 1;
+    const chatGeneration = busyNotice.current('chatbot');
+    let settings;
     let post;
-    let finalImageName;
-    form.parse(req, function(err, fields, files) {
-        newName = files.img.filepath;
-        originalName = (__dirname + '/../public/img/posts/') + (files.img.originalFilename);
-        originalName = renameFileIfExist(originalName);
-        fs.rename(newName, originalName, function(err) {
-            if (err) console.log(err);
+    try {
+        post = await boardImageUpload.receiveImage(req, async (text, image) => {
+            settings = botConfigStore.getBoardSettings(messageUi, getLanguage(req));
+            await db.dbInsertPost(text, null, image);
         });
-        post = fields.post;
-        finalImageName = (path.parse(originalName).name) + path.parse(originalName).ext;
-        finalImageName = JSON.stringify(finalImageName);
-        insertPostWithImage(req, res, post, null, finalImageName)
-    });
-
-});
-
-async function insertPostWithImage(req, res, post, user, image) {
-    post = post.substring(0, MaxPostLength);
-    if (findReferences(post, messageUi.chatbotName1Variations)) { sendPostToChatbot(post); };
-    let dbResponse = await db.dbInsertPost(post, user, image);
-    var funcTime = getTime();
-    // messageBoardLogger.clientMessageBoard(`
-    // time: ${funcTime} 
-    // "INSERTED POST"
-    // `); 
-    // let posts = await db.dbGetAllPosts();
-    // let renderMessageBoard = require("../module/html/messageBoard/boardWindowRemote");
-    // let html = renderMessageBoard.buildHtml(messageUi,posts);
-    // res.json(html);
-    res.end();
+    } catch (error) {
+        return boardImageUpload.respondToError(res, error);
+    }
+    if (settings.chatbotEnabled && findReferences(post, settings.ui.chatbotName1Variations)) {
+        if (chatBusyAtArrival) busyNotice.notify('chatbot', settings.chatbotBusy, settings.ui.chatbotBusy, settings.lang, chatGeneration);
+        else sendPostToChatbot(post, settings.ui, settings);
+    }
+    res.status(201).json({ ok: true });
     sendRefreshPostsEventToAllClients();
-    return;
-};
+});
 
 async function insertPostDirect(post, image, user) {
     if (user == null) { user = 77; }
@@ -241,155 +243,141 @@ async function removePostDirectByUser(user) {
 };
 
 function findReferences(source, target) {
-    if (Array.isArray(target)) {
-        for (let i = 0; i < target.length; i++) {
-            if (source.search(target[i]) >= 0) {
-                return true;
-            };
-        };
-    };
-    if (source.search(target) >= 0) {
-        return true;
-    };
-    return false;
+    return (Array.isArray(target) ? target : [target]).some(value => source.includes(value));
 };
 
 function findReferencesWithIndex(source, target) {
     if (Array.isArray(target)) {
         for (let i = 0; i < target.length; i++) {
-            let find = source.search(target[i]);
+            let find = source.indexOf(target[i]);
             if (find >= 0) {
                 return find;
             };
         };
     };
-    let find = source.search(target);
+    let find = source.indexOf(target);
     if (find >= 0) {
         return find;
     };
     return -1;
 };
 
-async function sendPostToPhotobot(mode, post) {
-    if (photobot.photobotIsBusy == 1) { messageBoardLogger.clientMessageBoard(`"PHOTOBOT BUSY"`); return; };
-    let messageStart = findReferencesWithIndex(post, messageUi.photobotCodeActivate);
-    messageStart = messageStart + messageUi.photobotCodeActivate.length + 1;
-    post = post.substring(messageStart);
+async function sendPostToPhotobot(mode, post, messageUi, settings) {
+    if (photobot.photobotIsBusy == 1) {
+        busyNotice.notify('painter', settings.painterBusy, messageUi.photobotBusy, settings.lang);
+        return;
+    }
+    const code = mode == 2 ? messageUi.photobotCodeActivatePainting : messageUi.photobotCodeActivate;
+    post = post.substring(findReferencesWithIndex(post, code) + code.length).trim();
     photobot.photobotIsBusy = 1;
-    sendPhotobotIsNotPaintingToAllClients();
-    let inputTranslated = await translate.askForTranslation(post).then((translatedInput) => {
-        return translatedInput;
-    });
-    let photobotPhoto;
-    if (mode == 1) {
-        sendPhotobotIsPaintingToAllClients();
-        photobotPhoto = await photobot.askForPhoto(1, inputTranslated);
-    };
-    if (mode == 2) {
-        sendPhotobotIsPaintingApaintingToAllClients();
-        photobotPhoto = await photobot.askForPhoto(2, inputTranslated);
-    };
-    let image = JSON.stringify(photobotPhoto);
-    let user = 76;
-    post = '';
-    let dbResponse = await db.dbInsertPost(post, user, image);
-    var funcTime = getTime();
-    // messageBoardLogger.clientMessageBoard(`
-    // time: ${funcTime} 
-    // "INSERTED POST FROM PHOTOBOT"
-    // `); 
-    sendPhotobotIsNotPaintingToAllClients();
-    sendRefreshPostsEventToAllClients();
-    photobot.photobotIsBusy = 0;
+    busyNotice.begin('painter');
+    forumPresence.setBotTyping('painter', true, mode);
+    try {
+        sendPhotobotIsNotPaintingToAllClients();
+        if (mode == 1) sendPhotobotIsPaintingToAllClients();
+        else sendPhotobotIsPaintingApaintingToAllClients();
+        const photo = await photobot.askForPhoto(mode, post);
+        await db.dbInsertPost('', 76, JSON.stringify(photo));
+        sendRefreshPostsEventToAllClients();
+    } catch (error) {
+        await reportBotError(error, messageUi.photobotError, 76);
+    } finally {
+        photobot.photobotIsBusy = 0;
+        forumPresence.setBotTyping('painter', false);
+        busyNotice.finished('painter');
+        sendPhotobotIsNotPaintingToAllClients();
+    }
     return;
 };
 
-async function sendPostToPhotobotItemPhoto(post) {
-    if (photobot.photobotIsBusy == 1) { messageBoardLogger.clientMessageBoard(`"PHOTOBOT BUSY"`); return; };
-    let messageStart = findReferencesWithIndex(post, messageUi.photobotCodeActivate);
-    messageStart = messageStart + messageUi.photobotCodeActivateItemImage.length + 1;
+async function sendPostToPhotobotItemPhoto(post, messageUi, settings) {
+    if (photobot.photobotIsBusy == 1) {
+        busyNotice.notify('painter', settings.painterBusy, messageUi.photobotBusy, settings.lang);
+        return;
+    }
+    let messageStart = findReferencesWithIndex(post, messageUi.photobotCodeActivateItemImage);
+    messageStart = messageStart + messageUi.photobotCodeActivateItemImage.length;
     post = post.substring(messageStart);
     post = post.indexOf(' ') == 0 ? post.substring(1) : post;
     let isPainting = findReferencesWithIndex(post, messageUi.photobotCodeActivateItemImagePainting);
     let mode = (isPainting >= 0) ? 2 : 1;
     photobot.photobotIsBusy = 1;
-    sendPhotobotIsNotPaintingToAllClients();
-    if (mode == 1) {
-        sendPhotobotIsPaintingToAllClients();
-    };
-    if (mode == 2) {
-        sendPhotobotIsPaintingApaintingToAllClients();
-    };
-    let inputTranslated = await translate.askForTranslation(post).then((translatedInput) => {
-        return translatedInput;
-    });
-    let photobotPhoto = await photobot.askForPhoto(mode, inputTranslated, 1);
-    let image = JSON.stringify(photobotPhoto);
-    let user = 76;
-    post = '';
-    let dbResponse = await db.dbInsertPost(post, user, image);
-    var funcTime = getTime();
-    // messageBoardLogger.clientMessageBoard(`
-    // time: ${funcTime} 
-    // "INSERTED ITEM PHOTO FROM PHOTOBOT"
-    // `); 
-    sendPhotobotIsNotPaintingToAllClients();
-    sendRefreshPostsEventToAllClients();
-    photobot.photobotIsBusy = 0;
+    busyNotice.begin('painter');
+    forumPresence.setBotTyping('painter', true, mode);
+    try {
+        sendPhotobotIsNotPaintingToAllClients();
+        if (mode == 1) sendPhotobotIsPaintingToAllClients();
+        else sendPhotobotIsPaintingApaintingToAllClients();
+        const photo = await photobot.askForPhoto(mode, post, 1);
+        await db.dbInsertPost('', 76, JSON.stringify(photo));
+        sendRefreshPostsEventToAllClients();
+    } catch (error) {
+        await reportBotError(error, messageUi.photobotError, 76);
+    } finally {
+        photobot.photobotIsBusy = 0;
+        forumPresence.setBotTyping('painter', false);
+        busyNotice.finished('painter');
+        sendPhotobotIsNotPaintingToAllClients();
+    }
     return;
 };
 
-async function sendPostToChatbot(post) {
-    let findChatbotCodeRemember = findReferencesWithIndex(post, messageUi.chatbotRememberCode);
-    let findChatbotCodeForget = findReferencesWithIndex(post, messageUi.chatbotForgetCode);
-    let findChatbotCodeForgetEverything = findReferencesWithIndex(post, messageUi.chatbotForgetEverythingCode);
-
-    if (findChatbotCodeRemember >= 0) {
-        sendFactToChatbot(post.substring(findChatbotCodeRemember + messageUi.chatbotRememberCode.length));
-    };
-    if (findChatbotCodeForget >= 0) {
-        sendRemoveFactToChatbot(post.substring(findChatbotCodeForget + messageUi.chatbotForgetCode.length));
-    };
-    if (findChatbotCodeForgetEverything >= 0) {
-        sendRemoveAllFactsToChatbot();
-    };
+async function sendPostToChatbot(post, messageUi, settings) {
     if (chatbot.chatbotIsBusy == 1) {
-        var funcTime = getTime();
-        // messageBoardLogger.clientMessageBoard(`
-        // time: ${funcTime} 
-        // "ATTEMPTED CHATBOT REPLY BUT CHATBOT WAS BUSY : ${messageUi.chatbotName1}"
-        // `);
+        busyNotice.notify('chatbot', settings.chatbotBusy, messageUi.chatbotBusy, settings.lang);
         return;
-    };
-    sendChatBotIsNotTypingToAllClients();
-    sendChatBotIsTypingToAllClients();
+    }
     chatbot.chatbotIsBusy = 1;
-    let chatbotPost = await chatbot.talkToDavid(post);
-    let img;
-    let dbResponse = await db.dbInsertPost(chatbotPost, 75, img);
-    var funcTime = getTime();
-    // messageBoardLogger.clientMessageBoard(`
-    // time: ${funcTime} 
-    // "INSERTED POST FROM ${messageUi.chatbotName1}"
-    // `);
-    sendChatBotIsNotTypingToAllClients();
-    sendRefreshPostsEventToAllClients();
-    chatbot.chatbotIsBusy = 0;
+    busyNotice.begin('chatbot');
+    forumPresence.setBotTyping('chatbot', true);
+    try {
+        const remember = findReferencesWithIndex(post, messageUi.chatbotRememberCode);
+        const forget = findReferencesWithIndex(post, messageUi.chatbotForgetCode);
+        const forgetEverything = findReferencesWithIndex(post, messageUi.chatbotForgetEverythingCode);
+        if (remember >= 0) await sendFactToChatbot(post.substring(remember + messageUi.chatbotRememberCode.length));
+        if (forget >= 0 && forgetEverything < 0) await sendRemoveFactToChatbot(post.substring(forget + messageUi.chatbotForgetCode.length));
+        if (forgetEverything >= 0) await sendRemoveAllFactsToChatbot();
+        sendChatBotIsNotTypingToAllClients();
+        sendChatBotIsTypingToAllClients();
+        const chatbotPost = await chatbot.talkToDavid(post);
+        await db.dbInsertPost(chatbotPost, 75);
+        sendRefreshPostsEventToAllClients();
+    } catch (error) {
+        await reportBotError(error, messageUi.chatbotError, 75);
+    } finally {
+        chatbot.chatbotIsBusy = 0;
+        forumPresence.setBotTyping('chatbot', false);
+        busyNotice.finished('chatbot');
+        sendChatBotIsNotTypingToAllClients();
+    }
     return;
 };
+
+async function reportBotError(error, message, user) {
+    botErrors.logBotError(user === 75 ? 'chatbot' : 'painter', error);
+    try {
+        await db.dbInsertPost(message, user);
+        sendRefreshPostsEventToAllClients();
+    } catch (postError) {
+        botErrors.logBotError('error-notification', postError);
+    }
+}
 
 async function sendFactToChatbot(fact) {
-    let dbResponse = db.dbInsertFact(fact);
+    let dbResponse = await db.dbInsertFact(fact);
+    adminEvents.notify('factsChanged');
     return dbResponse;
 };
 
 async function sendRemoveFactToChatbot(fact) {
-    let dbResponse = db.dbRemoveFact(fact);
+    let dbResponse = await db.dbRemoveFact(fact);
+    adminEvents.notify('factsChanged');
     return dbResponse;
 };
 
 async function sendRemoveAllFactsToChatbot() {
-    let dbResponse = db.dbRemoveAllFacts();
+    let dbResponse = await db.dbRemoveAllFacts();
+    adminEvents.notify('factsChanged');
     return dbResponse;
 };
 
@@ -451,7 +439,7 @@ routerRemoteMessageBoard.get('/reloadPosts/', async(req, res) => {
     // "SENT ALL POSTS TO CLIENT"
     // `); 
     let renderMessageBoard = require("../module/html/messageBoard/postsDivRemote");
-    let html = renderMessageBoard.buildHtml(messageUi, posts);
+    let html = renderMessageBoard.buildHtml(getMessageUi(req), posts);
     res.json(html);
     res.end();
     return;

@@ -1,25 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html class="shop-shell" lang="<%= lang %>" dir="<%= lang === 'he' ? 'rtl' : 'ltr' %>">
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" id="viewport"
-        content="width=device-width, initial-scale=1.0,  maximum-scale=1.0, user-scalable=0" />
+    <meta name="viewport" id="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="לרשום בפאב" />
+    <meta name="theme-color" content="#34231a" />
+    <link rel="manifest" href="/install/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/install/icon-192.png">
     <link rel="stylesheet" href="./css/style.css?version=#">
     <link rel="stylesheet" id="themeStylesheet" href="">
-    <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+    <link rel="stylesheet" href="./css/shop.css">
+    <link rel="stylesheet" href="./css/board-composer.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title>לרשום בפאב</title>
+    <script src="/js/install-app.js"></script>
 </head>
 
-<body oncontextmenu="return false;" class="fade-in">
+<body class="fade-in shop-page">
 
     <div class="divFullPage" id="divFullPage">
 
         <div class="header" id="divHeader"></div>
 
-        <div class="display" id="display">
+        <div class="display" id="display" hidden>
             <div class="displayMessage" id="displayMessage"></div>
         </div>
 
@@ -27,7 +33,7 @@
 
         <div class="sidemenu" id="divSideMenu"></div>  
 
-        <div class="openSideMenu" id="openSideMenu"><img src="img/ui/menu_top03.png"></div>
+        <button type="button" class="openSideMenu" id="openSideMenu" aria-label="<%= lang === 'he' ? 'תפריט' : 'Menu' %>" aria-controls="divSideMenu" aria-expanded="false"><span aria-hidden="true">&#9776;</span></button>
 
         <div class="content" id="divContent"></div>
 
@@ -39,7 +45,12 @@
 
         <div class="footerDiv" id="divFooter"></div>
 
+        <script src="/js/display-messages.js"></script>
+        <script src="js/board-presence.js"></script>
         <script src="js/script_main.js"></script>
+        <script src="js/board-composer.js"></script>
+        <script src="js/board-tools.js"></script>
+        <script src="js/board-upload.js"></script>
         <script src="js/script_mboard.js"></script>
 
     </div>

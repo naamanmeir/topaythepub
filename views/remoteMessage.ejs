@@ -1,56 +1,64 @@
 <!DOCTYPE html>
-<html lang="en">
+<html class="remote-board-shell" lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" id="viewport" content="initial-scale=1.0, user-scalable=no" />
+    <meta name="viewport" id="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="../css/remoteMboard.css?version=#">
-    <link rel="icon" type="image/x-icon" href="../img/favicon.ico">
+    <link rel="stylesheet" href="../css/board-composer.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title>
         <%= msgHeader %>
     </title>
 </head>
 
-<div class="header no-border anim1">
+<body class="remote-board-body" oncontextmenu="return false;">
     <div class="header no-border anim1">
-        <p id="headerText" class="shadow1">
-            <%= msgHeader %>
-        </p>
+        <div class="header no-border anim1">
+            <p id="headerText" class="shadow1">
+                <%= msgHeader %>
+            </p>
+        </div>
     </div>
-</div>
-
-<body oncontextmenu="return false;">
     <div class="remoteMboardPage">
+        <%- boardTools.fontControls(boardUi) %>
         <div class="posts" id="divPosts"></div>
         <div class="postInputDiv" id="postInputDiv">
-            <textarea id="postInput" class="postInput" name="postInput"
+            <textarea id="postInput" class="postInput" name="postInput" rows="1" dir="rtl" aria-label="<%= msgInputPlaceholder %>"
                 placeholder="<%= msgInputPlaceholder %>"></textarea>
+            <%- boardTools.presence(boardUi) %>
             <img class="postImgPreview" id="postImgPreview" src="#">
         </div>
 
-        <div id="progBarDiv" class="progBarDiv">
-            <div id="progBar" class="progBar"></div>
+        <div id="progBarDiv" class="progressBarDiv">
+            <div id="progBar" class="progressBar"></div>
         </div>
 
         <div class="postInputTypes">
             <div class="uploadImg">
-                <input id="imageSelector" type="file" name="imgUpload" text="" style="display: none;">
+                <input id="imageSelector" type="file" name="imgUpload" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;">
                 <input type="button" class="mboardButton" value="<%=msgButtonAddPicture %>"
                     onclick="document.getElementById('imageSelector').click();" id="imageAddButton"
                     style="display: block;" />
-                <input type="button" class="mboardButton" value="<%=msgButtonRemovePicture %>" onclick="imageCancel()"
+                <input type="button" class="mboardButton" value="<%=msgButtonRemovePicture %>"
                     id="imageRemoveButton" style="display: none;" />
             </div>
-            <div class="mboardButton" id="mboardSend" onclick="postSend()">
+            <button type="button" class="mboardButton" id="mboardSend" onclick="postSend()">
                 <%= msgButtonSend %>
-            </div>
+            </button>
             <div class="mboardButtonError" id="mboardSendError">
                 <%= msgButtonSendError %>
             </div>
         </div>
+        <%- boardTools.uploadStatus(boardUi) %>
+        <%- boardTools.imageViewer(boardUi) %>
     </div>
+    <script src="../js/board-composer.js"></script>
+    <script src="../js/board-tools.js"></script>
+    <script src="../js/board-upload.js"></script>
+    <script src="../js/board-presence.js"></script>
     <script src="../js/script_remoteBoard.js"></script>
     <!-- <script src="../js/script_mboard.js"></script> -->
     <script>
@@ -60,7 +68,6 @@
         let photobotIsPaintingMessage = "<%= photobotIsPaintingMessage %>";
         let photobotIsPaintingApaintingMessage = "<%= photobotIsPaintingApaintingMessage %>";        
     </script>
-    </div>
 </body>
 
 </html>

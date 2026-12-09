@@ -1,0 +1,144 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+
+const dbPath = require.resolve('../module/database/db');
+const eventsPath = require.resolve('../routes/router_client_events');
+const configPath = require.resolve('../module/tools/uiConfigStore');
+const events = [];
+const posts = [];
+let nextId = 1;
+let config = { theme: 'default', scrollEnabled: true };
+
+require.cache[dbPath] = {
+    id: dbPath, filename: dbPath, loaded: true,
+    exports: {
+        dbGetManagePosts: async () => posts,
+        dbGetDisplayPosts: async () => posts.filter(post =>
+            post.pin === 1 && post.display_enabled === 1 &&
+            (!post.display_expires_at || post.display_expires_at > Date.now())
+        ).sort((a, b) => a.display_order - b.display_order || a.postid - b.postid),
+        dbInsertManagePost: async (post, duration, order, priority, temporary) => {
+            posts.push({
+                postid: nextId++, post, pin: 1, display_enabled: 1,
+                display_duration_min: duration, display_order: order, display_priority: priority,
+                display_is_temporary: temporary,
+                display_expires_at: temporary ? Date.now() + duration * 60000 : null
+            });
+        },
+        dbUpdateDisplayPost: async (id, enabled, temporary, duration, order, priority, pin, text) => {
+            const post = posts.find(item => item.postid === id);
+            if (!post) return { affectedRows: 0 };
+            Object.assign(post, {
+                display_enabled: enabled, display_is_temporary: temporary,
+                display_duration_min: duration, display_order: order, display_priority: priority,
+                display_expires_at: enabled && temporary ? Date.now() + duration * 60000 : null
+            });
+            if (pin !== null) post.pin = pin;
+            if (text !== undefined) post.post = text;
+            return { affectedRows: 1 };
+        },
+        dbDeletePostById: async id => {
+            const index = posts.findIndex(item => item.postid === id);
+            if (index < 0) return { affectedRows: 0 };
+            posts.splice(index, 1);
+            return { affectedRows: 1 };
+        },
+        dbRemovePostImage: async id => {
+            const post = posts.find(item => item.postid === id && item.img && item.img !== '0');
+            if (!post) return { affectedRows: 0 };
+            post.img = '0';
+            return { affectedRows: 1 };
+        }
+    }
+};
+require.cache[eventsPath] = {
+    id: eventsPath, filename: eventsPath, loaded: true,
+    exports: { sendEvents: event => events.push(event) }
+};
+require.cache[configPath] = {
+    id: configPath, filename: configPath, loaded: true,
+    exports: { getConfig: () => config, setConfig: next => { config = next; return config; } }
+};
+
+const app = express();
+app.use(express.json());
+app.use('/manage', require('../routes/router_manage'));
+app.use('/client', require('../routes/router_client'));
+let server;
+let base;
+
+test.before(async () => {
+    server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => server.close());
+
+async function post(path, body) {
+    return fetch(base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+}
+async function displayed() {
+    return (await post('/client/getDisplayInfo', { id: 1 })).json();
+}
+
+test('create, order, edit, hide, unpin, expire and delete messages', async () => {
+    assert.equal((await post('/manage/message-board/custom', {
+        text: 'First', display_order: 2, display_priority: 1
+    })).status, 200);
+    assert.equal((await post('/manage/message-board/custom', {
+        text: 'Second', display_order: 1, display_priority: 2,
+        display_is_temporary: true, display_duration_min: 1
+    })).status, 200);
+    assert.deepEqual((await displayed()).map(item => item.post), ['Second', 'First']);
+    const saved = {
+        postid: 1, post: 'Edited <message>', pin: 1,
+        display_enabled: true, display_is_temporary: false,
+        display_order: 0, display_priority: 1, display_duration_min: 5
+    };
+    assert.equal((await post('/manage/message-board/post', saved)).status, 200);
+    assert.deepEqual((await displayed()).map(item => item.post), ['Edited <message>', 'Second']);
+    await post('/manage/message-board/post', { ...saved, display_enabled: false });
+    assert.deepEqual((await displayed()).map(item => item.post), ['Second']);
+    await post('/manage/message-board/post', { ...saved, pin: 0 });
+    assert.deepEqual((await displayed()).map(item => item.post), ['Second']);
+    posts[1].display_expires_at = Date.now() - 1;
+    assert.deepEqual(await displayed(), []);
+    assert.equal((await (await fetch(base + '/manage/message-board/posts')).json()).length, 2);
+    assert.equal((await post('/manage/message-board/delete', { postid: 1 })).status, 200);
+    assert.equal(posts.length, 1);
+    assert(events.filter(event => event === 'reloadPosts').length >= 5);
+});
+
+test('reject invalid messages and report missing rows', async () => {
+    assert.equal((await post('/manage/message-board/custom', { text: '   ' })).status, 400);
+    assert.equal((await post('/manage/message-board/custom', { text: 'x'.repeat(401) })).status, 400);
+    assert.equal((await post('/manage/message-board/post', { postid: 2, post: '' })).status, 400);
+    assert.equal((await post('/manage/message-board/delete', { postid: 999 })).status, 404);
+    assert.equal((await post('/client/getDisplayInfo', {})).status, 400);
+});
+
+test('display settings merge with unrelated appearance settings', async () => {
+    const response = await post('/manage/ui-config', { scrollDelayMs: 25, scrollOrderMode: 'order' });
+    assert.equal(response.status, 200);
+    assert.equal(config.theme, 'default');
+    assert.equal(config.scrollDelayMs, 25);
+    assert.equal(events.at(-1), 'uiConfig');
+});
+
+test('removing an image preserves its message and notifies the boards', async () => {
+    posts.push({ postid: 42, post: 'caption', img: '"photo.webp"', user: 0 });
+    const listed = await (await fetch(base + '/manage/message-board/posts')).json();
+    assert.equal(listed.find(item => item.postid === 42).img, '"photo.webp"');
+    const eventCount = events.length;
+    assert.equal((await post('/manage/message-board/remove-image', { postid: 42 })).status, 200);
+    assert.equal(posts.find(item => item.postid === 42).post, 'caption');
+    assert.equal(posts.find(item => item.postid === 42).img, '0');
+    assert.deepEqual(events.slice(eventCount), ['reloadPosts']);
+    assert.equal((await post('/manage/message-board/remove-image', { postid: 42 })).status, 404);
+    assert.equal((await post('/manage/message-board/remove-image', { postid: 0 })).status, 400);
+});

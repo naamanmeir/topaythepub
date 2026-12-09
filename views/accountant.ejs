@@ -1,93 +1,50 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>תשלומי פאב</title>
-    <link rel="stylesheet" href="css/accountant.css">
-    <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+    <link rel="stylesheet" href="/css/accountant.css">
+    <link rel="stylesheet" href="/css/staff.css">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
-
-<body class="fade-in">
-
+<body class="staff-panel">
     <%- include('./partials/headerStatic'); %>
-
-        <div class="row linebreak"></div>
-
-        <!-- TEXT FIELDS -->
-        <div class="content column">
-
-            <!-- BUTTONS -->
-            <div class="content row">
-
-                <div id="getAccountData">
-                    <button class="buttonBig" onclick="createReportFileOrders()">הורדת דו"ח עסקאות</button>
-                </div>
-
-                <div class="buttonSmall" id="getAccountData">
-                    <button onclick="getAllData(5)">הצגת דו"ח עסקאות</button>
-                </div>
-
-                <div class="function" id="resetDbData">
-                    <button class="red" onclick="resetAfterReport()">איפוס נתונים לאחר קריאה</button>
-                </div>
-
+    <main class="staff-main">
+        <h1>הנהלת חשבונות</h1>
+        <details class="staff-section">
+            <summary>דו"ח עסקאות</summary>
+            <div class="staff-actions">
+                <button class="buttonBig" onclick="createReportFileOrders()">הורדת דו"ח עסקאות</button>
+                <button onclick="getAllData(5)">הצגת דו"ח עסקאות</button>
             </div>
-
-            <div class="row linebreak"></div>
-
-            <div class="content row">
-
-                <div id="getAccountData">
-                    <button class="buttonBig" onclick="createReportFileClients()">הורדת דו"ח סך הכל למשתמש</button>
-                </div>
-
-
-                <div class="buttonSmall" id="getAccountData">
-                    <button onclick="getAllData(4)">הצגת דו"ח סך הכל למשתמש</button>
-                </div>
-
+        </details>
+        <details class="staff-section">
+            <summary>דו"ח למשתמש</summary>
+            <div class="staff-actions">
+                <button class="buttonBig" onclick="createReportFileClients()">הורדת דו"ח סך הכל למשתמש</button>
+                <button onclick="getAllData(4)">הצגת דו"ח סך הכל למשתמש</button>
             </div>
-
-            <div class="row linebreak"></div>
-
-
-            <div class="content row">
-
-                <div class="buttonSmall" id="getOrdersData">
-                    <button onclick="getAllData(1)">הצגת כל העסקאות</button>
-                </div>
-
-                <div class="buttonSmall" id="getClientData">
-                    <button onclick="getAllData(2)">הצגת נתוני משתמשים</button>
-                </div>
-
-                <div class="function" id="backupTable">
-                    <button onclick="backupTable()">יצירת גיבוי חדש לפי תאריך עכשווי</button>
-                </div>
-
-                <!-- <div class="buttonSmall" id="getClientData">
-            <button onclick="getAllData(3)">הצגת נתוני משתמשים</button>
-        </div> -->
-
+        </details>
+        <details class="staff-section">
+            <summary>נתונים וגיבוי</summary>
+            <div class="staff-actions">
+                <button onclick="getAllData(1)">הצגת כל העסקאות</button>
+                <button onclick="getAllData(2)">הצגת נתוני משתמשים</button>
+                <button onclick="backupTable()">יצירת גיבוי חדש לפי תאריך עכשווי</button>
+                <button class="red" onclick="resetAfterReport()">איפוס נתונים לאחר קריאה</button>
             </div>
-
-            <div class="row linebreak"></div>
-
-            <div class="archive">
-                <p>ארכיון טבלאות </p>
-                <select name="reportArchive" id="reportArchive">
-                </select>
+        </details>
+        <details class="staff-section">
+            <summary>ארכיון טבלאות</summary>
+            <div class="staff-actions">
+                <select name="reportArchive" id="reportArchive" aria-label="ארכיון טבלאות"></select>
                 <button class="green" onclick="requestReportArchive()">הצג נתוני ארכיון</button>
             </div>
-
-            <div class="row linebreak"></div>
-
-            <%- include('./partials/footer'); %>
-
-                <script src="js/script-accountant.js"></script>
-
+        </details>
+    </main>
+    <%- include('./partials/footer'); %>
+    <script src="/js/staff-tables.js"></script>
+    <script src="/js/script-accountant.js"></script>
 </body>
-
 </html>

@@ -3,13 +3,14 @@ exports.buildHtml = function(message) {
     html +=
         `
         <div class="sideMenuDiv">
-            <p id="closeSideMenu" class="closeSideMenu">${message.SideMenuCloseSideMenu}</p>
-            <p id="openAbout" onclick="populateAbout()">${message.sideMenuOpenAbout}</p>
-            <p id="fullScreenButton" onclick="fullScreenOn()">${message.sideMenuFullScreen}</p>
-            <p onclick="refreshCss()">${message.sideMenuRefreshCss}</p>
-            <p onclick="refreshPage()">${message.SideMenuRefreshPage}</p>
-            <p onclick="gotoManagePage()">${message.SideMenuGotoManage}</p>
-            <p onclick="clientLogout()">${message.SideMenuLogOutClient}</p>
+            <button type="button" id="closeSideMenu" class="closeSideMenu" aria-label="${message.sideMenuCloseLabel}">${message.SideMenuCloseSideMenu}</button>
+            <button type="button" id="openAbout" onclick="populateAbout()">${message.sideMenuOpenAbout}</button>
+            <button type="button" id="installAppButton" onclick="installApp()">${message.sideMenuInstallApp}</button>
+            <button type="button" id="fullScreenButton" onclick="fullScreenOn()">${message.sideMenuFullScreen}</button>
+            <button type="button" onclick="refreshCss()">${message.sideMenuRefreshCss}</button>
+            <button type="button" onclick="refreshPage()">${message.SideMenuRefreshPage}</button>
+            <button type="button" onclick="gotoManagePage()">${message.SideMenuGotoManage}</button>
+            <button type="button" onclick="clientLogout()">${message.SideMenuLogOutClient}</button>
         </div>      
     `;
     return html;

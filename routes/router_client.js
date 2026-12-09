@@ -320,17 +320,11 @@ routerClient.post('/deleteLastOrder/', async(req, res) => {
 
 routerClient.post('/getDisplayInfo/', async(req, res) => {
     try {
-        if (!req.body.id || req.body.id == null) { res.end(); return; }
-        let reqId = req.body.id;
-
+        if (!req.body || !req.body.id) {
+            return res.status(400).json({ error: 'Display request id required' });
+        }
         let displayInfo = await db.dbGetDisplayPosts();
-        // console.log(displayInfo);
-        // let displayInfoHtml = require("../module/html/content/getDisplayInfo");
-        // console.log(displayInfo)
-        let html = JSON.stringify(displayInfo);
-        res.send(html);
-        // delete require.cache[require.resolve("../module/html/content/getDisplayInfo")];
-        return;
+        res.json(displayInfo);
     } catch (err) {
         console.error("Error in getDisplayInfo:", err);
         res.status(500).send("Server Error");

@@ -13,7 +13,7 @@ function editLog(text) {
 
 function getAllData(scope) {
     // console.log(scope);
-    xhttp.open("POST", "./accountant/getAllData/" + scope, true);
+    xhttp.open("POST", "/accountant/getAllData/" + scope, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -63,9 +63,7 @@ function showOrdersTable(data) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:larger");
     table.setAttribute("class", "tableStyle");
-    var tableWindow = window.open("", "טבלת חיובים", "width=1000, height=800, dir=rtl");
-    tableWindow.document.write();
-    tableWindow.document.appendChild(table);
+    openStaffTable(table, "טבלת חיובים");
 };
 
 function showClientsTable(data) {
@@ -93,9 +91,7 @@ function showClientsTable(data) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:larger");
     table.setAttribute("class", "tableStyle");
-    var tableWindow = window.open("", "טבלת משתמשים", "width=1000, height=800, dir=rtl");
-    tableWindow.document.write();
-    tableWindow.document.appendChild(table);
+    openStaffTable(table, "טבלת משתמשים");
 };
 
 function showAccountTable(data) {
@@ -127,9 +123,7 @@ function showAccountTable(data) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:larger");
     table.setAttribute("class", "tableStyle");
-    var tableWindow = window.open("", "טבלת חיובים", "width=1000, height=800, dir=rtl");
-    tableWindow.document.write();
-    tableWindow.document.appendChild(table);
+    openStaffTable(table, "טבלת חיובים");
 };
 
 function showAccountOrdersTable(data) {
@@ -161,30 +155,28 @@ function showAccountOrdersTable(data) {
     table.setAttribute("width", "100%");
     table.setAttribute("style", "font-size:larger");
     table.setAttribute("class", "tableStyle");
-    var tableWindow = window.open("", "טבלת חיובים", "width=1000, height=800, dir=rtl");
-    tableWindow.document.write();
-    tableWindow.document.appendChild(table);
+    openStaffTable(table, "טבלת חיובים");
 };
 
 function createReportFileOrders() {
-    xhttp.open("GET", "./accountant/createFileReportOrders/", true);
+    xhttp.open("GET", "/accountant/createFileReportOrders/", true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
             // THIS WILL DOWNLOAD YES
-            window.open(this.response);
+            window.open(new URL(this.response, window.location.origin + '/').href);
             return;
         }
     };
 };
 
 function createReportFileClients() {
-    xhttp.open("GET", "./accountant/createFileReportClients/", true);
+    xhttp.open("GET", "/accountant/createFileReportClients/", true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
             // THIS WILL DOWNLOAD YES
-            window.open(this.response);
+            window.open(new URL(this.response, window.location.origin + '/').href);
             return;
         }
     };
@@ -192,7 +184,7 @@ function createReportFileClients() {
 
 function resetAfterReport() {
     if (window.confirm("פעולה זו תנקה נתונים לאחר הפקת דוח דו חודשי")) {
-        xhttp.open("GET", "./accountant/resetClientsDataAfterRead/", true);
+        xhttp.open("GET", "/accountant/resetClientsDataAfterRead/", true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -205,7 +197,7 @@ function resetAfterReport() {
 
 function backupTable() {
     if (window.confirm("לייצר גיבוי חדש לטבלת המשתמשים?")) {
-        xhttp.open("POST", "./accountant/backupTable/", true);
+        xhttp.open("POST", "/accountant/backupTable/", true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -221,7 +213,7 @@ function requestReportArchive() {
     let selectBar = document.getElementById("reportArchive");
     console.log(selectBar.value);
     data = selectBar.value;
-    xhttp.open("POST", "./accountant/requestReportArchive/" + data, true);
+    xhttp.open("POST", "/accountant/requestReportArchive/" + data, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
@@ -233,7 +225,7 @@ function requestReportArchive() {
 };
 
 function getReportArchiveList() {
-    xhttp.open("GET", "./accountant/getListOfArchiveReport/", true);
+    xhttp.open("GET", "/accountant/getListOfArchiveReport/", true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {

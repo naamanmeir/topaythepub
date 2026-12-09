@@ -20,7 +20,7 @@ var now = new Date();
 routerApp.get('/', async function (req, res) {
     // let session = req.session;
     // console.log("LOGIN TO APP ON: " + Date());
-    res.render('index');
+    res.render('index', { lang: req.session.lang || 'he' });
 });
 
 routerApp.get('/messages', async function (req, res) {

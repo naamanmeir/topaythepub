@@ -11,19 +11,14 @@ function loadUtiliti() {
     messageBoardRefreshPosts();
     mBoardUtilities();
     connectEventSource();
-    imagePreview();
-    createProgressBar();
     scrollPosts();
 };
 
 let postInput; 
 let postsDiv;
 let imageSelector;
-let progBarDiv;
-let progBar;
-
-let chatbotIsTyping;
-let photobotIsPainting;
+let boardImageUpload;
+let boardPresence;
 
 function callMessageBoard(){
     getRequest("./openBoard", displayMessageBoard);
@@ -37,14 +32,14 @@ function closeMessageBoard(){
 
 function mBoardUtilities(){
     postsDiv = document.getElementById("divPosts");
+    setupBoardTools(document.querySelector(".remoteMboardPage"), postsDiv);
     postsDiv.addEventListener('touchstart', (e) => {postContextMenu(e)});
     postsDiv.addEventListener('mousedown', (e) => {postContextMenu(e)});
     postInput = document.getElementById("postInput");
+    boardPresence = setupForumPresence(document.querySelector(".remoteMboardPage"), './presence');
+    boardImageUpload = setupBoardImageUpload(document.querySelector(".remoteMboardPage"), './insertImage', messageBoardRefreshPosts, messageBoardRefreshPostsNoScroll);
     postInput.maxLength = PostLengthMax;
-    postInput.addEventListener("keydown",postLenghthCheck);
-    postInput.addEventListener("change",postLenghthCheck);
-    postInput.addEventListener("paste",postLenghthCheck);
-    keyboardFocusMboard();
+    setupBoardComposer(postInput);
     scrollPosts();
 };
 
@@ -148,29 +143,6 @@ function postContextMenu(e){
             };
         };
     },pressTimerTime);
-};
-
-function postLenghthCheck(){
-    if(postInput.value.length >= (PostLengthMax)){
-        document.getElementById("mboardSend").style.display="none";
-        document.getElementById("mboardSendError").style.display="block";
-    }else{
-        document.getElementById("mboardSend").style.display="block";
-        document.getElementById("mboardSendError").style.display="none";
-    }
-};
-
-function keyboardFocusMboard(){
-    if(document.getElementById("postInput") != null){
-        window.onkeydown = function () { postInput.focus(); };
-        postInput.addEventListener("keypress", function(event) {        
-            if (event.key === "Enter") {
-                event.preventDefault();
-                document.getElementById("mboardSend").click();
-            }
-        });
-    }
-    return;
 };
 
 function resetAutoLogoutMboard(){
@@ -290,105 +262,37 @@ function postImgFull(imgSrc){
         // let imageWindow = document.createElement('div');
         // let image = document.createElement('img');
         // image.src = imgSrc;
-        imgSrc = imgSrc.replace('/img','');
         panel.remove();
-        window.open(imgSrc,'Image','width=image.style.width,height=image.style.height,resizable=1');
+        openBoardImage(document.querySelector(".remoteMboardPage"), imgSrc);
         return;
     },pressTimerPin);
 };
 
 function postSend(){
     if (postInput.value == "" && imageSelector.files[0]==null){return;}; 
-    let img;
+    boardPresence.stop();
     if(imageSelector.files[0]!=null){
-        img = imageSelector.files[0].name;
-        postSendImage();
+        boardImageUpload.send();
         return;
     }
     let post = postInput.value;
     let postJSON = JSON.stringify({
-        'post': post,
-        'img': img
+        'post': post
     });    
     postInput.value = "";
-    imageSelector.value = "";
-    imageCancel();
-    imagePreview();
+    resizeBoardComposer(postInput);
     postRequest('./insertPost', messageBoardRefreshPosts, postJSON);    
     return;    
 };
 
-function postSendImage(){
-    if (postInput.value == "" && imageSelector.files[0]==null){return;};
-    let post = postInput.value;
-    const formData = new FormData();    
-    formData.append("img",imageSelector.files[0]);
-    formData.append("post",post);
-    var req = new XMLHttpRequest();       
-    req.upload.addEventListener("progress", updateProgress);
-    req.open("POST", "./insertImage");
-    req.send(formData);
-    postInput.value = "";
-    imageSelector.value = "";
-    imageCancel();
-    imagePreview();
-    return;
-};
-
-function resetProgressBar(){
-    progBar.style.width = "0px";
-};
-
-function updateProgress(e){
-    progBar.style.width = (((e.loaded/e.total)*100))+ "%";
-    if((e.loaded/e.total)==1){        
-        setTimeout(resetProgressBar,2000);
-    };
-};
-
-function createProgressBar(){
-    progBarDiv = document.getElementById("progBarDiv");
-    progBar = document.getElementById("progBar");
-    progBarDiv.className = "progressBarDiv";
-    progBar.className = "progressBar";    
-};
-
-function imagePreview(){
-    var postImg = document.getElementById('postImgPreview');
-    var imageAddButton = document.getElementById('imageAddButton');
-    var imageRemoveButton = document.getElementById('imageRemoveButton');
-    postImg.style.display = "none";
-    imageSelector.addEventListener('change', function() {
-        if (this.files && this.files[0]) {
-            imageAddButton.style.display = "block";
-            imageRemoveButton.style.display = "none";
-            postImg.onload = () => {
-                URL.revokeObjectURL(postImg.src);
-                imageAddButton.style.display = "none";
-                imageRemoveButton.style.display = "block";
-            }
-            postImg.src = URL.createObjectURL(this.files[0]);
-            postImg.style.display = "block";            
-        }
-    });
-};
-
-function imageCancel(){
-    var postImg = document.getElementById('postImgPreview');
-    postImg.style.display = "none";
-    imageSelector.value = "";
-    imageAddButton.style.display = "block";
-    imageRemoveButton.style.display = "none";
-};
-
 function messageBoardRefreshPosts(){
-    getRequest("./reloadPosts", displayPostsInDiv);
+    refreshBoardPosts(document.getElementById("divPosts"), "./reloadPosts", displayPostsInDiv);
     return;
 };
 
 function messageBoardRefreshPostsNoScroll(){
         // if(document.getElementById("messageBoardDivPosts") != null){
-    getRequest("./reloadPosts", displayPostsInDivNoScroll);        
+    refreshBoardPosts(document.getElementById("divPosts"), "./reloadPosts", displayPostsInDivNoScroll);
         // return;
         // }else{        
     return;
@@ -419,102 +323,6 @@ function scrollPosts(){
     postsDiv.scrollHeight;postsDiv.style = "scroll-behavior: smooth";
     postsDiv.scrollTop = postsDiv.scrollHeight;
     setTimeout(() => {postsDiv.scrollTop = postsDiv.scrollHeight;postsDiv.style = "scroll-behavior: auto";}, 500);
-};
-
-function otherSideIsTyping(act){
-
-    if(chatbotIsTyping == 1){return;};
-    if(photobotIsPainting == 1){return;};
-
-    let placeholder = "";
-    let placeholderDefault = mBoardPlaceHolder;    
-    let inputElement = document.getElementById("postInput");
-
-    if(act==1){
-        
-        chatbotIsTyping = 1;
-        let i = 0;
-        const txt = otherSideIsTypingMessage;
-        let speed = Math.random() * (500 - 90) + 90;    
-
-        function type(){        
-            if(chatbotIsTyping==0){return;};
-            placeholder = txt.substring(0,i+1);
-            inputElement.setAttribute("placeholder",placeholder);
-            i++;
-            speed = Math.random() * (500 - 90) + 90;
-            if(i>=txt.length){
-                placeholder = "";
-                i=11;
-            };
-            setTimeout(type,speed);            
-            };
-            setTimeout(() => {
-                type()
-            },700);
-    };
-    if(act==2){
-        
-        photobotIsPainting = 1;
-        let i = 0;
-        const txt = photobotIsPaintingMessage;
-        let speed = Math.random() * (500 - 90) + 90;        
-
-        function type(){        
-            if(photobotIsPainting==0){return;};
-            placeholder = txt.substring(0,i+1);
-            inputElement.setAttribute("placeholder",placeholder);
-            i++;
-            speed = Math.random() * (500 - 90) + 90;
-            if(i>=txt.length){
-                let rndStart = Math.random() * 12;
-                placeholder = "";
-                i=rndStart;
-            };
-            setTimeout(type,speed);            
-            };
-            setTimeout(() => {
-                type()
-            },500);
-    };
-    if(act==3){
-        
-        photobotIsPainting = 1;
-        let i = 0;
-        const txt = photobotIsPaintingApaintingMessage;
-        let speed = Math.random() * (500 - 90) + 90;        
-
-        function type(){        
-            if(photobotIsPainting==0){return;};
-            placeholder = txt.substring(0,i+1);
-            inputElement.setAttribute("placeholder",placeholder);
-            i++;
-            speed = Math.random() * (500 - 90) + 90;
-            if(i>=txt.length){
-                let rndStart = Math.random() * 12;
-                placeholder = "";
-                i=rndStart;
-            };
-            setTimeout(type,speed);            
-            };
-            setTimeout(() => {
-                type()
-            },500);
-    };
-    if(act==0){        
-        inputElement.setAttribute("placeholder",placeholderDefault);
-        return;
-    };
-    return;
-};
-
-function otherSideIsNotTyping(){
-    chatbotIsTyping = 0;
-    photobotIsPainting = 0;    
-};
-
-function photobotIsNotPainting(){
-    chatbotIsTyping = 0;    
 };
 
 //------------------------ UTILS REQUEST SEND----------------//
@@ -677,7 +485,7 @@ function refreshPage() {
 };
 
 function clientLogout(){
-    getRequest('./logout',null,null);
+    getRequest('/logout',null,null);
     setTimeout(refreshPage,3500)
     return;
 };
@@ -701,24 +509,19 @@ function connectEventSource() {
         source.addEventListener('message', function (event) {            
             eventHandler(event);
         }, false)
+        source.addEventListener('forum-presence', function (event) {
+            setForumPresenceState(event.data);
+        }, false)
 
         source.addEventListener('open', function (e) {
             console.log("connected");
+            setBoardEventsConnected(true);
+            messageBoardRefreshPostsNoScroll();
         }, false)
 
         source.addEventListener('error', function (e) {
-            if (e.eventPhase == EventSource.CLOSED)
-                console.log("closing connection and recall function");
-            source.close()
-            // setTimeout(connectEventSource(),3000);
-            setTimeout(refreshPage,10000);
-            // connectEventSource();
-            if (e.target.readyState == EventSource.CLOSED) {
-                // connectEventSource();
-            }
-            else if (e.target.readyState == EventSource.CONNECTING) {
-                console.log("connecting");
-            }
+            console.warn("Live events connection interrupted", e);
+            setBoardEventsConnected(false);
         }, false)
     } else {
         console.log("Your browser doesn't support SSE")
@@ -737,25 +540,5 @@ function eventHandler(event) {
     };
     if (JSON.parse(data) == "reloadPostsNoScroll") {
         messageBoardRefreshPostsNoScroll();
-        otherSideIsTyping(0);
-    };
-    if (JSON.parse(data) == "chatbotIsTyping") {
-        // console.log("MATCH MESSAGE BOARD CHATBOT IS TYPING");
-        otherSideIsTyping(1);
-    };
-    if (JSON.parse(data) == "chatbotIsNotTyping") {
-        // console.log("MATCH MESSAGE BOARD CHATBOT IS NOT TYPING");
-        otherSideIsNotTyping();
-        otherSideIsTyping(0);
-    };
-    if (JSON.parse(data) == "photobotIsPainting") {
-        otherSideIsTyping(2);
-    };
-    if (JSON.parse(data) == "photobotIsPaintingApainting") {
-        otherSideIsTyping(3);
-    };
-    if (JSON.parse(data) == "photobotIsNotPainting") {
-        otherSideIsNotTyping();
-        otherSideIsTyping(0);
     };
 };

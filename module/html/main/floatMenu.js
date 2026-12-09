@@ -3,7 +3,7 @@ exports.buildHtml = function (message) {
     html +=
         `
         <div class="floatMenuDiv">
-            <p id="openMessageBoard" class="openMessageBoard" onclick="callMessageBoard()">${message.floatMenuButton}</p>
+            <button type="button" id="openMessageBoard" class="openMessageBoard" onclick="callMessageBoard()">${message.floatMenuButton}</button>
         </div>      
     `;
     return html;

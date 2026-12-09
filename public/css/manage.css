@@ -795,6 +795,62 @@ body.dragging-products {
     color: #52616f;
 }
 
+.messageImage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.staff-panel .messageImagePreview,
+.staff-panel .messageImagePreview:hover {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+}
+
+.messageImagePreview[hidden] {
+    display: none;
+}
+
+.messageImagePreview img {
+    display: block;
+    max-width: 100px;
+    max-height: 80px;
+    object-fit: contain;
+}
+
+.manageImageDialog {
+    max-width: 95vw;
+    max-height: 95vh;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.manageImageDialog::backdrop {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+.staff-panel .manageImageDialogClose,
+.staff-panel .manageImageDialogClose:hover {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-out;
+}
+
+.manageImageDialogClose img {
+    display: block;
+    width: 90vw;
+    height: 90vh;
+    max-width: 90vw;
+    max-height: 90vh;
+    object-fit: contain;
+}
+
 .messageRow .textboxNumber {
     height: 1.4rem;
     padding: 0 0.3rem;

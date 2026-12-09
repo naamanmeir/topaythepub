@@ -1,0 +1,389 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const express = require('express');
+
+const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'topay-bot-config-'));
+process.env.BOT_CONFIG_DIR = configDir;
+process.env.OPENAI_API_KEY = 'environment-test-key';
+process.env.CHATBOT_PROVIDER = '';
+const store = require('../module/tools/botConfigStore');
+
+function mock(relativePath, exports) {
+    const filename = require.resolve(relativePath);
+    require.cache[filename] = { id: filename, filename, loaded: true, exports };
+}
+const posts = [];
+let factRows = [{ id: 1, fact: 'base' }];
+mock('../module/database/db', {
+    dbGetFacts: async () => [{ fact: 'Be nice' }],
+    dbGetFactsList: async () => factRows.map(row => ({ ...row })),
+    dbInsertFact: async fact => { factRows.push({ id: factRows.length + 1, fact }); },
+    dbUpdateFactById: async (id, fact) => { factRows.find(row => row.id === id).fact = fact; },
+    dbRemoveFactById: async id => { factRows = factRows.filter(row => row.id !== id || id === 1); },
+    dbInsertPost: async (post, user, img) => { posts.push({ post, user, img }); },
+    dbGetAllPosts: async () => []
+});
+mock('../routes/router_client_events', { sendEvents: () => {} });
+const app = express();
+app.use(express.json());
+app.use((req, res, next) => {
+    req.session = { userid: 'test', userclass: req.get('x-user-class') || '0' };
+    next();
+});
+app.use('/manage', require('../routes/router_manage'));
+let server;
+let base;
+
+test.before(async () => {
+    server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => {
+    server.close();
+    fs.rmSync(configDir, { recursive: true, force: true });
+});
+
+async function save(body, extraHeaders = {}) {
+    return fetch(`${base}/manage/bot-config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: base, ...extraHeaders },
+        body: JSON.stringify(body)
+    });
+}
+
+test('only admins may access settings and writes require a same-origin JSON request', async () => {
+    assert.equal((await fetch(`${base}/manage/bot-config`, { headers: { 'x-user-class': '50' } })).status, 403);
+    assert.equal((await fetch(`${base}/manage/bot-errors`, { headers: { 'x-user-class': '50' } })).status, 403);
+    assert.equal((await fetch(`${base}/manage/bot-errors?before=invalid`)).status, 400);
+    const settings = store.getSettings();
+    assert.equal((await save({ settings, credentials: {}, clearCredentials: [] }, { 'x-user-class': '50' })).status, 403);
+    assert.equal((await save({ settings, credentials: {}, clearCredentials: [] }, { Origin: 'https://other.invalid' })).status, 403);
+    assert.equal(fs.existsSync(path.join(configDir, 'bots.json')), false);
+});
+
+test('new configurations default to Google while older saved providers are preserved', () => {
+    const defaults = store.getSettings();
+    assert.equal(defaults.chatbot.provider, 'google');
+    assert.equal(defaults.painter.provider, 'google');
+    assert.equal(defaults.painter.translateEnabled, false);
+    fs.writeFileSync(path.join(configDir, 'bots.json'), JSON.stringify({
+        settings: { chatbot: { provider: 'anthropic' }, painter: { model: 'old-model' } },
+        secrets: {}
+    }), { mode: 0o600 });
+    const legacy = store.getSettings();
+    assert.equal(legacy.chatbot.provider, 'anthropic');
+    assert.equal(legacy.painter.provider, 'huggingface');
+    assert.equal(legacy.painter.translateEnabled, false);
+    assert.equal(legacy.chatbot.busyNoticeMode, 'during');
+    assert.equal(legacy.painter.busyNoticeDelaySeconds, 5);
+    assert.ok(legacy.commands_he.chatbotBusy);
+    fs.unlinkSync(path.join(configDir, 'bots.json'));
+});
+
+test('bot error history paginates, includes details, and redacts credentials', async () => {
+    const botErrors = require('../module/tools/botErrors');
+    const logger = require('../module/logger').errorLogger;
+    const originalError = logger.error;
+    let logged;
+    try {
+        logger.error = message => { logged = message; };
+        const cause = Object.assign(new Error('getaddrinfo failed for environment-test-key'), { code: 'ENOTFOUND' });
+        const error = new Error('Rejected Bearer environment-test-key and hf_exampletoken', { cause });
+        botErrors.logBotError('chatbot', error);
+    } finally {
+        logger.error = originalError;
+    }
+    assert.ok(logged.includes('[BOT_ERROR]'));
+    assert.ok(logged.includes('REDACTED'));
+    assert.ok(!logged.includes('environment-test-key'));
+    assert.ok(!logged.includes('hf_exampletoken'));
+    assert.ok(logged.includes('ENOTFOUND'));
+    assert.ok(logged.includes('getaddrinfo failed'));
+
+    const logPath = path.join(configDir, 'errors-fixture.log');
+    const lines = Array.from({ length: 61 }, (_, i) =>
+        `2026-01-01 10:00:00 [ERROR]: [BOT_ERROR] ${JSON.stringify({ bot: 'chatbot', message: `error-${i}`, stack: 'trace' })}`
+    );
+    lines.push('2026-01-01 10:00:00 [ERROR]: Board bot failed: Bearer environment-test-key');
+    fs.writeFileSync(logPath, lines.join('\n') + '\n');
+    const first = await botErrors.listBotErrors(undefined, logPath);
+    assert.equal(first.errors.length, 50);
+    assert.equal(first.errors[0].message, 'Bearer [REDACTED]');
+    assert.equal(first.errors[1].message, 'error-60');
+    const second = await botErrors.listBotErrors(first.nextBefore, logPath);
+    assert.equal(second.errors.length, 12);
+    assert.equal(second.errors[0].message, 'error-11');
+    assert.equal(second.errors.at(-1).message, 'error-0');
+    assert.equal(second.nextBefore, null);
+});
+
+test('settings and write-only credentials persist and are applied immediately', async () => {
+    const settings = store.getSettings();
+    settings.chatbot.provider = 'openai';
+    settings.painter.provider = 'huggingface';
+    settings.chatbot.openaiModel = 'test-chat-model';
+    settings.chatbot.factsLimit = 2000;
+    settings.chatbot.systemPrompt = 'Speak briefly';
+    settings.chatbot.openaiMaxTokens = 500;
+    settings.painter.model = 'test/image-model';
+    settings.painter.paintingStyle = 'watercolor';
+    settings.painter.translationPrompt = 'Translate briefly';
+    settings.painter.steps = 8;
+    settings.painter.guidanceScale = 4.5;
+    settings.painter.width = 512;
+    settings.painter.height = 768;
+    settings.commands_he.photobotCodeActivate = 'draw [';
+    settings.chatbot.busyNoticeMode = 'after';
+    settings.painter.busyNoticeMode = 'delay';
+    settings.painter.busyNoticeDelaySeconds = 12;
+    settings.commands_he.chatbotBusy = 'Custom busy notice';
+    const response = await save({ settings, credentials: { openai: 'saved-test-key', huggingface: 'image-test-key', google: 'google-test-key' }, clearCredentials: [] });
+    assert.equal(response.status, 200);
+    const json = await response.text();
+    assert.equal(json.includes('saved-test-key'), false);
+    assert.equal(json.includes('environment-test-key'), false);
+    assert.equal(json.includes('google-test-key'), false);
+    assert.equal(JSON.parse(json).credentials.google.source, 'saved');
+    assert.equal(store.redactSecrets('google-test-key'), '[REDACTED]');
+    assert.equal(JSON.parse(json).credentials.openai.source, 'saved');
+    assert.equal(store.getSecret('openai'), 'saved-test-key');
+    assert.equal(store.getBoardSettings({}, 'he').ui.photobotCodeActivate, 'draw [');
+    assert.deepEqual(store.getBoardSettings({}, 'he').chatbotBusy, { mode: 'after', delaySeconds: 5 });
+    assert.deepEqual(store.getBoardSettings({}, 'he').painterBusy, { mode: 'delay', delaySeconds: 12 });
+    assert.equal(store.getBoardSettings({}, 'he').ui.chatbotBusy, 'Custom busy notice');
+    assert.equal(fs.statSync(path.join(configDir, 'bots.json')).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(configDir).mode & 0o777, 0o700);
+
+    const originalFetch = global.fetch;
+    try {
+        let body;
+        let authorization;
+        global.fetch = async (url, options) => {
+            authorization = options.headers.Authorization;
+            body = JSON.parse(options.body);
+            return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
+        };
+        assert.equal(await require('../module/outsource/gpt_translate').askForTranslation('hello'), 'ok');
+        assert.equal(authorization, 'Bearer saved-test-key');
+        assert.equal(body.model, 'test-chat-model');
+        assert.equal(body.messages[0].content, 'Translate briefly');
+        assert.equal(await require('../module/outsource/chatbot').talkToDavid('hello'), 'ok');
+        assert.equal(body.max_completion_tokens, 500);
+        assert.equal(body.messages[0].content, 'Speak briefly');
+    } finally {
+        global.fetch = originalFetch;
+    }
+
+    let imageRequest;
+    mock('@huggingface/inference', {
+        InferenceClient: class {
+            constructor(key) { assert.equal(key, 'image-test-key'); }
+            async textToImage(options) {
+                imageRequest = options;
+                return new Blob(['image'], { type: 'image/png' });
+            }
+        }
+    });
+    const fsPromises = require('fs/promises');
+    const originalMkdir = fsPromises.mkdir;
+    const originalWriteFile = fsPromises.writeFile;
+    try {
+        fsPromises.mkdir = async () => {};
+        fsPromises.writeFile = async () => {};
+        await require('../module/outsource/hug_circulus').askForPhoto(2, 'cat');
+        assert.equal(imageRequest.model, 'test/image-model');
+        assert.equal(imageRequest.inputs, 'cat watercolor');
+        assert.deepEqual(imageRequest.parameters, { num_inference_steps: 8, guidance_scale: 4.5, width: 512, height: 768 });
+    } finally {
+        fsPromises.mkdir = originalMkdir;
+        fsPromises.writeFile = originalWriteFile;
+    }
+
+    const cleared = await save({ settings, credentials: {}, clearCredentials: ['openai'] });
+    assert.equal(cleared.status, 200);
+    assert.equal((await cleared.json()).credentials.openai.source, 'environment');
+    assert.equal(store.getSecret('openai'), 'environment-test-key');
+});
+
+test('invalid input cannot overwrite configuration or expose credentials', async () => {
+    const settings = store.getSettings();
+    settings.chatbot.factsLimit = -1;
+    const response = await save({ settings, credentials: { openai: 'new-test-key' }, clearCredentials: [] });
+    assert.equal(response.status, 400);
+    assert.equal(store.getSettings().chatbot.factsLimit, 2000);
+    assert.equal(store.getSecret('openai'), 'environment-test-key');
+    const read = await fetch(`${base}/manage/bot-config`);
+    assert.equal(read.headers.get('cache-control'), 'no-store');
+    assert.equal((await read.text()).includes('environment-test-key'), false);
+});
+
+test('configured chatbot posts its reply or a generic failure with detailed admin diagnostics', async () => {
+    app.use('/board', require('../routes/router_messageBoard'));
+    const originalFetch = global.fetch;
+    const logger = require('../module/logger').errorLogger;
+    const originalError = logger.error;
+    const errors = [];
+    logger.error = message => errors.push(message);
+    let shouldFail = false;
+    global.fetch = async (url, options) => {
+        assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+        return shouldFail
+            ? new Response('provider unavailable', { status: 503 })
+            : new Response(JSON.stringify({ choices: [{ message: { content: 'Test reply' } }] }));
+    };
+    async function send() {
+        const response = await originalFetch(`${base}/board/insertPost/`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ post: 'דייויד שלום', user: 1 })
+        });
+
+        assert.equal(response.status, 200);
+        for (let i = 0; i < 50 && require('../module/outsource/chatbot').chatbotIsBusy; i++) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+    }
+    try {
+        posts.length = 0;
+        await send();
+        assert.ok(posts.some(post => post.user === 75 && post.post === 'Test reply'));
+        shouldFail = true;
+        await send();
+        assert.ok(posts.some(post => post.user === 75 && post.post === store.getSettings().commands_he.chatbotError));
+        assert.ok(errors.some(message => message.includes('503') && message.includes('provider unavailable')));
+    } finally {
+        global.fetch = originalFetch;
+        logger.error = originalError;
+    }
+});
+
+test('board uses configured Google chat and image providers without translation', async () => {
+    const settings = store.getSettings();
+    settings.chatbot.provider = 'google';
+    settings.chatbot.googleModel = 'test-flash';
+    settings.painter.provider = 'google';
+    settings.painter.googleModel = 'test-image';
+    settings.painter.translateEnabled = false;
+    settings.commands_he.photobotCodeActivate = 'צייר תמונה של';
+    store.save(settings, { google: 'google-test-key' }, []);
+
+    const originalFetch = global.fetch;
+    const fsPromises = require('fs/promises');
+    const originalMkdir = fsPromises.mkdir;
+    const originalWrite = fsPromises.writeFile;
+    const requests = [];
+    fsPromises.mkdir = async () => {};
+    fsPromises.writeFile = async () => {};
+    global.fetch = async (url, options) => {
+        requests.push({ url, body: JSON.parse(options.body), key: options.headers['x-goog-api-key'] });
+        if (url.includes('/test-flash:')) {
+            return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Google reply' }] } }] }));
+        }
+        assert.ok(url.includes('/test-image:'));
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'aW1hZ2U=' } }] } }] }));
+    };
+    async function send(post) {
+        const response = await originalFetch(`${base}/board/insertPost/`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ post, user: 1 })
+        });
+        assert.equal(response.status, 200);
+        for (let i = 0; i < 50 && (require('../module/outsource/chatbot').chatbotIsBusy ||
+            require('../module/outsource/photobot').photobotIsBusy); i++) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+    }
+    try {
+        posts.length = 0;
+        await send('דייויד שלום');
+        await send('צייר תמונה של חתול');
+        assert.ok(posts.some(post => post.user === 75 && post.post === 'Google reply'));
+        assert.ok(posts.some(post => post.user === 76 && JSON.parse(post.img).endsWith('.png')));
+        assert.equal(requests.length, 2);
+        assert.ok(requests.every(request => request.key === 'google-test-key'));
+        assert.equal(requests[1].body.contents[0].parts[0].text, 'חתול');
+    } finally {
+        global.fetch = originalFetch;
+        fsPromises.mkdir = originalMkdir;
+        fsPromises.writeFile = originalWrite;
+    }
+});
+
+test('admin chat test uses the configured bot statelessly and reports failures', async () => {
+    const chatbot = require('../module/outsource/chatbot');
+    const originalFetch = global.fetch;
+    const originalSettings = store.getSettings();
+    const requests = [];
+    const logger = require('../module/logger').errorLogger;
+    const originalError = logger.error;
+    const logged = [];
+    const post = (body, headers = {}) => fetch(`${base}/manage/bot-test`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...headers }, body: JSON.stringify(body)
+    });
+    try {
+        logger.error = message => logged.push(message);
+        const settings = store.getSettings();
+        settings.chatbot.provider = 'openai';
+        store.save(settings, {}, []);
+        global.fetch = async (url, options) => {
+            if (String(url).startsWith(base)) return originalFetch(url, options);
+            requests.push(JSON.parse(options.body));
+            if (requests.length === 3) throw new TypeError('fetch failed');
+            return new Response(JSON.stringify({ choices: [{ message: { content: 'test reply' } }] }));
+        };
+        assert.equal((await post({ message: 'hi' }, { 'x-user-class': '50' })).status, 403);
+        assert.equal((await post({ message: 'hi' }, { Origin: 'https://other.invalid' })).status, 403);
+        assert.equal((await post({ message: '' })).status, 400);
+        assert.equal((await post({ message: 'hi', history: [{ role: 'system', content: 'x' }] })).status, 400);
+        assert.equal(requests.length, 0);
+
+        const first = await (await post({ message: 'hello', history: [{ role: 'user', content: 'before' }, { role: 'assistant', content: 'earlier' }] })).json();
+        assert.equal(first.reply, 'test reply');
+        assert.equal(first.provider, 'openai');
+        const sent = JSON.stringify(requests[0]);
+        assert.ok(sent.includes('before') && sent.includes('earlier') && sent.includes('hello'));
+
+        await post({ message: 'second' });
+        assert.ok(!JSON.stringify(requests[1]).includes('hello'));
+
+        const failed = await post({ message: 'third' });
+        assert.equal(failed.status, 502);
+        assert.match((await failed.json()).error, /fetch failed/);
+        assert.ok(logged.some(entry => entry.includes('[BOT_ERROR]') && entry.includes('chatbot-test')));
+    } finally {
+        global.fetch = originalFetch;
+        logger.error = originalError;
+        store.save(originalSettings, {}, []);
+    }
+});
+
+test('admins can list, add, edit and delete facts', async () => {
+    const call = (method, url, body, headers = {}) => fetch(`${base}/manage/bot-facts${url}`, {
+        method, headers: { 'Content-Type': 'application/json', Origin: base, ...headers },
+        body: body ? JSON.stringify(body) : undefined
+    });
+    assert.equal((await call('GET', '', null, { 'x-user-class': '50' })).status, 403);
+    assert.equal((await call('POST', '', { fact: 'x' }, { Origin: 'https://other.invalid' })).status, 403);
+    assert.equal((await call('POST', '', { fact: '  ' })).status, 400);
+    assert.equal((await call('PUT', '/abc', { fact: 'x' })).status, 400);
+    const events = [];
+    require('../module/tools/adminEvents').onChange(name => events.push(name));
+    let result = await (await call('POST', '', { fact: 'likes beer' })).json();
+    assert.deepEqual(events, ['factsChanged']);
+    assert.deepEqual(result.facts.map(row => row.fact), ['base', 'likes beer']);
+    result = await (await call('PUT', '/2', { fact: 'likes wine' })).json();
+    assert.equal(result.facts[1].fact, 'likes wine');
+    assert.equal((await call('PATCH', '/2/enabled', { enabled: 'no' })).status, 400);
+    result = await (await call('PATCH', '/2/enabled', { enabled: false })).json();
+    assert.deepEqual(result.facts.map(row => row.enabled), [true, false]);
+    assert.deepEqual((await require('../module/tools/facts').listActiveFacts()).map(row => row.fact), ['base']);
+    result = await (await call('PATCH', '/2/enabled', { enabled: true })).json();
+    assert.deepEqual(result.facts.map(row => row.enabled), [true, true]);
+    result = await (await call('DELETE', '/2')).json();
+    assert.equal(result.facts.length, 1);
+    result = await (await call('DELETE', '/1')).json();
+    assert.equal(result.facts.length, 1);
+});

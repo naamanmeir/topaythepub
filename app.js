@@ -35,7 +35,6 @@ const rateLimitMain = rateLimit({
 
 const startupTools = require('./module/tools/startupClean.js');
 const db = require('./module/database/db.js');
-const generateAccessToken = require("./module/session/tokenGen");
 const validateToken = require("./module/session/tokenVal");
 const sessionClassMW = require("./module/session/sessionClass.js");
 const validatorClient = require("./module/input/inputValidatorClient.js");
@@ -81,6 +80,8 @@ const port = appPort;
 app.locals.appVersion = appVersion;
 
 app.set('trust proxy', 1);
+
+app.use(favicon(path.join(__dirname, 'public/favicon.ico')));
 
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
@@ -137,8 +138,6 @@ if (!production) {
     });
 };
 
-var session;
-
 let clientsSSE = [];
 
 //--------------HELMET CONFIG------------------------//
@@ -161,6 +160,7 @@ var now = new Date();
 console.log("System Startup Time : " + Date());
 
 app.use(express.static(__dirname + 'public'));
+app.use('/install', express.static(__dirname + '/public/install'));
 app.use('/css', express.static(__dirname + '/public/css'));
 app.use('/js', sessionClassMW(120), express.static(__dirname + '/public/js'));
 app.use('/img', sessionClassMW(120), express.static(__dirname + '/public/img'));
@@ -171,8 +171,6 @@ app.use('/fonts', sessionClassMW(120), express.static(__dirname + '/public/fonts
 app.use('/report', sessionClassMW(120), express.static(__dirname + '/public/report'));
 app.use('/items', sessionClassMW(120), express.static(__dirname + '/public/img/items'));
 app.use('/posts', sessionClassMW(120), express.static(__dirname + '/public/img/posts'));
-app.use(favicon(__dirname + '/public/img/favicon.ico'));
-
 app.set('views', './views');
 app.set('view engine', 'ejs');
 
@@ -184,44 +182,14 @@ function getSimpleTime() {
 
 // ---------------------- DB INIT ----------------------------------- //
 async function dbInit() {
-    await db.createUserTable();
-    await db.createSessionTable();
-    await db.createTokenTable();
-    await db.dbCreateTableClients();
-    await db.dbCreateTableOrders();
-    await db.dbCreateTableProducts();
-    await db.dbCreateTablePosts();
-    await db.dbEnsurePostColumns();
-    await db.dbCreateTableFacts();
-
-    let dbDefaultUser = await db.getUserTableLength();
-    if (dbDefaultUser == 0) {
-        dbCreateAdmin();
-    };
-
-    const connectionTestTimeout = setTimeout(callDbStatus, 1000);
-
-    function callDbStatus() {
-        // db.connectionStatus();
-    };
+    try {
+        await db.dbInitSchema();
+    } catch (err) {
+        console.error("database init failed. exiting now...");
+        process.exit(1);
+    }
 };
 dbInit();
-
-async function dbCreateAdmin() {
-    const username = DEFAULTADMIN;
-    const password = await bcrypt.hash(DEFAULTADMINPASS, 10);
-    const userclass = 0;
-
-    let dbResponse = await db.createUser(username, password, userclass);
-
-    console.log("DB response: " + dbResponse[2]);
-    if (dbResponse[0] == 0) {
-        console.log("user creation failed");
-    }
-    if (dbResponse[0] == 1) {
-        console.log("admin user created");
-    }
-};
 
 //------------------------------USER SESSION-------------------------------------//
 app.get('/', async(req, res) => {
@@ -232,10 +200,8 @@ app.get('/', async(req, res) => {
   LOGIN ATTEMPT FROM ${clientIp}
   `);
 
-    if (req.session != null) { session = req.session };
-
-    if (session.userid) {
-        res.redirect('./app');
+    if (sessionClassMW.hasValidSession(req.session)) {
+        res.redirect(Number(req.session.userclass) > 100 ? '/remoteMboard/' : '/app');
         return;
     } else {
         res.render('login.ejs', {
@@ -253,11 +219,12 @@ app.get("/login", async(req, res) => {
     });
 });
 
-app.post("/login", async(req, res) => {
+app.post("/login", async(req, res, next) => {
     
     const clientIp = req.headers['x-forwarded-for'];
-    if (!req.body.username || !req.body.password) {
-        res.redirect('./');
+    if (!req.body || typeof req.body.username !== 'string' || typeof req.body.password !== 'string' ||
+        !req.body.username || !req.body.password) {
+        res.redirect('/login');
         clientLogger.clientAttempted(`
     LOGIN ATTAMPTED WITH NO DETAILS
     IP: ${clientIp}
@@ -266,25 +233,27 @@ app.post("/login", async(req, res) => {
     }
     if (!validator.isAlphanumeric(req.body.username)) {
         console.log("USERNAME NOT VALID");
-        loginAction(req, res, 0, null, null);
+        res.redirect('/login?' + querystring.stringify({ message: 'username invalid' }));
         return;
     }
     if (!validator.isAlphanumeric(req.body.password)) {
         console.log("PASSWORD NOT VALID");
-        loginAction(req, res, 1, null, null);
+        res.redirect('/login?' + querystring.stringify({ message: 'password invalid' }));
         return;
     }
 
     const user = req.body.username;
     const password = req.body.password;
 
-    let dbResponse = await db.userLogin(user, password);
-    
-    loginAction(req, res, dbResponse, user, password);
-    return;
+    try {
+        const dbResponse = await db.userLogin(user, password);
+        await loginAction(req, res, dbResponse, user);
+    } catch (error) {
+        next(error);
+    }
 });
 
-async function loginAction(req, res, reply, user, password) {
+async function loginAction(req, res, reply, user, remoteBoard = false, onSuccess) {
     const clientIp = req.headers['x-forwarded-for'];
     console.log(req.baseUrl);
     if (reply[0] == 0) {
@@ -294,7 +263,7 @@ async function loginAction(req, res, reply, user, password) {
     IP: ${clientIp}
     `);
         const query = querystring.stringify({ "message": "username invalid" });
-        res.redirect('./?' + query);
+        res.redirect('/login?' + query);
         return;
     } // WRONG USER
     if (reply[0] == 1) {
@@ -304,139 +273,73 @@ async function loginAction(req, res, reply, user, password) {
     IP: ${clientIp}
     `);
         const query = querystring.stringify({ "message": "password invalid" });
-        res.redirect('./?' + query);
+        res.redirect('/login?' + query);
         return;
     } // WRONG PASS
-    if (reply[0] == 2) {
-        const token = generateAccessToken({ user: user });
-        session = req.session;        
-        let sessionName = req.cookies.sessionName;        
-        session.userid = user;
-        // session.userid = req.body.username;
-        const userClass = await db.getUserClassByName(session.userid);
-        session.userclass = Number(userClass);
-        // console.log(`USER ${user} HAS LOGGED IN`);
-        const sessionStore = await db.storeSession(session.userid, userClass, session);
-        session.sessionid = Number(sessionStore);
-        // console.log(`USER ${user} HAS LOGGED IN`);
-        //     clientLogger.clientLogin(`
-        // CLIENT: ${user}
-        // CLASS: ${userClass}
-        // SESSION ID: ${session.sessionid}
-        // CLIENT IP: ${clientIp}
-        // `);
-        if (userClass == 120) { res.redirect('./remoteMboard/'); return; }
-        res.redirect('./');
-        return;
-    } // LOGIN OK
-    if (reply[0] == 3) {
-        const token = generateAccessToken({ user: user });
-        session = req.session;
-        let sessionName = req.cookies.sessionName;
-        session.userid = user;
-        // session.userid = req.body.username;
-        const userClass = await db.getUserClassByName(session.userid);
-        session.userclass = Number(userClass);
-        const sessionStore = await db.storeSession(session.userid, userClass, sessionName);
-        session.sessionid = Number(sessionStore);
-        //     clientLogger.clientLogin(`
-        // CLIENT: ${user}
-        // CLASS: ${userClass}
-        // SESSION ID: ${session.sessionid}
-        // CLIENT IP: ${clientIp}
-        // `);
-        res.redirect('./remoteMboard/');
-        return;
-    } // LOGIN OK
-    return;
+    if (reply[0] != 2) throw new Error('Unexpected login result');
+    const userClass = await db.getUserClassByName(user);
+    if (!sessionClassMW.hasValidSession({ userid: user, userclass: userClass })) {
+        console.error('Login denied: invalid user access class');
+        return res.redirect('/login');
+    }
+    const sessionId = await db.storeSession(user, userClass, req.sessionID);
+    if (onSuccess) await onSuccess();
+    req.session.userid = user;
+    req.session.userclass = Number(userClass);
+    req.session.sessionid = Number(sessionId);
+    res.redirect(remoteBoard || Number(userClass) > 100 ? '/remoteMboard/' : '/app');
 };
 
-app.get('/tempLogin', async(req, res) => {
-    if (req.query.token !== null || typeof req.query.token !== 'undefined') {
-        let tokenClient = req.query.token;
-        let valid = await db.dbFindToken(tokenClient);
-        if (valid) {
-            console.log("TEMP LOGIN");
-            const user = process.env.TEMP_BOARD_USER;
-            const password = process.env.TEMP_BOARD_PASS;
-            let dbResponse = await db.userLogin(user, password);
-            loginAction(req, res, '3', user, password);
-            let dbRemoveToken = db.dbRemoveToken(tokenClient);
-            let dbRemovePosts = db.dbDeletePostByUsername(77);
-            sendRefreshPostsEventToAllClients();
-            return;
-        } else {
+async function temporaryLogin(req, res, next, user, password, remoteBoard) {
+    try {
+        const token = req.query.token;
+        if (typeof token !== 'string' || !token || !await db.dbFindToken(token)) {
             console.log("FAILED TOKEN ON TEMPORARY LOGIN LINK");
-            res.status(400);
-            res.send(messageUi.createQrToRemoteBoardLinkExpired);
-            res.end();
-            return;
-        };
-        console.log("FAILED TOKEN ON TEMPORARY LOGIN LINK");
-        res.status(400);
-        res.send(messageUi.createQrToRemoteBoardLinkExpired);
-        res.end();
-        return;
-    };
-    console.log("FAILED TOKEN ON TEMPORARY LOGIN LINK");
-    res.status(400);
-    res.send(messageUi.createQrToRemoteBoardLinkExpired);
-    res.end();
-    return;
+            return res.status(400).send(messageUi.createQrToRemoteBoardLinkExpired);
+        }
+        if (!user || !password) {
+            console.error('Temporary login denied: credentials are not configured');
+            return res.redirect('/login');
+        }
+        const dbResponse = await db.userLogin(user, password);
+        await loginAction(req, res, dbResponse, user, remoteBoard, async () => {
+            await db.dbRemoveToken(token);
+            await db.dbDeletePostByUsername(77);
+            sendRefreshPostsEventToAllClients();
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+app.get('/tempLogin', (req, res, next) => {
+    return temporaryLogin(req, res, next, process.env.TEMP_BOARD_USER, process.env.TEMP_BOARD_PASS, true);
 });
 
-app.get('/tempLoginToApp', async(req, res) => {
-    if (req.query.token !== null || typeof req.query.token !== 'undefined') {
-        let tokenClient = req.query.token;
-        let valid = await db.dbFindToken(tokenClient);
-        if (valid) {
-            console.log("TEMP LOGIN");
-            const user = process.env.TEMP_MASOF_USER;
-            const password = process.env.TEMP_MASOF_PASS;
-            let dbResponse = await db.userLogin(user, password);
-            loginAction(req, res, '2', user, password);
-            let dbRemoveToken = db.dbRemoveToken(tokenClient);
-            let dbRemovePosts = db.dbDeletePostByUsername(77);
-            sendRefreshPostsEventToAllClients();
-            return;
-        } else {
-            console.log("FAILED TOKEN ON TEMPORARY LOGIN LINK");
-            res.status(400);
-            res.send(messageUi.createQrToRemoteBoardLinkExpired);
-            res.end();
-            return;
-        };
-        console.log("FAILED TOKEN ON TEMPORARY LOGIN LINK");
-        res.status(400);
-        res.send(messageUi.createQrToRemoteBoardLinkExpired);
-        res.end();
-        return;
-    };
-    console.log("FAILED TOKEN ON TEMPORARY LOGIN LINK");
-    res.status(400);
-    res.send(messageUi.createQrToRemoteBoardLinkExpired);
-    res.end();
-    return;
+app.get('/tempLoginToApp', (req, res, next) => {
+    return temporaryLogin(req, res, next, process.env.TEMP_MASOF_USER, process.env.TEMP_MASOF_PASS, false);
 });
 
-app.get("/logout", async(req, res) => {
-    if (req.session == null) { res.sendStatus(403); return; }
-    const clientIp = req.headers['x-forwarded-for'];
-    if (req.session.sessionid != null) {
-        const sessionRemove = await db.removeSession(req.session.sessionid);
-    };
-    console.log(`USER ${req.session.userid} HAS LOGGED OUT`);
-    clientLogger.clientLogout(`
+app.get("/logout", async(req, res, next) => {
+    if (req.session == null) { res.redirect('/login'); return; }
+    try {
+        const clientIp = req.headers['x-forwarded-for'];
+        if (req.session.sessionid != null) {
+            await db.removeSession(req.session.sessionid);
+        }
+        console.log(`USER ${req.session.userid} HAS LOGGED OUT`);
+        clientLogger.clientLogout(`
   CLIENT: ${req.session.userid}  
   SESSION ID: ${req.session.sessionid}
   CLIENT IP: ${clientIp}
   `);
-    req.session.destroy();
-    setTimeout(()=>{
-        res.redirect('./');
-    },2500)
-    
-    return;
+        req.session.destroy(error => {
+            if (error) return next(error);
+            res.redirect('/login');
+        });
+    } catch (error) {
+        next(error);
+    }
 });
 
 // ------------------------ ROUTERS ----------------------- //

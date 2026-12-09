@@ -51,7 +51,6 @@ function loadUtiliti() {
     loadTheme();
     loadUiConfig();
     mainDivsAutoRefreshInterval();
-    setViewport();
     // populateMainDivs();
     // populateElements();
 };
@@ -86,8 +85,10 @@ function loadUiConfig() {
                 applyBackgroundMode(response.backgroundMode || 'none');
                 applyUiConfig(response);
             } catch (error) {
-                applyUiConfig({});
+                console.error('Unable to apply UI settings:', error);
             }
+        } else if (this.readyState == 4) {
+            console.error('Unable to load UI settings:', this.status);
         }
     };
 }
@@ -276,12 +277,6 @@ function applyBackgroundMode(mode) {
     document.body.dataset.bgMode = mode || 'none';
 }
 
-function setViewport(){
-    setTimeout(()=>
-    document.querySelector("meta[name=viewport]").setAttribute("content", "height=" + screen.height*0.9 + "px, width=device-width, initial-scale=1.0")
- , 300);
-}
-
 function populateUtilities(){
     getRequest("./app/messages", buildMessage);
     return;
@@ -333,10 +328,13 @@ function displayTopMenu(content) {
 function displaySideMenu(content) {
     divSideMenu.innerHTML = (content);
     divSideMenu.className = "sideMenu";
+    divSideMenu.inert = true;
     openSideMenu.addEventListener("click",openSideMenuFunc);
 };
 
 function openSideMenuFunc(){    
+    divSideMenu.inert = false;
+    openSideMenu.setAttribute('aria-expanded', 'true');
     divSideMenu.style.transition = `all ${sideMenuSlideTime}`;
     divSideMenu.style.width = "10rem";
     divSideMenu.style.borderWidth = "2px";
@@ -351,6 +349,11 @@ function openSideMenuFunc(){
 };
 
 function closeSideMenuFunc(){    
+    if (divSideMenu.contains(document.activeElement)) {
+        openSideMenu.focus();
+    }
+    divSideMenu.inert = true;
+    openSideMenu.setAttribute('aria-expanded', 'false');
     divSideMenu.style.width = "0px";
     divSideMenu.style.borderWidth = "0px";
     openSideMenu.removeEventListener("click",closeSideMenuFunc);
@@ -372,12 +375,14 @@ function appendScriptContent() {
     let scriptSrc = document.getElementById("contentScript");
     var script = document.createElement("script");
     script.src = (scriptSrc.src) + '?id=' + randomNumberGen();
+    script.addEventListener('load', function () {
+        if (window.latestUiConfig && typeof window.applyScrollConfig === 'function') {
+            window.applyScrollConfig(window.latestUiConfig);
+        }
+    });
     scriptSrc.remove();
     divContent.append(script);
     populateProducts();
-    if (window.latestUiConfig && typeof window.applyScrollConfig === 'function') {
-        window.applyScrollConfig(window.latestUiConfig);
-    }
 };
 
 function displayFooter(content) {
@@ -573,7 +578,6 @@ function fullScreenOn() {
             // window.scrollTo(0,1);
             closeSideMenuFunc();
             fs = true;
-            viewport.setAttribute("content", "width=" + window.innerWidth + ", height=" + window.innerHeight + ", initial-scale=1.0, maximum-scale=1.0, user-scalable=no");
         }, 300);
     }
     if (fs) {
@@ -633,7 +637,7 @@ function gotoManagePage(){
 };
 
 function clientLogout(){
-    getRequest('./logout',null,null);
+    getRequest('/logout',null,null);
     setTimeout(refreshPage,3500)
     return;
 };
@@ -660,24 +664,19 @@ function connectEventSource() {
             // console.log(event.data);
             eventHandler(event);
         }, false)
+        source.addEventListener('forum-presence', function (event) {
+            setForumPresenceState(event.data);
+        }, false)
 
         source.addEventListener('open', function (e) {
             console.log("connected");
+            setBoardEventsConnected(true);
+            messageBoardRefreshPostsNoScroll();
         }, false)
 
         source.addEventListener('error', function (e) {
-            if (e.eventPhase == EventSource.CLOSED)
-                console.log("closing connection and recall function");
-            source.close()
-            // setTimeout(connectEventSource(),3000);
-            setTimeout(refreshPage,10000);
-            // connectEventSource();
-            if (e.target.readyState == EventSource.CLOSED) {
-                // connectEventSource();
-            }
-            else if (e.target.readyState == EventSource.CONNECTING) {
-                console.log("connecting");
-            }
+            console.warn("Live events connection interrupted", e);
+            setBoardEventsConnected(false);
         }, false)
     } else {
         console.log("Your browser doesn't support SSE")
@@ -693,32 +692,15 @@ function eventHandler(event) {
         populateProducts();
     };
     if (JSON.parse(data) == "reloadPosts") {
+        window.requestDisplayInfoRefresh();
         messageBoardRefreshPosts();
-        otherSideIsTyping(0);
     };
     if (JSON.parse(data) == "reloadPostsNoScroll") {
+        window.requestDisplayInfoRefresh();
         messageBoardRefreshPostsNoScroll();
-        otherSideIsTyping(0);
     };
     if (JSON.parse(data) == "uiConfig") {
         loadUiConfig();
-    };
-    if (JSON.parse(data) == "chatbotIsTyping") {
-        otherSideIsTyping(1);
-    };
-    if (JSON.parse(data) == "chatbotIsNotTyping") {
-        otherSideIsNotTyping();
-        otherSideIsTyping(0);
-    };
-    if (JSON.parse(data) == "photobotIsPainting") {
-        otherSideIsTyping(2);
-    };
-    if (JSON.parse(data) == "photobotIsPaintingApainting") {
-        otherSideIsTyping(3);
-    };
-    if (JSON.parse(data) == "photobotIsNotPainting") {
-        otherSideIsNotTyping();
-        otherSideIsTyping(0);
     };
     if (JSON.parse(data) == "0") {
         data = data.replace(/^"(.*)"$/, '$1');
