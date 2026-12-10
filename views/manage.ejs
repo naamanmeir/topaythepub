@@ -247,6 +247,31 @@
             </div>
             </details>
 
+            <div class="messageControlBar">
+                <label>סוג הודעה
+                    <select class="select" id="messageTypeFilter" onchange="applyDisplayMessageFilters()">
+                        <option value="all">כל ההודעות</option>
+                        <option value="display">מופיעות בתצוגה הרצה</option>
+                        <option value="pinned">כל ההודעות הנעוצות</option>
+                        <option value="text">הודעות עם טקסט</option>
+                        <option value="image">הודעות עם תמונה</option>
+                    </select>
+                </label>
+                <label>מתאריך <input type="date" id="messageDateFrom" onchange="applyDisplayMessageFilters()"></label>
+                <label>עד תאריך <input type="date" id="messageDateTo" onchange="applyDisplayMessageFilters()"></label>
+                <label>סדר
+                    <select class="select" id="messageDateOrder" onchange="applyDisplayMessageFilters()">
+                        <option value="newest">חדשות תחילה</option>
+                        <option value="oldest">ישנות תחילה</option>
+                    </select>
+                </label>
+                <button type="button" class="outline" onclick="resetDisplayMessageFilters()">ניקוי סינון</button>
+                <button type="button" class="outline" onclick="saveAllDisplayMessages()">שמירת כל השינויים</button>
+                <span class="logText" id="displayMessagesLog" role="status" aria-live="polite">-</span>
+                <span id="messageFilterCount" class="hintText" role="status" aria-live="polite"></span>
+                <span class="hintText">תאריך לפי שרת הנתונים; הודעות ללא תאריך אינן נכללות בסינון לפי תאריך. מצב התצוגה מתעדכן ברענון.</span>
+                <span class="hintText">שמירת כל ההודעות ששונו, גם אם הן מוסתרות בסינון.</span>
+            </div>
             <div class="messageTable" id="displayMessagesTable"></div>
             <dialog class="manageImageDialog" id="manageImageDialog" aria-label="תמונה מוגדלת">
                 <button type="button" class="manageImageDialogClose" aria-label="סגירת התמונה">
@@ -254,9 +279,6 @@
                 </button>
             </dialog>
 
-            <div class="row">
-                <div class="logText" id="displayMessagesLog">-</div>
-            </div>
             </details>
 
             <div class="row linebreak"></div>

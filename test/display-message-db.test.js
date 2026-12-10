@@ -34,12 +34,20 @@ test('message text and settings are persisted with parameterized queries', async
 
 test('management lists image-only posts and removes images without deleting text', async () => {
     await db.dbGetManagePosts();
-    assert.match(queries.at(-1).sql, /SELECT postid, post, img,/);
+    assert.match(queries.at(-1).sql, /DATE_FORMAT\(date, '%Y-%m-%d'\) AS date/);
+    assert.match(queries.at(-1).sql, /AS display_active/);
+    assert.match(queries.at(-1).sql, /display_expires_at IS NULL OR display_expires_at > NOW\(\)/);
     assert.match(queries.at(-1).sql, /OR \(img IS NOT NULL AND img <> '' AND img <> '0'\)/);
     await db.dbRemovePostImage(42);
     assert.match(queries.at(-1).sql, /SET img = '0'/);
     assert.doesNotMatch(queries.at(-1).sql, /SET post/);
     assert.deepEqual(queries.at(-1).values, [42]);
+});
+
+test('new management messages receive the database calendar date', async () => {
+    await db.dbInsertManagePost('message', 5, 0, 1, 0);
+    assert.match(queries.at(-1).sql, /\(user, post, img, date,/);
+    assert.match(queries.at(-1).sql, /VALUES \(\?, \?, 0, CURDATE\(\)/);
 });
 
 test('forum image sharing looks up a post using a scalar parameter', async () => {

@@ -1,17 +1,20 @@
 exports.buildHtml = function (messageUi,userInfo, userData) {
         let html = ``;
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         html += `
             <div class="userInfoCloseButton" id="userPageCloseButton">X</div>
-            <div class="windowTop">
-            <p>${messageUi.userPageName}${userInfo.name}</p>
-            <p>${messageUi.userPageAccount}${userInfo.account}</p>
-            <p>${messageUi.userPageId}${userInfo.id}</p>
+            <div class="windowTop userInfoChips">
+            <div class="userInfoChip"><span>${messageUi.userPageName}</span><b>${esc(userInfo.name)}</b></div>
+            <div class="userInfoChip"><span>${messageUi.userPageAccount}</span><b>${esc(userInfo.account)}</b></div>
+            <div class="userInfoChip"><span>${messageUi.userPageId}</span><b>${esc(userInfo.id)}</b></div>
             </div>
             <div class="userInfoChangeNickDiv">
-            <p class="userInfoText">${messageUi.userPageNick}<textarea id="userInfoChangeNickText" class="userInfoChangeNickText">${userInfo.nick}</textarea></p>
+            <label class="userInfoText" for="userInfoChangeNickText">${messageUi.userPageNick}</label>
+            <div class="userInfoNickRow">
+            <input type="text" id="userInfoChangeNickText" class="userInfoChangeNickText" value="${esc(userInfo.nick)}" maxlength="30" autocomplete="off">
             <button class="userInfoChangeNickButton" id="userInfoChangeNickButton">${messageUi.userPageNickButtonYes}</button>
-            </div>           
-            <br>`
+            </div>
+            </div>`
         html += `<div id="userInfoTableDiv" class="userInfoTableDiv">
             <table id="userInfoTable" class="userInfoTable"><tbody>`
         html += `<tr class="tableHead"><th>${messageUi.userPageTableSign}</th><th>${messageUi.userPageTableSum}</th>
@@ -22,8 +25,8 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
                 var sign = order.sign == 1 ? messageUi.userPageOrderSignYes:messageUi.userPageOrderSignNo;                
                 let timezone = "Indian/Kerguelen";
                 let time = new Date(order.formatted_date).toLocaleString("he-IL", { timeZone: timezone}).slice(0,-3).replace('.2023','');
-                if (i % 2 === 0) { bg = 'class="tableEven"' } else { bg = 'class="tableOdd"' };
-                html += `<tr ${bg}><td>${sign}</td><td>${order.sum}</td><td>${order.info}</td><td>${time}</td><td>${order.orderid}</td>                
+                bg = `class="${i % 2 === 0 ? 'tableEven' : 'tableOdd'} ${order.sign == 1 ? 'orderSignYes' : 'orderSignNo'}"`;
+                html += `<tr ${bg}><td>${sign}</td><td class="orderSum">${order.sum}</td><td>${order.info}</td><td>${time}</td><td>${order.orderid}</td>                
                 </tr>`
         });
         html += `</tbody></table></div>`;

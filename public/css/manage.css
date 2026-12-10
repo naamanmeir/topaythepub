@@ -780,6 +780,10 @@ body.dragging-products {
     overflow-x: hidden;
 }
 
+.messageRow[hidden] {
+    display: none;
+}
+
 .messageText {
     font-size: 0.82rem;
     color: #1e2a36;

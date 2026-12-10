@@ -110,6 +110,8 @@ body.staff-panel {
 .staff-panel .staff-section[open] > summary { margin-bottom: 14px; }
 .staff-panel details.staff-section[open] { max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; }
 .staff-panel details.staff-section[open] > summary { position: sticky; top: -16px; z-index: 5; margin-top: -16px; padding: 16px 0 8px; background: #fff; }
+.staff-panel #forumMessagesSection[open], .staff-panel #forumMessagesSection details.staff-section[open] { max-height: none; overflow: visible; }
+.staff-panel #forumMessagesSection[open] > summary, .staff-panel #forumMessagesSection details.staff-section[open] > summary { position: static; margin-top: 0; padding: 0; }
 .staff-panel #botFactsList, .staff-panel #botErrorsList { max-height: 55vh; overflow-y: auto; }
 .staff-panel #productsTable { max-height: 70vh; overflow: auto; }
 .staff-panel .themeEditor { width: 100%; max-width: none; gap: 0; }

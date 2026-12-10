@@ -67,6 +67,16 @@ selected customer. Messages are live only; disconnected terminals do not
 receive them later. The displayed count is the number of connections written
 to, not a read receipt.
 
+The forum-message list can be filtered by scrolling-display eligibility,
+pinned status, text or image, and an inclusive creation-date range. It can be
+ordered newest or oldest first; undated older records appear last and are
+excluded when a date range is set. Dates use the database server's calendar.
+**Save all changes** saves edited messages even if a filter hides them. If a
+save fails, the remaining edits stay in the list for retry.
+Display eligibility is checked when the list is refreshed (it does not indicate
+whether the scrolling display itself is enabled). Existing undated messages
+cannot be assigned a reliable creation date retroactively.
+
 ## Message board bots
 
 The board commands in `ui/he.json` and `ui/en.json` trigger David and the

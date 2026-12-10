@@ -149,7 +149,7 @@ function openMessageWindow(message,className,options){
         close.onclick = closeMessageWindow;
         messageWindow.appendChild(close);
     }
-    divFullPage.appendChild(messageWindow);
+    document.body.appendChild(messageWindow);
     if(options.sticky){ close.focus(); }
     else { messageCloseTimer = setTimeout(closeMessageWindow,messageTimeoutTime); }
     return;
@@ -468,6 +468,9 @@ function openUserPage(content) {
     userInfoTable.addEventListener("scroll",resetAutoLogout);    
     userInfoTableDiv.addEventListener("scroll",resetAutoLogout);    
     userInfoChangeNickText.addEventListener('input',resetAutoLogout);
+    userInfoChangeNickText.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); userInfoChangeNickButton.click(); }
+    });
     userInfoChangeNickButton.addEventListener('click', function () {
         if(userInfoChangeNickText.value == "" || userInfoChangeNickText.value == null || userInfoChangeNickText == null){return;}
         let newNick = userInfoChangeNickText.value;

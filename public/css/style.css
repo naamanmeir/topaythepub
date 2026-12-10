@@ -401,8 +401,9 @@ p {
 
 
 .messageWindow {
-    z-index: 200;
-    position: absolute;
+    z-index: 300;
+    position: fixed;
+    left: 2.5%;
     /* max-height: 20%; */
     height: fit-content;
     max-width: 95%;
@@ -1151,6 +1152,84 @@ p {
     padding: 0px 0px 0px 0px;
     font-size: 100%;
     background-color: lightskyblue;
+}
+
+.userInfoChips {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.3rem 0;
+}
+
+.userInfoChip {
+    background: #eef6ff;
+    color: #123;
+    border-radius: 6px;
+    padding: 0.2rem 0.6rem;
+    font-size: 1rem;
+    display: flex;
+    gap: 0.4rem;
+}
+
+.userInfoChip b {
+    color: #004a99;
+}
+
+.userInfoNickRow {
+    display: flex;
+    gap: 0.5rem;
+    width: 95%;
+    margin: 0.2rem auto;
+}
+
+.userInfoNickRow .userInfoChangeNickText {
+    flex: 1;
+    width: auto;
+    margin: 0;
+    color: black;
+    background: white;
+    border: 2px solid #4a90d9;
+    border-radius: 6px;
+}
+
+.userInfoNickRow .userInfoChangeNickButton {
+    flex: 0 0 auto;
+    width: auto;
+    float: none;
+    margin: 0;
+    left: auto;
+    padding: 0 1rem;
+    font-weight: bold;
+    background-color: #4caf50;
+    color: white;
+    border-radius: 6px;
+}
+
+.userInfoTable {
+    border-collapse: collapse;
+    color: #111;
+}
+
+.userInfoTable th {
+    position: sticky;
+    top: 0;
+    background: #1f4e79;
+    color: white;
+    padding: 0.4rem;
+}
+
+.userInfoTable td {
+    padding: 0.35rem 0.4rem;
+    text-align: center;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.userInfoTable tr.orderSignYes.tableEven { background-color: #d4f1d4; }
+.userInfoTable tr.orderSignYes.tableOdd { background-color: #bfe8bf; }
+.userInfoTable tr.orderSignNo.tableEven { background-color: #ffe0e0; }
+.userInfoTable tr.orderSignNo.tableOdd { background-color: #ffcdcd; }
+
+.userInfoTable .orderSum {
+    font-weight: bold;
 }
 
 .deleteOrderButton {

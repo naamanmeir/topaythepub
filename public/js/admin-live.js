@@ -13,7 +13,10 @@
         },
         botErrorsChanged: () => { if (botConfigLoaded) loadBotErrors(true); },
         reloadItems: () => { if (typeof getProducts === 'function' && !typingIn('#products')) getProducts(); },
-        reloadPosts: () => { if (typeof loadDisplayMessages === 'function' && !typingIn('#messages')) loadDisplayMessages(); }
+        reloadPosts: () => {
+            if (typeof loadDisplayMessages === 'function' && !typingIn('#messages')
+                && canRefreshDisplayMessages()) loadDisplayMessages(true);
+        }
     };
     const timers = {};
     const source = new EventSource('/events');

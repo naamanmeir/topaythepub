@@ -78,6 +78,18 @@ test('management tab contains foldable store and technical sections and loads st
     assert.deepEqual(calls, [[true, false]]);
 });
 
+test('message filters and bulk save stay above the only section scroll area', () => {
+    const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
+    const forum = template.split('id="forumMessagesSection"')[1].split('<!-- clients -->')[0];
+    const filters = forum.indexOf('id="messageTypeFilter"');
+    const save = forum.indexOf('onclick="saveAllDisplayMessages()"');
+    const list = forum.indexOf('id="displayMessagesTable"');
+    assert.ok(filters >= 0 && filters < save && save < list);
+    const styles = fs.readFileSync(require.resolve('../public/css/staff.css'), 'utf8');
+    assert.match(styles, /#forumMessagesSection\[open\][^{]*\{[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/);
+    assert.match(styles, /\.staff-panel \.messageTable\s*\{[^}]*max-height:\s*55vh;[^}]*overflow:\s*auto;/);
+});
+
 test('usage renders finance, customer and order metrics', async () => {
     const { context, elements } = setup({
         '/manage/status/usage': { capturedAt: '2026-01-01T00:00:00Z', statistics: {

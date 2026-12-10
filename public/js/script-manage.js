@@ -2049,6 +2049,75 @@ function attachScrollDelayHandlers(sliderEl, labelEl) {
 }
 
 let displayMessagesList = [];
+let displayMessagesSaving = false;
+let displayMessagesRevision = 0;
+
+function displayMessageRowState(row) {
+    return {
+        text: row.querySelector('.messageText').value,
+        enabled: row.querySelector('[data-field="display_enabled"]').checked,
+        temporary: row.querySelector('[data-field="display_is_temporary"]').checked,
+        pin: row.querySelector('[data-field="pin"]').checked,
+        priority: String(row.querySelector('[data-field="display_priority"]').value),
+        duration: String(row.querySelector('.messageDuration').value),
+        order: String(row.querySelector('.messageOrder').value)
+    };
+}
+
+function hasUnsavedDisplayMessages() {
+    const table = document.getElementById('displayMessagesTable');
+    return table && Array.from(table.querySelectorAll('.messageRow'))
+        .some(row => JSON.stringify(displayMessageRowState(row)) !== row.dataset.savedState);
+}
+
+function canRefreshDisplayMessages() {
+    return !displayMessagesSaving && !hasUnsavedDisplayMessages();
+}
+
+function setDisplayMessagesSaving(saving) {
+    displayMessagesSaving = saving;
+    if (saving) displayMessagesRevision++;
+    document.getElementById('forumMessagesSection').inert = saving;
+}
+
+function applyDisplayMessageFilters() {
+    const table = document.getElementById('displayMessagesTable');
+    const type = document.getElementById('messageTypeFilter').value;
+    const from = document.getElementById('messageDateFrom').value;
+    const to = document.getElementById('messageDateTo').value;
+    const oldest = document.getElementById('messageDateOrder').value === 'oldest';
+    const count = document.getElementById('messageFilterCount');
+    const rows = new Map(Array.from(table.querySelectorAll('.messageRow'), row => [String(row.dataset.postid), row]));
+    const sorted = [...displayMessagesList].sort((a, b) => {
+        if (!a.date && b.date) return 1;
+        if (a.date && !b.date) return -1;
+        const byDate = (a.date || '').localeCompare(b.date || '');
+        return (oldest ? 1 : -1) * (byDate || (Number(a.postid) - Number(b.postid)));
+    });
+    let visible = 0;
+    sorted.forEach(post => {
+        const row = rows.get(String(post.postid));
+        if (!row) return;
+        const hasText = typeof post.post === 'string' && post.post.trim() !== '';
+        const hasImage = post.img != null && post.img !== '' && String(post.img) !== '0';
+        const matchesType = type === 'all' || (type === 'display' && Number(post.display_active) === 1 && hasText)
+            || (type === 'pinned' && Number(post.pin) === 1)
+            || (type === 'text' && hasText) || (type === 'image' && hasImage);
+        const matchesDate = (!from && !to) || (post.date && (!from || post.date >= from) && (!to || post.date <= to));
+        row.hidden = !(matchesType && matchesDate);
+        if (!row.hidden) visible++;
+        table.appendChild(row);
+    });
+    count.textContent = visible + ' מתוך ' + displayMessagesList.length + ' הודעות';
+}
+
+function resetDisplayMessageFilters() {
+    document.getElementById('messageTypeFilter').value = 'all';
+    document.getElementById('messageDateFrom').value = '';
+    document.getElementById('messageDateTo').value = '';
+    document.getElementById('messageDateOrder').value = 'newest';
+    applyDisplayMessageFilters();
+}
 
 function managePostImageUrl(post) {
     if (post.img == null || post.img === '' || String(post.img) === '0') return null;
@@ -2083,19 +2152,23 @@ async function displayMessageRequest(url, payload) {
     }
 }
 
-async function loadDisplayMessages() {
+async function loadDisplayMessages(automatic = false) {
     const table = document.getElementById("displayMessagesTable");
     if (!table) {
         return;
     }
+    const revision = ++displayMessagesRevision;
     try {
         const response = await displayMessageRequest("/manage/message-board/posts");
         if (!Array.isArray(response)) throw new Error('Invalid message list');
+        if (automatic && (revision !== displayMessagesRevision || !canRefreshDisplayMessages())) return;
         displayMessagesList = response;
         renderDisplayMessages();
+        return true;
     } catch (error) {
         console.error('Unable to render display messages:', error);
         document.getElementById('displayMessagesLog').textContent = 'לא ניתן לטעון הודעות. נסו שוב.';
+        return false;
     }
 }
 
@@ -2106,6 +2179,7 @@ function renderDisplayMessages() {
     }
     if (!displayMessagesList.length) {
         table.innerHTML = '<div class="hintText">אין הודעות זמינות.</div>';
+        document.getElementById('messageFilterCount').textContent = '0 מתוך 0 הודעות';
         return;
     }
     table.replaceChildren();
@@ -2163,16 +2237,18 @@ function renderDisplayMessages() {
         }
         row.dataset.hasImage = imageUrl === null ? 'false' : 'true';
         row.dataset.hasText = post.post && post.post.trim() ? 'true' : 'false';
-        row.querySelector('.messageMeta').textContent = 'ID ' + post.postid + ' | תפוגה: ' + (post.display_expires_at || '-');
+        row.querySelector('.messageMeta').textContent = 'ID ' + post.postid + ' | תאריך: ' + (post.date || 'לא ידוע') + ' | תפוגה: ' + (post.display_expires_at || '-');
         row.querySelector('[data-field="display_enabled"]').checked = Number(post.display_enabled) === 1;
         row.querySelector('[data-field="display_is_temporary"]').checked = Number(post.display_is_temporary) === 1;
         row.querySelector('[data-field="pin"]').checked = Number(post.pin) === 1;
         row.querySelector('[data-field="display_priority"]').value = String(post.display_priority ?? 1);
         row.querySelector('.messageDuration').value = post.display_duration_min ?? 5;
         row.querySelector('.messageOrder').value = post.display_order ?? 0;
+        row.dataset.savedState = JSON.stringify(displayMessageRowState(row));
         table.appendChild(row);
     });
     attachDisplayMessageHandlers();
+    applyDisplayMessageFilters();
 }
 
 function attachDisplayMessageHandlers() {
@@ -2273,44 +2349,88 @@ async function deleteDisplayMessageRow(row) {
     }
 }
 
-async function saveDisplayMessageRow(row) {
+function displayMessagePayload(row, state) {
     const postid = Number(row.getAttribute('data-postid'));
-    if (!Number.isInteger(postid)) {
-        return;
+    if (!Number.isSafeInteger(postid) || postid <= 0) {
+        document.getElementById("displayMessagesLog").textContent = 'מזהה הודעה לא תקין';
+        return null;
     }
-    const enabledToggle = row.querySelector('.messageToggle[data-field="display_enabled"]');
-    const tempToggle = row.querySelector('.messageToggle[data-field="display_is_temporary"]');
-    const pinToggle = row.querySelector('.messageToggle[data-field="pin"]');
-    const prioritySelect = row.querySelector('[data-field="display_priority"]');
-    const durationInput = row.querySelector('.messageDuration');
-    const orderInput = row.querySelector('.messageOrder');
-    const duration = durationInput ? Number(durationInput.value) : 5;
-    const orderValue = orderInput ? Number(orderInput.value) : 0;
-    const priorityValue = prioritySelect ? Number(prioritySelect.value) : 1;
-    const text = row.querySelector('.messageText').value.trim();
+    const text = state.text.trim();
     if (!text && (row.dataset.hasImage !== 'true' || row.dataset.hasText === 'true')) {
-        document.getElementById("displayMessagesLog").textContent = 'יש להזין הודעה';
-        return;
+        document.getElementById("displayMessagesLog").textContent = 'יש להזין הודעה #' + postid;
+        return null;
     }
     const payload = {
         postid: postid,
-        display_enabled: enabledToggle ? enabledToggle.checked : false,
-        display_is_temporary: tempToggle ? tempToggle.checked : false,
-        display_priority: priorityValue,
-        display_duration_min: duration,
-        display_order: orderValue,
-        pin: pinToggle ? (pinToggle.checked ? 1 : 0) : 0
+        display_enabled: state.enabled,
+        display_is_temporary: state.temporary,
+        display_priority: Number(state.priority),
+        display_duration_min: Number(state.duration),
+        display_order: Number(state.order),
+        pin: state.pin ? 1 : 0
     };
     if (text) payload.post = text;
+    return payload;
+}
+
+async function saveDisplayMessageRow(row) {
+    if (displayMessagesSaving) return;
+    const state = displayMessageRowState(row);
+    const payload = displayMessagePayload(row, state);
+    if (!payload) return;
+    setDisplayMessagesSaving(true);
     try {
         await displayMessageRequest("/manage/message-board/post", payload);
+        row.dataset.savedState = JSON.stringify(state);
+        if (payload.post) row.dataset.hasText = 'true';
         const log = document.getElementById("displayMessagesLog");
-        if (log) {
-            log.innerText = 'נשמרה הודעה #' + postid;
-        }
-        await loadDisplayMessages();
+        log.textContent = 'נשמרה הודעה #' + payload.postid;
+        if (!hasUnsavedDisplayMessages()) await loadDisplayMessages();
     } catch (error) {
         return;
+    } finally {
+        setDisplayMessagesSaving(false);
+    }
+}
+
+async function saveAllDisplayMessages() {
+    if (displayMessagesSaving) return;
+    const rows = Array.from(document.getElementById('displayMessagesTable').querySelectorAll('.messageRow'));
+    const changes = [];
+    for (const row of rows) {
+        const state = displayMessageRowState(row);
+        if (JSON.stringify(state) === row.dataset.savedState) continue;
+        const payload = displayMessagePayload(row, state);
+        if (!payload) return;
+        changes.push({ row, state, payload });
+    }
+    const log = document.getElementById('displayMessagesLog');
+    if (!changes.length) {
+        log.textContent = 'אין שינויים לשמירה';
+        return;
+    }
+    setDisplayMessagesSaving(true);
+    let saved = 0;
+    const failed = [];
+    try {
+        for (const change of changes) {
+            try {
+                await displayMessageRequest('/manage/message-board/post', change.payload);
+                change.row.dataset.savedState = JSON.stringify(change.state);
+                if (change.payload.post) change.row.dataset.hasText = 'true';
+                saved++;
+            } catch (error) {
+                failed.push(change.payload.postid);
+            }
+        }
+        if (failed.length) {
+            log.textContent = 'נשמרו ' + saved + ' הודעות. השמירה נכשלה להודעות: ' + failed.join(', ') + '. נסו שוב.';
+        } else {
+            const loaded = await loadDisplayMessages();
+            log.textContent = loaded ? 'נשמרו ' + saved + ' הודעות' : 'ההודעות נשמרו, אך לא ניתן לרענן את הרשימה. נסו לרענן.';
+        }
+    } finally {
+        setDisplayMessagesSaving(false);
     }
 }
 

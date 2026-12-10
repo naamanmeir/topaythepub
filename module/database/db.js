@@ -986,8 +986,10 @@ exports.dbGetDisplayPosts = async function() {
 };
 
 exports.dbGetManagePosts = async function() {
-    let sql = (`SELECT postid, post, img, user, pin, display_enabled, display_order, display_priority, display_is_temporary,
-        display_duration_min, display_expires_at
+    let sql = (`SELECT postid, DATE_FORMAT(date, '%Y-%m-%d') AS date, post, img, user, pin, display_enabled, display_order, display_priority, display_is_temporary,
+        display_duration_min, display_expires_at,
+        (pin = 1 AND display_enabled = 1 AND (display_expires_at IS NULL OR display_expires_at > NOW())
+            AND post IS NOT NULL AND TRIM(post) <> '') AS display_active
         FROM ${tablePosts}
         WHERE (post IS NOT NULL AND TRIM(post) <> '')
            OR (img IS NOT NULL AND img <> '' AND img <> '0')
@@ -1057,8 +1059,8 @@ exports.dbUpdateDisplayPost = async function(postid, displayEnabled, displayTemp
 
 exports.dbInsertManagePost = async function(post, durationMin, displayOrder, displayPriority, displayTemporary) {
     const sql = (`INSERT INTO ${tablePosts}
-        (user, post, img, pin, display_enabled, display_is_temporary, display_duration_min, display_order, display_priority, display_expires_at)
-        VALUES (?, ?, 0, 1, 1, ?, ?, ?, ?, CASE WHEN ? = 1 THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE NULL END);`);
+        (user, post, img, date, pin, display_enabled, display_is_temporary, display_duration_min, display_order, display_priority, display_expires_at)
+        VALUES (?, ?, 0, CURDATE(), 1, 1, ?, ?, ?, ?, CASE WHEN ? = 1 THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE NULL END);`);
     const values = [77, post, displayTemporary, durationMin, displayOrder, displayPriority, displayTemporary, durationMin];
     return await pool.query(sql, values);
 };
