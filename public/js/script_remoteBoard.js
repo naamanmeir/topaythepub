@@ -50,7 +50,8 @@ function postContextMenu(e){
     let imgSrc;
     let menu;
 
-    if(document.getElementById("contextMenu") && e.target.parentNode.id != "contextMenu"){
+    if (e.target.closest('#contextMenu')) return;
+    if(document.getElementById("contextMenu")){
         document.getElementById("contextMenu").remove();
     };
 
@@ -66,15 +67,16 @@ function postContextMenu(e){
 
     let pressTimer = setTimeout(function(){
         let mode = 1;
-        if(e.target.parentNode.id.startsWith("post")){
-            target = e.target.parentNode.id;            
-            if(e.target.parentNode.id.substring(4).startsWith("Img")){
-                postid = e.target.parentNode.id.substring(7);
-                imgSrc = e.target.parentNode.getElementsByTagName('img')[0].src;                
+        const postElement = e.target.closest('.postDisplay');
+        if(postElement && postElement.id.startsWith("post")){
+            target = postElement.id;
+            if(postElement.id.substring(4).startsWith("Img")){
+                postid = postElement.id.substring(7);
+                imgSrc = postElement.getElementsByTagName('img')[0].src;
                 mode = 2;
             }else{                
-                postid = e.target.parentNode.id.substring(4);
-                postdiv = e.target.parentNode.id;
+                postid = postElement.id.substring(4);
+                postdiv = postElement.id;
             }
             target = document.getElementById(target);
             if(!document.getElementById("contextMenu")){
@@ -91,14 +93,15 @@ function postContextMenu(e){
                 };
                 menu.innerHTML += `<div class="cmenuItems" id="cmenuErase"></div>`;                
                 target.appendChild(menu);
-                let cmenuErase = document.getElementById("cmenuErase");
-                if(mode!=2){
-                    let cmenuCopy = document.getElementById("cmenuCopy");
-                    let cmenuPin = document.getElementById("cmenuPin");
-                };
-                if(mode==2){
-                    let cmenuImgFull = document.getElementById("cmenuImgFull");
+                if (mode == 2 && !postElement.classList.contains('systemPost')) {
+                    addBoardShareAction(menu, document.querySelector(".remoteMboardPage"), postid, imgSrc);
                 }
+                const cmenuErase = menu.querySelector("#cmenuErase");
+                if(mode!=2){
+                    var cmenuCopy = menu.querySelector("#cmenuCopy");
+                    var cmenuPin = menu.querySelector("#cmenuPin");
+                }
+                const cmenuImgFull = menu.querySelector("#cmenuImgFull");
                 cmenuErase.style.backgroundImage="url(../img/ui/cmenu_erase.png)";
                 if(mode!=2){                
                     cmenuCopy.style.backgroundImage="url(../img/ui/cmenu_copy.png)";

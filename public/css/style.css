@@ -445,10 +445,56 @@ p {
     font-size: x-large;
 }
 
+/* Long server messages: the window grows with the text, then scrolls inside. */
+.messageWindow.sticky {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(95vw, 44rem);
+    max-width: 95vw;
+    max-height: 90vh;
+    max-height: 90dvh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    overflow: hidden;
+}
+
+.messageWindow.sticky p {
+    margin: 0;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-size: clamp(1.1rem, 2.5vw + 0.5rem, 2rem);
+    text-align: center;
+    -webkit-overflow-scrolling: touch;
+}
+
+.messageWindowClose {
+    flex: none;
+    align-self: center;
+    min-width: 6rem;
+    min-height: 2.75rem;
+    padding: 0.4rem 1.2rem;
+    font-size: 1.2rem;
+    color: var(--text01);
+    background: transparent;
+    border: 1px solid var(--border01);
+    border-radius: 1rem;
+    cursor: pointer;
+}
+
 @media screen and (max-height: 700px),
 (max-width: 500px) {
     .messageWindow {
         top: 25%;
+    }
+
+    .messageWindow.sticky {
+        top: 50%;
+        border-radius: 1.5rem;
     }
 
     .messageWindow p {

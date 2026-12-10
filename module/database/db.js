@@ -408,6 +408,11 @@ exports.removeSession = async function removeSession(sessionId) {
     return await pool.query(sql, [sessionId]);
 };
 
+exports.dbGetActiveSessions = async function() {
+    const sessions = quoteTable(tableSessions);
+    return await pool.query(`SELECT sessionId, time, userClass, userName, session FROM ${sessions};`);
+};
+
 //-------------------------------LOGIN TOKENS----------------//
 
 exports.dbInsertToken = async function(token, tokenClass, tokenName, tokenExp) {
@@ -1001,10 +1006,7 @@ exports.dbGetManagePinnedPosts = async function() {
 
 exports.dbGetPostById = async function(postid) {
     let sql = (`SELECT * FROM ${tablePosts} WHERE postid = ?;`);
-    let values = [
-        [postid]
-    ];
-    return await pool.query(sql, values);
+    return await pool.query(sql, [postid]);
 };
 
 exports.dbIsPostPindById = async function(postid) {

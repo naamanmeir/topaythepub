@@ -93,7 +93,7 @@ function navtab(select, buttonEl) {
         targetBtn.setAttribute('aria-pressed', 'true');
     }
     if (select === 'chatbot') loadBotConfig();
-    setManageStatusActive(select === 'manage');
+    setManageStatusActive(select === 'manage' || select === 'messages', select !== 'messages');
     if (select === 'manage') {
         loadUsageStatus();
         loadSystemStatus();
@@ -587,7 +587,7 @@ function buildProductRow(product) {
     imageCell.dataset.label = "תמונה";
     const image = document.createElement("img");
     image.className = "productImageThumb";
-    if (product.itemimgpath) {
+    if (product.itemimgpath && product.imageAvailable !== false) {
         image.src = "/img/items/" + encodeURIComponent(normalizeImageFilename(product.itemimgpath));
     }
     image.alt = "";
@@ -906,7 +906,10 @@ async function saveProductImage(row, filename, isUndo) {
         row.dataset.image = imagePath;
         row.querySelector(".productImageThumb").src = "/img/items/" + encodeURIComponent(filename);
         const product = products.find(item => String(item.itemid) === row.dataset.id);
-        if (product) product.itemimgpath = imagePath;
+        if (product) {
+            product.itemimgpath = imagePath;
+            product.imageAvailable = true;
+        }
         const currentRow = Array.from(document.querySelectorAll("#productsTableBody .productsRow"))
             .find(item => item.dataset.id === row.dataset.id);
         if (currentRow && currentRow !== row) {
@@ -1830,18 +1833,23 @@ function renderBackgroundGallery() {
     if (backgroundSelected && !filteredImages.includes(backgroundSelected)) {
         backgroundSelected = '';
     }
+    const escapeHtml = value => value.replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
     const html = filteredImages.map((path) => {
         const fileName = path.split('/').pop();
         const isSelected = path === backgroundSelected ? 'selected' : '';
         const randomChecked = backgroundRandomAll || backgroundRandomPool.has(path) ? 'checked' : '';
         const randomDisabled = backgroundRandomAll ? 'disabled' : '';
+        const escapedPath = escapeHtml(path);
+        const imageUrl = '/' + path.split('/').map(encodeURIComponent).join('/');
         return (
-            '<div class="backgroundThumb ' + isSelected + '" data-path="' + path + '">' +
-                '<img src="/' + path + '" alt="' + fileName + '">' +
+            '<div class="backgroundThumb ' + isSelected + '" data-path="' + escapedPath + '">' +
+                '<img src="' + escapeHtml(imageUrl) + '" alt="' + escapeHtml(fileName) + '">' +
                 '<div class="thumbFooter">' +
-                    '<span class="thumbLabel">' + fileName + '</span>' +
+                    '<span class="thumbLabel">' + escapeHtml(fileName) + '</span>' +
                     '<label class="thumbRandom">' +
-                        '<input type="checkbox" class="thumbRandomInput" data-path="' + path + '" ' + randomChecked + ' ' + randomDisabled + '>רנדום' +
+                        '<input type="checkbox" class="thumbRandomInput" data-path="' + escapedPath + '" ' + randomChecked + ' ' + randomDisabled + '>רנדום' +
                     '</label>' +
                 '</div>' +
             '</div>'
@@ -2139,7 +2147,7 @@ function renderDisplayMessages() {
                 preview.hidden = true;
                 imageError.hidden = false;
             });
-            if (imageUrl) {
+            if (imageUrl && post.imageAvailable !== false) {
                 image.src = imageUrl;
                 preview.addEventListener('click', () => {
                     const dialog = document.getElementById('manageImageDialog');

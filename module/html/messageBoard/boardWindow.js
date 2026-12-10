@@ -26,7 +26,7 @@ exports.buildHtml = function (messageUi,posts) {
         <div class="postInputDiv" id="postInputDiv">
             <textarea id="postInput" class="postInput" name="postInput" rows="1" dir="rtl" aria-label="${messageUi.mBoardPlaceHolder}" placeholder="${messageUi.mBoardPlaceHolder}"></textarea>
             ${boardTools.presence(messageUi)}
-            <img class="postImgPreview" id="postImgPreview" src="#">            
+            <img class="postImgPreview" id="postImgPreview" alt="">
         </div>
         
         <div id="progBarDiv" class="progressBarDiv">

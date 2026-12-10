@@ -22,7 +22,9 @@ function fixture(storage, clipboard) {
     const image = Object.assign(element(), { naturalWidth: 800, naturalHeight: 400 });
     const viewport = Object.assign(element(), { clientWidth: 400, clientHeight: 300 });
     const status = element();
-    const actions = Object.fromEntries(['zoom-in', 'zoom-out', 'download', 'copy', 'close'].map(name => [name, element()]));
+    const actions = Object.fromEntries(['zoom-in', 'zoom-out', 'download', 'copy', 'close', 'copy-link', 'share-link'].map(name => [name, element()]));
+    const sharePanel = element();
+    const shareLink = element();
     const dialog = Object.assign(element(), {
         dataset: { copySuccess: 'copied', copyError: 'copy failed', imageError: 'load failed' },
         showModal() { this.open = true; },
@@ -31,6 +33,8 @@ function fixture(storage, clipboard) {
             if (selector === '.boardImageViewport img') return image;
             if (selector === '.boardImageViewport') return viewport;
             if (selector === '.boardImageStatus') return status;
+            if (selector === '.boardSharePanel') return sharePanel;
+            if (selector === '.boardShareLink') return shareLink;
             return actions[selector.match(/"([^"]+)"/)[1]];
         }
     });
@@ -52,7 +56,7 @@ function fixture(storage, clipboard) {
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/board-tools.js'), 'utf8'), context);
     context.setupBoardTools(board, posts);
-    return { board, select, controls, fontStatus, dialog, image, actions, posts, status, focus, context };
+    return { board, select, controls, fontStatus, dialog, image, actions, posts, status, focus, context, sharePanel, shareLink };
 }
 
 test('font choice is applied and restored in the browser session', () => {
@@ -99,13 +103,55 @@ test('storage and clipboard failures are reported', async () => {
     assert.equal(ui.status.textContent, 'copy failed');
 });
 
+test('sharing asks for confirmation and displays a copyable public link', async () => {
+    const ui = fixture({ getItem() {}, setItem() {} }, { writeText: async value => { copied = value; } });
+    let copied;
+    let request;
+    const button = element();
+    ui.context.document.createElement = () => button;
+    ui.context.window.confirm = () => true;
+    ui.context.window.location = { origin: 'https://example.test' };
+    ui.context.fetch = async (url, options) => {
+        request = { url, options };
+        return { ok: true, json: async () => ({ path: `/shared-image/${'a'.repeat(64)}.webp` }) };
+    };
+    Object.assign(ui.dialog.dataset, { shareLabel: 'Share', shareConfirm: 'Confirm', sharePending: 'Working', shareCopied: 'Copied' });
+    const menu = { appendChild(child) { this.child = child; } };
+    ui.context.addBoardShareAction(menu, ui.board, '42', 'https://example.test/img/posts/image.webp');
+    await button.fire('click', { stopPropagation() {} });
+    assert.equal(request.url, '/forum-image-share');
+    assert.equal(JSON.parse(request.options.body).postid, 42);
+    assert.equal(ui.dialog.open, true);
+    assert.equal(ui.sharePanel.hidden, false);
+    assert.equal(ui.shareLink.value, `https://example.test/shared-image/${'a'.repeat(64)}.webp`);
+    await ui.actions['copy-link'].fire('click');
+    assert.equal(copied, ui.shareLink.value);
+    assert.equal(ui.status.textContent, 'Copied');
+});
+
+test('cancelled or failed sharing does not display a public link', async () => {
+    const ui = fixture({ getItem() {}, setItem() {} });
+    const button = element();
+    ui.context.document.createElement = () => button;
+    ui.context.window.confirm = () => false;
+    ui.context.fetch = async () => { throw new Error('offline'); };
+    ui.dialog.dataset.shareError = 'Sharing failed';
+    ui.context.addBoardShareAction({ appendChild() {} }, ui.board, '42', '/image');
+    await button.fire('click', { stopPropagation() {} });
+    assert.equal(ui.dialog.open, undefined);
+    ui.context.window.confirm = () => true;
+    await button.fire('click', { stopPropagation() {} });
+    assert.equal(ui.sharePanel.hidden, true);
+    assert.equal(ui.status.textContent, 'Sharing failed');
+});
+
 test('both boards render forum images as accessible viewer buttons', () => {
     const ui = { boardOpenImage: 'Open "image"' };
-    const posts = [{ postid: 1, user: 77, post: '', img: JSON.stringify('code.png') }];
+    const posts = [{ postid: 1, user: 77, post: '', img: JSON.stringify('17165331468788eaaa9c02fd04e21.png') }];
     for (const name of ['postsDiv', 'postsDivRemote']) {
         const html = require(`../module/html/messageBoard/${name}`).buildHtml(ui, posts);
         assert.match(html, /<button type="button" class="postDisplayImg" aria-label="Open &quot;image&quot;">/);
-        assert.match(html, /qRcode\/code\.png/);
+        assert.match(html, /qrCode\/17165331468788eaaa9c02fd04e21\.png/);
     }
 });
 

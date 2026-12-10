@@ -29,7 +29,10 @@ exports.fontControls = function (ui) {
 exports.imageViewer = function (ui) {
     return `<dialog class="boardImageDialog" aria-label="${escapeHtml(ui.boardImageViewer)}"
         data-copy-success="${escapeHtml(ui.boardCopySuccess)}" data-copy-error="${escapeHtml(ui.boardCopyError)}"
-        data-image-error="${escapeHtml(ui.boardImageError)}">
+        data-image-error="${escapeHtml(ui.boardImageError)}"
+        data-share-label="${escapeHtml(ui.boardShareImage)}" data-share-confirm="${escapeHtml(ui.boardShareConfirm)}"
+        data-share-pending="${escapeHtml(ui.boardSharePending)}" data-share-error="${escapeHtml(ui.boardShareError)}"
+        data-share-copied="${escapeHtml(ui.boardShareCopied)}" data-share-copy-error="${escapeHtml(ui.boardShareCopyError)}">
         <div class="boardImagePanel">
             <div class="boardImageToolbar">
                 <button type="button" data-image-action="zoom-out" aria-label="${escapeHtml(ui.boardZoomOut)}">${escapeHtml(ui.boardZoomOut)}</button>
@@ -39,6 +42,12 @@ exports.imageViewer = function (ui) {
                 <button type="button" data-image-action="close">${escapeHtml(ui.boardCloseViewer)}</button>
             </div>
             <div class="boardImageViewport"><img alt="${escapeHtml(ui.boardImageViewer)}"></div>
+            <div class="boardSharePanel" hidden>
+                <p>${escapeHtml(ui.boardSharePublicNotice)}</p>
+                <input class="boardShareLink" type="text" readonly aria-label="${escapeHtml(ui.boardShareLink)}">
+                <button type="button" data-image-action="copy-link">${escapeHtml(ui.boardShareCopyLink)}</button>
+                <button type="button" data-image-action="share-link" hidden>${escapeHtml(ui.boardShareLink)}</button>
+            </div>
             <div class="boardImageStatus" role="status" aria-live="polite"></div>
         </div>
     </dialog>`;

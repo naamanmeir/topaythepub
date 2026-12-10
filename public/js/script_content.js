@@ -125,24 +125,45 @@ function interactSearchbox1(){
 };
 
 //-------------------------MESSAGE FLOATING WINDOW-------------------------//
-function openMessageWindow(message,className){
-    // console.log("message:"+message);
+let messageCloseTimer;
+// options.text shows the message as plain text; options.sticky keeps it until dismissed.
+function openMessageWindow(message,className,options){
+    options = options || {};
+    clearTimeout(messageCloseTimer);
     if(messageWindow != undefined) {messageWindow.remove();};
-    messageWindow = document.createElement('div');    
+    messageWindow = document.createElement('div');
     messageWindow.className = ("messageWindow");
+    messageWindow.setAttribute('role','alert');
     let p = document.createElement('p');
-    p.className = (className);
-    p.innerHTML = (message);
+    let close;
+    p.className = (className || '');
+    if(options.text){ p.textContent = message; p.classList.add('plain'); } else { p.innerHTML = (message); }
     messageWindow.appendChild(p);
+    if(options.sticky){
+        messageWindow.classList.add('sticky');
+        close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'messageWindowClose';
+        close.textContent = (messageUi && messageUi.close) || '✕';
+        close.setAttribute('aria-label','Close');
+        close.onclick = closeMessageWindow;
+        messageWindow.appendChild(close);
+    }
     divFullPage.appendChild(messageWindow);
-    let messageTimeout = setTimeout(closeMessageWindow,messageTimeoutTime);
+    if(options.sticky){ close.focus(); }
+    else { messageCloseTimer = setTimeout(closeMessageWindow,messageTimeoutTime); }
     return;
 };
-function closeMessageWindow(){    
-    messageWindow.style.transition = "opacity 2s ease";
-    messageWindow.style.opacity = "0";
+function closeMessageWindow(){
+    clearTimeout(messageCloseTimer);
+    let closing = messageWindow;
+    if(!closing){ return; }
+    closing.style.transition = "opacity 0.5s ease";
+    closing.style.opacity = "0";
     setTimeout(function() {
-        messageWindow.remove()},3000);
+        closing.remove();
+        if(messageWindow === closing){ messageWindow = undefined; }
+    },600);
     return;
 };
 

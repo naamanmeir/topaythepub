@@ -1,6 +1,5 @@
-const fs = require('fs');
-const path = require('node:path');
 const { escapeHtml } = require('./boardTools');
+const { postImage } = require('../../utils/localImages');
 
 exports.buildHtml = function (messageUi,posts) {  
 
@@ -14,14 +13,9 @@ exports.buildHtml = function (messageUi,posts) {
         }
         if(posts[i].user == 76){} // IF POST FROM PHOTOBOT
         if(posts[i].user == 77 && posts[i].img != null && posts[i].img != '' && posts[i].img != '0'){
-            let img;
-            try {
-                img = JSON.parse(posts[i].img);
-            } catch (e) {
-                console.log("error on image loading");
-            }; 
-            html += `<div class="postDisplay systemPost" id="postImg${posts[i].postid}">
-            <button type="button" class="postDisplayImg" aria-label="${escapeHtml(messageUi.boardOpenImage)}"><img src="img/qRcode/${img}" alt=""></button></div>`
+            const imageUrl = postImage(posts[i]);
+            if (imageUrl) html += `<div class="postDisplay systemPost" id="postImg${posts[i].postid}">
+            <button type="button" class="postDisplayImg" aria-label="${escapeHtml(messageUi.boardOpenImage)}"><img src="${imageUrl}" alt=""></button></div>`;
         };
         if(posts[i].user == 77 && posts[i].post != null && posts[i].post != ''){
             html += `<div class="postDisplay systemPost" id="post${posts[i].postid}"><p>${postValid}</p></div>`;            
@@ -33,11 +27,10 @@ exports.buildHtml = function (messageUi,posts) {
             pinClass = 'postPind';
         }
         if(posts[i].img != 0){
-            let img;
-            img = JSON.parse(posts[i].img);
-            if((fs.existsSync(path.resolve(`public/img/posts/${img}`)))){
+            const imageUrl = postImage(posts[i]);
+            if(imageUrl){
                 html += `<div class="postDisplay" id="postImg${posts[i].postid}">
-                <button type="button" class="postDisplayImg" aria-label="${escapeHtml(messageUi.boardOpenImage)}"><img src="img/posts/${img}" alt=""></button></div>`
+                <button type="button" class="postDisplayImg" aria-label="${escapeHtml(messageUi.boardOpenImage)}"><img src="${imageUrl}" alt=""></button></div>`
             };
         };
         if(posts[i].post==''){continue;};

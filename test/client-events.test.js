@@ -6,15 +6,36 @@ function mock(relativePath, exports) {
     const filename = require.resolve(relativePath);
     require.cache[filename] = { id: filename, filename, loaded: true, exports };
 }
-mock('../module/session/sessionClass', () => (req, res, next) => next());
-mock('../module/database/db', {});
+const sessionClass = () => (req, res, next) => next();
+sessionClass.hasValidSession = session => Boolean(session && session.userid && Number.isInteger(session.userclass));
+mock('../module/session/sessionClass', sessionClass);
+mock('../module/database/db', {
+    dbGetClientDetailsById: async id => id === 1 ? [{
+        id: 1, name: 'Customer One', nick: 'C1', account: 10
+    }] : []
+});
 mock('../module/logger', {
     clientLogger: { clientRegistered() {}, clientUnregistered() {} },
     errorLogger: { error() {} }
 });
 const events = require('../routes/router_client_events');
+const clientRouter = require('../routes/router_client');
 const app = express();
+const storedSessions = new Map([
+    ['session-one', { userid: 'staff', userclass: 100 }],
+    ['session-two', { userid: 'staff', userclass: 100 }],
+    ['session-three', { userid: 'staff', userclass: 100 }]
+]);
+app.locals.sessionStore = { get: (id, callback) => callback(null, storedSessions.get(id)) };
+app.use(express.json());
+app.use((req, res, next) => {
+    req.sessionID = req.get('x-session') || 'session-one';
+    req.session = { userid: 'staff', userclass: 100 };
+    next();
+});
 app.use('/events', events);
+app.use('/client', clientRouter);
+app.use('/manage/status', require('../routes/router_manage_status'));
 
 test('disconnecting one live-events client leaves the others connected', async () => {
     const server = app.listen(0, '127.0.0.1');
@@ -26,6 +47,11 @@ test('disconnecting one live-events client leaves the others connected', async (
         const readers = responses.map(response => response.body.getReader());
         await Promise.all(readers.map(reader => reader.read()));
         assert.equal((await (await fetch(`${base}/status`)).json()).clients, 3);
+        const connectedApps = events.getConnectedClients();
+        assert.equal(connectedApps.length, 3);
+        assert.equal(connectedApps[0].user, 'staff');
+        assert.match(connectedApps[0].page, /events/);
+        assert.ok(connectedApps[0].connectedAt);
         controllers[0].abort();
         for (let i = 0; i < 100; i++) {
             if ((await (await fetch(`${base}/status`)).json()).clients === 2) break;
@@ -44,4 +70,112 @@ test('disconnecting one live-events client leaves the others connected', async (
         controllers.forEach(controller => controller.abort());
         server.close();
     }
+});
+
+test('client login and logout maintain the current logged-in user per session', async () => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${server.address().port}/client`;
+    const post = (path, id, session = 'session-one') => fetch(`${base}/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-session': session },
+        body: JSON.stringify({ id })
+    });
+    try {
+        assert.equal((await post('userLogin', 99)).status, 404);
+        const login = await post('userLogin', 1);
+        assert.equal(login.status, 200);
+        assert.equal((await login.json()).id, 1);
+        assert.equal(clientRouter.getCurrentLogins().length, 1);
+
+        await post('userLogout', 1, 'another-session');
+        assert.equal(clientRouter.getCurrentLogins().length, 1);
+        await post('userLogout', 1);
+        assert.equal(clientRouter.getCurrentLogins().length, 0);
+
+        await post('userLogin', 1);
+        await post('userAutoLogout', 1);
+        assert.equal(clientRouter.getCurrentLogins().length, 0);
+    } finally {
+        await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+});
+
+test('messages reach selected and all authenticated shop streams, not management or expired sessions', async () => {
+        const server = app.listen(0, '127.0.0.1');
+        await new Promise(resolve => server.once('listening', resolve));
+        const origin = `http://127.0.0.1:${server.address().port}`;
+        const controllers = Array.from({ length: 4 }, () => new AbortController());
+        const streams = [
+            { session: 'session-one', referer: '/app' },
+            { session: 'session-two', referer: '/app/', query: '?channel=shop' },
+            { session: 'session-three', referer: '/app' },
+            { session: 'session-one', referer: '/manage' }
+        ];
+        const readUntil = async (reader, marker) => {
+            let content = '';
+            while (!content.includes(marker)) {
+                const result = await Promise.race([
+                    reader.read(),
+                    new Promise((resolve, reject) => {
+                        const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${marker}`)), 3000);
+                        timer.unref();
+                    })
+                ]);
+                assert.equal(result.done, false);
+                content += new TextDecoder().decode(result.value);
+            }
+            return content;
+        };
+        try {
+            const responses = await Promise.all(streams.map((stream, index) => fetch(
+                `${origin}/events${stream.query || ''}`, {
+                    headers: { 'x-session': stream.session, referer: origin + stream.referer },
+                    signal: controllers[index].signal
+                }
+            )));
+            const readers = responses.map(response => response.body.getReader());
+            await Promise.all(readers.map(reader => readUntil(reader, 'connected')));
+            const recipientsResponse = await fetch(`${origin}/manage/status/message/recipients`);
+            const recipients = (await recipientsResponse.json()).recipients;
+            assert.equal(recipients.length, 3);
+            assert.equal('sessionId' in recipients[0], false);
+
+            const post = (body, requestOrigin = origin) => fetch(`${origin}/manage/status/message`, {
+                method: 'POST',
+                headers: { origin: requestOrigin, 'content-type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const connections = events.getConnectedClients();
+            const first = connections.find(client => client.sessionId === 'session-one' && client.shop);
+            const selected = await post({ audience: 'selected', ids: [first.id], message: 'selected\nmessage' });
+            assert.deepEqual(await selected.json(), { sent: 1 });
+            assert.match(await readUntil(readers[0], 'selected\\nmessage'), /"type":"message"/);
+
+            storedSessions.delete('session-three');
+            const all = await post({ audience: 'loggedIn', message: 'broadcast' });
+            assert.deepEqual(await all.json(), { sent: 2 });
+            const excludedIds = connections
+                .filter(client => client.sessionId === 'session-three' || !client.shop)
+                .map(client => client.id);
+            const excluded = await post({ audience: 'selected', ids: excludedIds, message: 'excluded' });
+            assert.deepEqual(await excluded.json(), { sent: 0 });
+            events.sendEvents('test-marker');
+            for (const reader of readers.slice(0, 2)) {
+                const content = await readUntil(reader, 'test-marker');
+                assert.match(content, /"text":"broadcast"/);
+                assert.doesNotMatch(content, /selected/);
+            }
+            for (const reader of readers.slice(2)) {
+                const content = await readUntil(reader, 'test-marker');
+                assert.doesNotMatch(content, /"type":"message"/);
+            }
+            assert.equal((await post({ audience: 'loggedIn', message: 'x' }, 'https://other.invalid')).status, 403);
+            assert.equal((await post({ audience: 'selected', ids: [], message: 'x' })).status, 400);
+            assert.equal((await post({ audience: 'loggedIn', message: 'x'.repeat(2001) })).status, 400);
+        } finally {
+            storedSessions.set('session-three', { userid: 'staff', userclass: 100 });
+            controllers.forEach(controller => controller.abort());
+            server.close();
+        }
 });

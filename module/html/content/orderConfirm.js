@@ -1,3 +1,5 @@
+const { productImage } = require('../../utils/localImages');
+
 exports.buildHtml = function (messageUi,userInfo, orderData, orderPriceSum) {
 
     // console.log("REQUEST ORDER CONFIRM MODULE START");
@@ -12,9 +14,10 @@ exports.buildHtml = function (messageUi,userInfo, orderData, orderPriceSum) {
             <div class="orderInfo">
             <p>${messageUi.orderConfirmPleaseAprove}<p>`
     for (i = 0; i < orderData.length; i++) {
+        const imageUrl = productImage(orderData[i][4]);
         html += `<div class="orderConfirmItem">
         <p>${orderData[i][0]} ${orderData[i][1]} ${messageUi.orderConfirmPrice} ${messageUi.orderConfirmCurrency}${orderData[i][2]}
-        <img src="${orderData[i][4]}" width="30px" height="30px">
+        ${imageUrl ? `<img src="${imageUrl}" width="30px" height="30px">` : ''}
         <br>
         ${messageUi.orderConfirmSum} ${messageUi.orderConfirmCurrency}${orderData[i][3]}
         <br>

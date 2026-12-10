@@ -73,6 +73,27 @@
                 <span id="usageStatus" role="status" aria-live="polite"></span>
             </div>
             <details class="staff-section" open>
+                <summary>Current activity</summary>
+                <div class="row">
+                    <button type="button" class="green" id="currentRefresh">Refresh current activity</button>
+                    <span id="currentStatus" role="status" aria-live="polite"></span>
+                </div>
+                <div class="currentActivityGrid">
+                    <section>
+                        <h3>Logged-in staff</h3>
+                        <ul id="currentStaff" class="currentActivityList"></ul>
+                    </section>
+                    <section>
+                        <h3>Logged-in customers</h3>
+                        <ul id="currentCustomers" class="currentActivityList"></ul>
+                    </section>
+                    <section>
+                        <h3>Connected apps</h3>
+                        <ul id="currentApps" class="currentActivityList"></ul>
+                    </section>
+                </div>
+            </details>
+            <details class="staff-section" open>
                 <summary>Clients and balances</summary>
                 <dl class="statusGrid" id="clientMetrics"></dl>
             </details>

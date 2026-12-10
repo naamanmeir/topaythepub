@@ -236,7 +236,9 @@ html.remote-board-shell {
 }
 
 .boardImageToolbar button,
-.boardImageToolbar a {
+.boardImageToolbar a,
+.boardSharePanel button,
+.cmenuShare {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -257,9 +259,28 @@ html.remote-board-shell {
 .mBoardHelpButton:focus-visible,
 .mBoardHelpPanel button:focus-visible,
 .boardImageToolbar :focus-visible,
+.boardSharePanel :focus-visible,
+.cmenuShare:focus-visible,
 .postDisplayImg:focus-visible {
     outline: 2px solid #90caf9;
     outline-offset: 2px;
+}
+
+.boardSharePanel:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.boardSharePanel p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.boardShareLink {
+    flex: 1 1 14rem;
+    min-width: 0;
 }
 
 .boardFontStatus {

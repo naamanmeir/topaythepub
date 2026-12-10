@@ -148,10 +148,8 @@ function normalizeImagePath(path) {
     if (path.startsWith('http://') || path.startsWith('https://')) {
         return path;
     }
-    if (path.startsWith('/')) {
-        return path;
-    }
-    return `/${path}`;
+    return '/' + path.replace(/^\/+/, '').split('/')
+        .map(part => encodeURIComponent(part).replace(/'/g, '%27')).join('/');
 }
 
 function normalizeOpacityValue(value) {
@@ -658,7 +656,7 @@ function inputSanitize(input) {
 
 function connectEventSource() {
     if (!!window.EventSource) {
-        var source = new EventSource('./events')
+        var source = new EventSource('/events?channel=shop')
 
         source.addEventListener('message', function (event) {
             // console.log(event.data);
@@ -683,8 +681,23 @@ function connectEventSource() {
     }
 };
 
+function showServerMessage(text, attempt) {
+    if (typeof openMessageWindow === 'function') {
+        openMessageWindow(text, 'serverMessage', { text: true, sticky: true });
+    } else if ((attempt || 0) < 20) {
+        setTimeout(() => showServerMessage(text, (attempt || 0) + 1), 500);
+    }
+}
+
 function eventHandler(event) {
     let data = event.data;
+    try {
+        const parsed = JSON.parse(data);
+        if (parsed && typeof parsed === 'object') {
+            if (parsed.type === 'message' && typeof parsed.text === 'string') showServerMessage(parsed.text);
+            return;
+        }
+    } catch (error) { return; }
     if (JSON.parse(data) == "refresh") {
         refreshPage();
     };

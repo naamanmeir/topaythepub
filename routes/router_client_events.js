@@ -21,8 +21,21 @@ routerClientEvents.get('/', sessionClassMW(120), function (req, res) {
         'X-Accel-Buffering': 'no'
     })
     const clientId = randomUUID();
+    const page = (() => {
+        try {
+            return req.get('referer') ? new URL(req.get('referer')).pathname : req.originalUrl;
+        } catch (error) {
+            return req.originalUrl;
+        }
+    })();
     const newClient = {
         id: clientId,
+        user: req.session && req.session.userid,
+        userClass: req.session && Number(req.session.userclass),
+        sessionId: req.sessionID,
+        page,
+        shop: req.query.channel === 'shop' || page === '/app' || page === '/app/',
+        connectedAt: new Date().toISOString(),
         res
     };
     clients.push(newClient);
@@ -65,6 +78,28 @@ routerClientEvents.get('/refreshClients', function (req, res) {
 routerClientEvents.sendEvents = function (event) {
     // console.log("SENDING SERVER SIDE EVENT: " + JSON.stringify(event));
     clients.forEach(client => client.res.write(`data: ${JSON.stringify(event)}\n\n`))
+};
+
+routerClientEvents.getConnectedClients = function () {
+    return clients.map(({ id, user, userClass, page, connectedAt, sessionId, shop }) => ({
+        id, user, userClass, page, connectedAt, sessionId, shop
+    }));
+};
+
+// Sends an event only to connections accepted by the filter; returns the number reached.
+routerClientEvents.sendEventTo = function (event, filter) {
+    const payload = `data: ${JSON.stringify(event)}\n\n`;
+    let sent = 0;
+    clients.forEach(client => {
+        if (!filter(client) || client.res.destroyed || client.res.writableEnded) return;
+        try {
+            client.res.write(payload);
+            sent++;
+        } catch (error) {
+            errorLogger.error(`Targeted event failed: ${error.message}`);
+        }
+    });
+    return sent;
 };
 
 module.exports = routerClientEvents;

@@ -32,9 +32,9 @@ html.shop-shell, body.shop-page {
 .shop-page { font-family: var(--main-font); user-select: auto; }
 .shop-page .divFullPage {
     width: min(1120px, 100%);
-    min-height: 100vh;
-    min-height: 100dvh;
-    height: auto;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
     margin: 0 auto;
     padding: 18px clamp(16px, 4vw, 36px) calc(24px + env(safe-area-inset-bottom, 0px));
     display: flex;
@@ -176,7 +176,8 @@ html.shop-shell, body.shop-page {
     .shop-page .displayMessage { position: static; transform: none; padding: 8px; }
 }
 .shop-page #divContent {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-height: 0;
     width: 100%;
     max-width: none;
     height: auto;
@@ -213,16 +214,27 @@ html.shop-shell, body.shop-page {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     align-content: start;
+    grid-auto-rows: max-content;
     gap: 14px;
     width: 100%;
+    flex: 1 1 auto;
     height: auto;
     min-height: 0;
     max-height: none;
     margin: 0;
-    padding: 0 0 24px;
+    padding: 0 6px 16px 0;
     border: 0;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--text04, #8aa) transparent;
 }
+.shop-page #productsDiv::-webkit-scrollbar { width: 8px; }
+.shop-page #productsDiv::-webkit-scrollbar-track { background: transparent; }
+.shop-page #productsDiv::-webkit-scrollbar-thumb { background: var(--text04, #8aa); border-radius: 8px; }
+.shop-page #productsDiv::-webkit-scrollbar-thumb:hover { background: var(--text01, #567); }
 .shop-page #productsDiv .item {
     position: relative;
     display: flex;
@@ -230,7 +242,8 @@ html.shop-shell, body.shop-page {
     align-items: flex-start;
     width: 100%;
     height: auto;
-    min-height: 0;
+    min-height: min-content;
+    flex-shrink: 0;
     margin: 0;
     padding: 12px;
     border: 1px solid var(--border01);
@@ -297,8 +310,9 @@ html.shop-shell, body.shop-page {
     gap: 10px;
     width: 100%;
     min-height: 0;
-    margin: auto 0 0;
-    padding: 0;
+    flex: none;
+    margin: 0;
+    padding: 10px 0 0;
     border: 0;
     background: transparent;
 }

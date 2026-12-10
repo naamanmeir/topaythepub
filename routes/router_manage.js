@@ -15,6 +15,7 @@ const botErrors = require('../module/tools/botErrors');
 const botFacts = require('../module/tools/facts');
 const adminEvents = require('../module/tools/adminEvents');
 const statusRouter = require('./router_manage_status');
+const localImages = require('../module/utils/localImages');
 
 adminEvents.onChange(name => clientEvents.sendEvents(name));
 const chatbot = require('../module/outsource/chatbot');
@@ -84,7 +85,8 @@ routerManage.get('/', (req, res) => {
 });
 
 function requireBotAdmin(req, res, next) {
-    if (!req.session || !req.session.userid || (req.session.userclass !== 0 && req.session.userclass !== '0')) {
+    const userClass = Number(req.session && req.session.userclass);
+    if (!req.session || !req.session.userid || !Number.isInteger(userClass) || userClass < 0 || userClass > 50) {
         return res.status(403).json({ error: 'Administrator access required' });
     }
     next();
@@ -260,7 +262,7 @@ routerManage.post('/ui-config', (req, res) => {
 routerManage.get('/message-board/posts', async (req, res) => {
     try {
         const posts = await db.dbGetManagePosts();
-        res.json(posts);
+        res.json(posts.map(post => ({ ...post, imageAvailable: Boolean(localImages.postImage(post)) })));
     } catch (err) {
         console.error('Error loading manage posts:', err);
         res.status(500).json({ ok: false, error: 'Unable to load messages' });
@@ -399,7 +401,9 @@ routerManage.get('/getProducts/', async (req, res) => {
         });
         // console.log(JSON.stringify(listFromDb));
         // console.log(listFromDb);
-        res.send(listFromDb);
+        res.send(listFromDb.map(product => ({
+            ...product, imageAvailable: Boolean(localImages.productImage(product.itemimgpath))
+        })));
     } catch (err) {
         console.error("Error in getProducts:", err);
         res.status(500).send("Server Error");

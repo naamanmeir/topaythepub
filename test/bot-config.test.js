@@ -56,11 +56,12 @@ async function save(body, extraHeaders = {}) {
 }
 
 test('only admins may access settings and writes require a same-origin JSON request', async () => {
-    assert.equal((await fetch(`${base}/manage/bot-config`, { headers: { 'x-user-class': '50' } })).status, 403);
-    assert.equal((await fetch(`${base}/manage/bot-errors`, { headers: { 'x-user-class': '50' } })).status, 403);
+    assert.equal((await fetch(`${base}/manage/bot-config`, { headers: { 'x-user-class': '50' } })).status, 200);
+    assert.equal((await fetch(`${base}/manage/bot-config`, { headers: { 'x-user-class': '51' } })).status, 403);
+    assert.equal((await fetch(`${base}/manage/bot-errors`, { headers: { 'x-user-class': '51' } })).status, 403);
     assert.equal((await fetch(`${base}/manage/bot-errors?before=invalid`)).status, 400);
     const settings = store.getSettings();
-    assert.equal((await save({ settings, credentials: {}, clearCredentials: [] }, { 'x-user-class': '50' })).status, 403);
+    assert.equal((await save({ settings, credentials: {}, clearCredentials: [] }, { 'x-user-class': '51' })).status, 403);
     assert.equal((await save({ settings, credentials: {}, clearCredentials: [] }, { Origin: 'https://other.invalid' })).status, 403);
     assert.equal(fs.existsSync(path.join(configDir, 'bots.json')), false);
 });
@@ -334,7 +335,7 @@ test('admin chat test uses the configured bot statelessly and reports failures',
             if (requests.length === 3) throw new TypeError('fetch failed');
             return new Response(JSON.stringify({ choices: [{ message: { content: 'test reply' } }] }));
         };
-        assert.equal((await post({ message: 'hi' }, { 'x-user-class': '50' })).status, 403);
+        assert.equal((await post({ message: 'hi' }, { 'x-user-class': '51' })).status, 403);
         assert.equal((await post({ message: 'hi' }, { Origin: 'https://other.invalid' })).status, 403);
         assert.equal((await post({ message: '' })).status, 400);
         assert.equal((await post({ message: 'hi', history: [{ role: 'system', content: 'x' }] })).status, 400);
@@ -365,7 +366,7 @@ test('admins can list, add, edit and delete facts', async () => {
         method, headers: { 'Content-Type': 'application/json', Origin: base, ...headers },
         body: body ? JSON.stringify(body) : undefined
     });
-    assert.equal((await call('GET', '', null, { 'x-user-class': '50' })).status, 403);
+    assert.equal((await call('GET', '', null, { 'x-user-class': '51' })).status, 403);
     assert.equal((await call('POST', '', { fact: 'x' }, { Origin: 'https://other.invalid' })).status, 403);
     assert.equal((await call('POST', '', { fact: '  ' })).status, 400);
     assert.equal((await call('PUT', '/abc', { fact: 'x' })).status, 400);

@@ -4,6 +4,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const db = require('../module/database/db');
 const appPackage = require('../package.json');
+const clientEvents = require('./router_client_events');
+const routerClient = require('./router_client');
+const sessionClass = require('../module/session/sessionClass');
 
 const router = express.Router();
 const appDir = path.join(__dirname, '..');
@@ -53,6 +56,119 @@ router.get('/system', async (req, res) => {
         database,
         disk
     });
+});
+
+function getStoredSession(store, sessionId) {
+    return new Promise((resolve, reject) => {
+        store.get(sessionId, (error, session) => error ? reject(error) : resolve(session));
+    });
+}
+
+router.get('/current', async (req, res) => {
+    try {
+        const store = req.app.locals.sessionStore;
+        if (!store || typeof store.get !== 'function') {
+            throw new Error('Session store is unavailable');
+        }
+        const [sessions, clientLogins] = await Promise.all([
+            db.dbGetActiveSessions(),
+            Promise.resolve(routerClient.getCurrentLogins())
+        ]);
+        const [staff, customers] = await Promise.all([
+            Promise.all(sessions.map(async record => {
+                const session = await getStoredSession(store, record.session);
+                if (!session || session.userid !== record.userName ||
+                    Number(session.userclass) !== Number(record.userClass) ||
+                    Number(session.sessionid) !== Number(record.sessionId)) return null;
+                return {
+                    username: record.userName,
+                    userClass: Number(record.userClass),
+                    loggedInAt: record.time
+                };
+            })),
+            Promise.all(clientLogins.map(async login => {
+                const session = await getStoredSession(store, login.sessionId);
+                if (!session || typeof session.userid !== 'string') {
+                    routerClient.removeCurrentLogin(login.sessionId);
+                    return null;
+                }
+                const { sessionId, ...user } = login;
+                return user;
+            }))
+        ]);
+        res.json({
+            capturedAt: new Date().toISOString(),
+            staff: staff.filter(Boolean),
+            customers: customers.filter(Boolean),
+            apps: clientEvents.getConnectedClients().map(({ sessionId, ...app }) => {
+                const login = clientLogins.find(item => item.sessionId === sessionId);
+                return { ...app, loggedIn: Boolean(login), customer: login ? (login.nick || login.name || null) : null };
+            })
+        });
+    } catch (error) {
+        console.error('Unable to load current activity:', error.message);
+        res.status(503).json({ error: 'Unable to load current activity' });
+    }
+});
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+async function getMessageRecipients(req) {
+    const store = req.app.locals.sessionStore;
+    if (!store || typeof store.get !== 'function') throw new Error('Session store is unavailable');
+    const connections = clientEvents.getConnectedClients().filter(client => client.shop && client.sessionId);
+    const sessions = new Map(await Promise.all(
+        [...new Set(connections.map(client => client.sessionId))].map(async id => [id, await getStoredSession(store, id)])
+    ));
+    const logins = new Map(routerClient.getCurrentLogins().map(login => [login.sessionId, login]));
+    return connections.filter(client => {
+        const session = sessions.get(client.sessionId);
+        return sessionClass.hasValidSession(session) && session.userid === client.user &&
+            Number(session.userclass) <= 100;
+    }).map(client => {
+        const login = logins.get(client.sessionId);
+        return {
+            id: client.id,
+            user: client.user,
+            customer: login ? (login.nick || login.name || null) : null,
+            connectedAt: client.connectedAt
+        };
+    });
+}
+
+router.get('/message/recipients', async (req, res) => {
+    try {
+        res.json({ recipients: await getMessageRecipients(req) });
+    } catch (error) {
+        console.error('Unable to load message recipients:', error.message);
+        res.status(503).json({ error: 'Unable to load message recipients' });
+    }
+});
+
+router.post('/message', async (req, res) => {
+    try {
+        if (new URL(req.get('origin')).host !== req.get('host') || !req.is('application/json')) throw new Error();
+    } catch (error) {
+        return res.status(403).json({ error: 'Invalid request origin' });
+    }
+    const { message, audience, ids } = req.body || {};
+    const text = typeof message === 'string' ? message.trim() : '';
+    if (!text || text.length > MAX_MESSAGE_LENGTH) {
+        return res.status(400).json({ error: `Message must be 1-${MAX_MESSAGE_LENGTH} characters` });
+    }
+    if (audience !== 'loggedIn' && !(audience === 'selected' && Array.isArray(ids) &&
+        ids.length && ids.length <= 1000 && ids.every(id => typeof id === 'string'))) {
+        return res.status(400).json({ error: 'Choose recipients' });
+    }
+    try {
+        const recipients = await getMessageRecipients(req);
+        const selected = audience === 'selected' ? new Set(ids) : null;
+        const wanted = new Set(recipients.filter(client => !selected || selected.has(client.id)).map(client => client.id));
+        res.json({ sent: clientEvents.sendEventTo({ type: 'message', text }, client => wanted.has(client.id)) });
+    } catch (error) {
+        console.error('Unable to send message:', error.message);
+        res.status(503).json({ error: 'Unable to send message' });
+    }
 });
 
 module.exports = router;

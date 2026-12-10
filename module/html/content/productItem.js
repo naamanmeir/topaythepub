@@ -1,3 +1,5 @@
+const { productImage } = require('../../utils/localImages');
+
 exports.buildHtml = function (messageUi,array) {
     let html = ``;
     array.forEach(item => {
@@ -17,8 +19,9 @@ exports.buildHtml = function (messageUi,array) {
             <itemPrice></itemPrice>
             `;
         }
-        html +=`        
-        <img src="${item.itemimgpath}">        
+        const imageUrl = productImage(item.itemimgpath);
+        html +=`
+        ${imageUrl ? `<img src="${imageUrl}">` : ''}
         <span class="itemCount" id="itemCount${item.itemid}" aria-live="polite"></span>
         </button>
         

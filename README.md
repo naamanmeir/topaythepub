@@ -28,18 +28,44 @@ connection for orders and other live data.
 The browser favicon is served publicly at `/favicon.ico` from
 `public/favicon.ico`, including before sign-in.
 
+## Sharing forum images
+
+Signed-in forum users can long-press an image and choose **Share image**.
+After confirmation, the app copies the image and shows a public link that can
+be copied or shared. Anyone with the link can view it without signing in.
+Links do not expire and remain accessible after the original post is deleted.
+The copy includes any image metadata. System images, including login QR codes,
+cannot be shared.
+
+Shared copies are stored in `log/shared-images/`; keep this directory on
+persistent storage and back it up if links must survive deployments. To revoke
+a link, delete its corresponding file from that directory. Recipients may
+already have saved copies. Original forum uploads remain session-protected.
+
+Missing local forum and product images are omitted from the shop and forum;
+their database records are not deleted. Management marks unavailable message
+images so they can be removed, and missing saved background images are skipped.
+Restoring a file makes it available again on the next refresh.
+
 ## Management status
 
 The **ניהול** tab (user class 50 or lower) contains collapsible store, finance,
 terminal, system-information and console sections. Store and system snapshots
-have separate refresh controls; event connections refresh every 20 seconds
-while the tab is open and visible. Today's orders use the database server's
+have separate refresh controls; connection counts refresh every 20 seconds
+while the Management or Messages tab is open and visible. Today's orders use the database server's
 calendar. Order values refer to saved orders, not payments; unreported orders
 are those not yet marked by the accounting reset. Event connections are not
 necessarily unique terminals. Disk space is for the
 filesystem containing the application. No credentials or environment variables
 are exposed. These values describe the current server process and host, not
 other instances in a multi-server deployment.
+
+The **הודעות** tab contains foldable forum-message and **הודעה ללקוחות**
+sections. The latter sends a plain-text popup to all connected
+shop terminals or selected connections, including terminals without a currently
+selected customer. Messages are live only; disconnected terminals do not
+receive them later. The displayed count is the number of connections written
+to, not a read receipt.
 
 ## Message board bots
 
@@ -59,7 +85,7 @@ for each bot and save. Image prompt translation is off by default, so the
 original language is sent to the image provider. When enabled in the panel,
 translation uses `OPENAI_API_KEY` and the configured OpenAI chat model.
 
-Administrators (user class 0) can change bot settings, commands, and API keys
+Users up to class 50 can change bot settings, commands, and API keys
 under **אוטומטים** in the management panel. Changes apply to new requests.
 Keys are never returned to the browser. Settings and saved keys are stored in
 plaintext in a private `bots.json` file under

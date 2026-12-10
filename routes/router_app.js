@@ -5,6 +5,7 @@ const db = require('../module/database/db');
 const {actionsLogger, ordersLogger} = require('../module/logger');
 // const { json } = require('stream/consumers');
 const uiConfigStore = require('../module/tools/uiConfigStore');
+const localImages = require('../module/utils/localImages');
 
 const localizationService = require('../module/localization/LocalizationService');
 
@@ -38,7 +39,13 @@ routerApp.get('/theme', async function (req, res) {
 });
 
 routerApp.get('/ui-config', async function (req, res) {
-    res.json(uiConfigStore.getConfig());
+    const config = uiConfigStore.getConfig();
+    res.json({
+        ...config,
+        backgroundImage: localImages.backgroundImage(config.backgroundImage) ? config.backgroundImage : '',
+        backgroundRandomPool: Array.isArray(config.backgroundRandomPool)
+            ? config.backgroundRandomPool.filter(localImages.backgroundImage) : []
+    });
 });
 
 routerApp.get('/header', function (req, res) {

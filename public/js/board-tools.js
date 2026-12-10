@@ -54,6 +54,9 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
     const zoomOut = dialog.querySelector('[data-image-action="zoom-out"]');
     const zoomIn = dialog.querySelector('[data-image-action="zoom-in"]');
     const download = dialog.querySelector('[data-image-action="download"]');
+    const sharePanel = dialog.querySelector('.boardSharePanel');
+    const shareLink = dialog.querySelector('.boardShareLink');
+    const shareLinkButton = dialog.querySelector('[data-image-action="share-link"]');
     let zoom = 1;
     let previousFocus;
 
@@ -99,6 +102,8 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
         previousFocus = document.activeElement;
         zoom = 1;
         status.textContent = '';
+        sharePanel.hidden = true;
+        shareLink.value = '';
         image.style.width = '';
         image.src = src;
         download.href = src;
@@ -144,6 +149,68 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
         } catch (error) {
             console.warn('Unable to copy forum image', error);
             status.textContent = dialog.dataset.copyError;
+        }
+    });
+    dialog.querySelector('[data-image-action="copy-link"]').addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(shareLink.value);
+            status.textContent = dialog.dataset.shareCopied;
+        } catch (error) {
+            console.warn('Unable to copy public image link', error);
+            status.textContent = dialog.dataset.shareCopyError;
+            shareLink.focus();
+            shareLink.select();
+        }
+    });
+    shareLinkButton.hidden = typeof navigator.share !== 'function';
+    shareLinkButton.addEventListener('click', async () => {
+        try {
+            await navigator.share({ url: shareLink.value });
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.warn('Unable to share public image link', error);
+                status.textContent = dialog.dataset.shareCopyError;
+            }
+        }
+    });
+}
+
+function addBoardShareAction(menu, board, postid, src) {
+    const dialog = board.querySelector('.boardImageDialog');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cmenuShare';
+    button.textContent = dialog.dataset.shareLabel;
+    menu.appendChild(button);
+    button.addEventListener('click', async event => {
+        event.stopPropagation();
+        if (button.disabled || !window.confirm(dialog.dataset.shareConfirm)) return;
+        button.disabled = true;
+        openBoardImage(board, src);
+        const status = dialog.querySelector('.boardImageStatus');
+        status.textContent = dialog.dataset.sharePending;
+        try {
+            const response = await fetch('/forum-image-share', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ postid: Number(postid) })
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const result = await response.json();
+            if (!/^\/shared-image\/[a-f0-9]{64}\.(jpg|png|webp|gif)$/.test(result.path)) {
+                throw new Error('Invalid public image link');
+            }
+            if (dialog.isConnected && (!dialog.open || dialog.querySelector('.boardImageViewport img').src !== src)) {
+                openBoardImage(board, src);
+            }
+            dialog.querySelector('.boardShareLink').value = `${window.location.origin}${result.path}`;
+            dialog.querySelector('.boardSharePanel').hidden = false;
+            status.textContent = '';
+        } catch (error) {
+            console.warn('Unable to create public image link', error);
+            status.textContent = dialog.dataset.shareError;
+        } finally {
+            button.disabled = false;
         }
     });
 }

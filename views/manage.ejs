@@ -117,7 +117,7 @@
                     style="display: block;" />
                 <input type="button" class="mboardButton" value="הסר תמונה" onclick="imageCancel()"
                     id="imageRemoveButton" style="display: none;" />
-                <img class="productImgUploadPreview" id="productImgUploadPreview" src="#">
+                <img class="productImgUploadPreview" id="productImgUploadPreview" alt="">
                 <input type="button" id="productImageSendButton" class="mboardButton" value="שלח תמונה"
                     onclick="productImageUploadSend()" style="display: none;">
                 <div id="progBarDiv" class="progBarDiv">
@@ -133,10 +133,44 @@
 
         <div class="content column manage page" id="messages">
 
-            <p2>הודעות רצות</p2>
+            <p2>הודעות</p2>
 
             <div class="row linebreak"></div>
 
+            <div class="row">
+                <p id="messageTerminals" role="status" aria-live="polite">טוען מסופים מחוברים...</p>
+                <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
+            </div>
+            <p class="hintText">מספר חיבורי החנות; ייתכנו כמה חיבורים מאותו מסוף.</p>
+
+            <details class="staff-section" id="broadcastSection">
+                <summary>הודעה ללקוחות</summary>
+                <form id="broadcastForm" class="broadcastForm">
+                    <label for="broadcastText">תוכן ההודעה</label>
+                    <textarea id="broadcastText" maxlength="2000" rows="4" required></textarea>
+                    <div class="broadcastCount"><span id="broadcastCount">0</span>/2000</div>
+                    <fieldset class="broadcastAudience">
+                        <legend>נמענים</legend>
+                        <label><input type="radio" name="broadcastAudience" value="loggedIn" checked> כל מסופי החנות המחוברים</label>
+                        <label><input type="radio" name="broadcastAudience" value="selected"> בחירה ידנית</label>
+                    </fieldset>
+                    <div id="broadcastPicker" class="broadcastPicker" hidden>
+                        <div class="row">
+                            <button type="button" id="broadcastReload">רענון רשימה</button>
+                            <button type="button" id="broadcastAll">בחר הכל</button>
+                            <button type="button" id="broadcastNone">נקה בחירה</button>
+                        </div>
+                        <ul id="broadcastTargets" class="broadcastTargets"></ul>
+                    </div>
+                    <div class="row">
+                        <button type="submit" class="green" id="broadcastSend">שלח הודעה</button>
+                        <span id="broadcastStatus" role="status" aria-live="polite"></span>
+                    </div>
+                </form>
+            </details>
+
+            <details class="staff-section" id="forumMessagesSection" open>
+                <summary>הודעות פורום</summary>
             <div class="messageControlBar">
                 <button class="green" onclick="loadDisplayMessages()">רענון הודעות</button>
                 <span class="hintText">הגדרות התצוגה חלות על ההודעות הרצות. הסרת תמונה מסירה אותה מלוח השיחה ומשאירה את הטקסט.</span>
@@ -223,6 +257,7 @@
             <div class="row">
                 <div class="logText" id="displayMessagesLog">-</div>
             </div>
+            </details>
 
             <div class="row linebreak"></div>
 
@@ -360,6 +395,21 @@
         <div class="content column manage page" id="manage">
 
             <p2>ניהול</p2>
+            <details class="staff-section" open>
+                <summary>מסופים וחיבורים — <span id="connectedShopTerminals" role="status" aria-live="polite">טוען מסופים מחוברים...</span></summary>
+                <p id="connectedTerminals" role="status" aria-live="polite"></p>
+                <p class="hintText">חיבורי אירועים פעילים אינם בהכרח מסופים ייחודיים. הספירה מתעדכנת כל 20 שניות בזמן שמסך הניהול או ההודעות פתוח.</p>
+                <div class="row">
+                    <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
+                    <button type="button" onclick="refreshAllClients()">טען מחדש את כל המסופים</button>
+                </div>
+                <div class="row">
+                    <button type="button" id="currentRefresh">רענון פירוט חיבורים</button>
+                    <span id="currentStatus" role="status" aria-live="polite"></span>
+                </div>
+                <h3>חיבורי אירועים פעילים</h3>
+                <ul id="currentApps" class="currentActivityList"></ul>
+            </details>
             <div class="row">
                 <button type="button" class="green" id="usageRefresh">רענון נתוני החנות</button>
                 <span id="usageStatus" role="status" aria-live="polite"></span>
@@ -372,15 +422,6 @@
             <details class="staff-section" open>
                 <summary>הזמנות ומוצרים</summary>
                 <dl class="statusGrid" id="usageMetrics"></dl>
-            </details>
-            <details class="staff-section">
-                <summary>מסופים וחיבורים</summary>
-                <p id="connectedTerminals" role="status" aria-live="polite"></p>
-                <p class="hintText">חיבורי אירועים פעילים אינם בהכרח מסופים ייחודיים. הספירה מתעדכנת כל 20 שניות בזמן שמסך הניהול פתוח.</p>
-                <div class="row">
-                    <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
-                    <button type="button" onclick="refreshAllClients()">טען מחדש את כל המסופים</button>
-                </div>
             </details>
             <details class="staff-section">
                 <summary>מצב ומידע מערכת</summary>
@@ -552,6 +593,7 @@
             <script src="/js/staff-tables.js"></script>
             <script src="/js/bot-config.js"></script>
             <script src="/js/manage-status.js"></script>
+            <script src="/js/broadcast.js"></script>
             <script src="/js/script-manage.js"></script>
             <script src="/js/admin-live.js"></script>
 

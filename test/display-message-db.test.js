@@ -41,3 +41,9 @@ test('management lists image-only posts and removes images without deleting text
     assert.doesNotMatch(queries.at(-1).sql, /SET post/);
     assert.deepEqual(queries.at(-1).values, [42]);
 });
+
+test('forum image sharing looks up a post using a scalar parameter', async () => {
+    await db.dbGetPostById(42);
+    assert.match(queries.at(-1).sql, /WHERE postid = \?/);
+    assert.deepEqual(queries.at(-1).values, [42]);
+});

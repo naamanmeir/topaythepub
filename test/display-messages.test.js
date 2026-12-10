@@ -14,6 +14,10 @@ require.cache[dbPath] = {
     id: dbPath, filename: dbPath, loaded: true,
     exports: {
         dbGetManagePosts: async () => posts,
+        dbGetProductsAll: async () => [
+            { itemid: 1, itemname: 'Missing', itemimgpath: 'img/items/missing.png' },
+            { itemid: 2, itemname: 'Present', itemimgpath: 'img/items/1.png' }
+        ],
         dbGetDisplayPosts: async () => posts.filter(post =>
             post.pin === 1 && post.display_enabled === 1 &&
             (!post.display_expires_at || post.display_expires_at > Date.now())
@@ -65,6 +69,7 @@ const app = express();
 app.use(express.json());
 app.use('/manage', require('../routes/router_manage'));
 app.use('/client', require('../routes/router_client'));
+app.use('/app', require('../routes/router_app'));
 let server;
 let base;
 
@@ -134,6 +139,7 @@ test('removing an image preserves its message and notifies the boards', async ()
     posts.push({ postid: 42, post: 'caption', img: '"photo.webp"', user: 0 });
     const listed = await (await fetch(base + '/manage/message-board/posts')).json();
     assert.equal(listed.find(item => item.postid === 42).img, '"photo.webp"');
+    assert.equal(listed.find(item => item.postid === 42).imageAvailable, false);
     const eventCount = events.length;
     assert.equal((await post('/manage/message-board/remove-image', { postid: 42 })).status, 200);
     assert.equal(posts.find(item => item.postid === 42).post, 'caption');
@@ -141,4 +147,23 @@ test('removing an image preserves its message and notifies the boards', async ()
     assert.deepEqual(events.slice(eventCount), ['reloadPosts']);
     assert.equal((await post('/manage/message-board/remove-image', { postid: 42 })).status, 404);
     assert.equal((await post('/manage/message-board/remove-image', { postid: 0 })).status, 400);
+});
+
+test('shop background configuration excludes missing local images without changing saved settings', async () => {
+    config = {
+        backgroundImage: 'img/missing.png',
+        backgroundRandomPool: ['img/items/1.png', 'img/missing.png']
+    };
+    const response = await (await fetch(base + '/app/ui-config')).json();
+    assert.equal(response.backgroundImage, '');
+    assert.deepEqual(response.backgroundRandomPool, ['img/items/1.png']);
+    assert.equal(config.backgroundImage, 'img/missing.png');
+    assert.equal(config.backgroundRandomPool.length, 2);
+});
+
+test('management product listing marks missing images without changing their saved paths', async () => {
+    const products = await (await fetch(base + '/manage/getProducts/')).json();
+    assert.equal(products[0].itemimgpath, 'img/items/missing.png');
+    assert.equal(products[0].imageAvailable, false);
+    assert.equal(products[1].imageAvailable, true);
 });

@@ -71,6 +71,16 @@ test('previews uploaded, generated and system images and reports malformed paths
     assert.equal(table.children[0].querySelector('.messageImageError').hidden, false);
 });
 
+test('does not request a missing image but keeps its removal control', async () => {
+    const { context, table } = setup([
+        { postid: 1, post: 'caption', img: '"missing.webp"', user: 0, imageAvailable: false }
+    ]);
+    await context.loadDisplayMessages();
+    assert.equal(table.children[0].querySelector('.messageImage img').src, undefined);
+    assert.equal(table.children[0].querySelector('.messageImageError').hidden, false);
+    assert.ok(table.children[0].querySelector('.messageRemoveImageBtn'));
+});
+
 test('clicking a preview opens its full-size image and clicking again closes it', async () => {
     const { context, table, dialog, dialogImage } = setup([
         { postid: 1, post: '', img: '"upload.webp"', user: 0 },

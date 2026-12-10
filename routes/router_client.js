@@ -6,6 +6,8 @@ const { actionsLogger, ordersLogger, errorLogger } = require('../module/logger')
 const validatorClient = require("../module/input/inputValidatorClient.js");
 const localizationService = require('../module/localization/LocalizationService');
 
+const activeClientLogins = new Map();
+
 function getMessages(req) {
     const lang = req.session && req.session.lang ? req.session.lang : 'he';
     return localizationService.getMessages(lang);
@@ -36,38 +38,40 @@ routerClient.post('/searchName/', async(req, res) => {
 
 routerClient.post('/userLogin/', async(req, res) => {
     try {
-        if (!req.body.id || req.body.id == null) { res.end(); return; }
-        let loggedUserDetails = [];
-        // actionsLogger.login(actionsLogger.login(req.body.id));
-        loggedUserDetails = await db.dbGetClientDetailsById(req.body.id);
+        const id = Number(req.body && req.body.id);
+        if (!Number.isInteger(id) || id <= 0 || !req.sessionID) {
+            return res.status(400).json({ error: 'Valid user ID required' });
+        }
+        const loggedUserDetails = await db.dbGetClientDetailsById(id);
+        if (!loggedUserDetails.length) return res.status(404).json({ error: 'User not found' });
+        const user = loggedUserDetails[0];
         const messages = getMessages(req);
-        loggedUserDetails = JSON.stringify({
-            'id': req.body.id,
-            'name': loggedUserDetails[0].name,
-            'nick': loggedUserDetails[0].nick,
-            'account': loggedUserDetails[0].account,
+        const response = {
+            'id': id,
+            'name': user.name,
+            'nick': user.nick,
+            'account': user.account,
             'message': messages.client[0].logged
+        };
+        activeClientLogins.set(req.sessionID, {
+            ...response,
+            loggedInAt: new Date().toISOString()
         });
-        res.send(loggedUserDetails);
-        return;
+        return res.json(response);
     } catch (err) {
         console.error("Error in userLogin:", err);
-        res.status(500).send("Server Error");
+        return res.status(500).send("Server Error");
     }
 });
 
 routerClient.post('/userLogout/', async(req, res) => {
-    if (req.body.id) {
-        if (req.body.id > 0 && req.body.id < 1000) {
-            // console.log("CLIENT USER LOGOUT:");
-            // console.log(req.body.id);
-            // actionsLogger.logout(`id: ${req.body.id}`);
-            res.send(JSON.stringify({ "message": `userId ${req.body.id}LogOut Verifyed on Server` }));
-            return;
-        };
-    };
-    res.send("No user data");
-    return;
+    const id = Number(req.body && req.body.id);
+    if (!Number.isInteger(id) || id <= 0 || !req.sessionID) {
+        return res.status(400).json({ error: 'Valid user ID required' });
+    }
+    const activeLogin = activeClientLogins.get(req.sessionID);
+    if (activeLogin && activeLogin.id === id) activeClientLogins.delete(req.sessionID);
+    return res.json({ message: `userId ${id} logged out` });
 });
 
 routerClient.post('/getUserPage/', async(req, res) => {
@@ -104,9 +108,13 @@ routerClient.post('/getUserPage/', async(req, res) => {
 
 routerClient.post('/userAutoLogout/', async(req, res) => {
     try {
-        if (!req.body.id || req.body.id == null) { res.end(); return; }
-        let autoLoggedOutUserDetails = [];
-        autoLoggedOutUserDetails = await db.dbGetClientDetailsById(req.body.id);
+        const id = Number(req.body && req.body.id);
+        if (!Number.isInteger(id) || id <= 0 || !req.sessionID) {
+            return res.status(400).json({ error: 'Valid user ID required' });
+        }
+        const autoLoggedOutUserDetails = await db.dbGetClientDetailsById(id);
+        if (!autoLoggedOutUserDetails.length) return res.status(404).json({ error: 'User not found' });
+        const user = autoLoggedOutUserDetails[0];
         // actionsLogger.userAction(`
         // message: AUTOLOGGEDOUT FROM USER : 
         // name:${autoLoggedOutUserDetails[0].name}
@@ -115,20 +123,26 @@ routerClient.post('/userAutoLogout/', async(req, res) => {
         // `);
 
         const messages = getMessages(req);
-        autoLoggedOutUserDetails = JSON.stringify({
-            'id': req.body.id,
-            'name': autoLoggedOutUserDetails[0].name,
-            'nick': autoLoggedOutUserDetails[0].nick,
-            'account': autoLoggedOutUserDetails[0].account,
+        activeClientLogins.delete(req.sessionID);
+        const response = {
+            'id': id,
+            'name': user.name,
+            'nick': user.nick,
+            'account': user.account,
             'message': autoLoggedOutUserDetails.logged
-        });
-        res.send(autoLoggedOutUserDetails);
-        return;
+        };
+        return res.json(response);
     } catch (err) {
         console.error("Error in userAutoLogout:", err);
-        res.status(500).send("Server Error");
+        return res.status(500).send("Server Error");
     }
 });
+
+routerClient.getCurrentLogins = () => Array.from(activeClientLogins.entries(), ([sessionId, user]) => ({
+    sessionId,
+    ...user
+}));
+routerClient.removeCurrentLogin = sessionId => activeClientLogins.delete(sessionId);
 
 routerClient.post('/changeNick/', validatorClient(), async(req, res) => {
     try {

@@ -39,6 +39,52 @@ async function statusFetch(url) {
     return response.json();
 }
 
+function renderCurrentActivity(id, items, describe) {
+    const list = document.getElementById(id);
+    if (!list) return;
+    list.replaceChildren();
+    if (!items.length) {
+        const empty = document.createElement('li');
+        empty.textContent = 'אין פעילות כרגע';
+        list.append(empty);
+        return;
+    }
+    items.forEach(item => {
+        const row = document.createElement('li');
+        row.textContent = describe(item);
+        list.append(row);
+    });
+}
+
+function currentTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('he-IL');
+}
+
+async function loadCurrentStatus() {
+    const button = document.getElementById('currentRefresh');
+    const status = document.getElementById('currentStatus');
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = 'טוען פעילות נוכחית...';
+    try {
+        const data = await statusFetch('/manage/status/current');
+        renderCurrentActivity('currentStaff', data.staff, user =>
+            `${user.username} (class ${user.userClass})${user.loggedInAt ? ` — ${currentTime(user.loggedInAt)}` : ''}`);
+        renderCurrentActivity('currentCustomers', data.customers, user =>
+            `${user.name}${user.nick ? ` (${user.nick})` : ''} — ${user.id}`);
+        renderCurrentActivity('currentApps', data.apps, app =>
+            `${app.user || 'Unknown user'} — ${app.page || 'App'}${app.connectedAt ? ` — ${currentTime(app.connectedAt)}` : ''}`);
+        status.textContent = `עודכן: ${new Date(data.capturedAt).toLocaleString('he-IL')}`;
+    } catch (error) {
+        console.error('Unable to load current activity:', error);
+        status.textContent = 'לא ניתן לטעון פעילות נוכחית. נסו לרענן.';
+    } finally {
+        button.disabled = false;
+    }
+}
+
 async function loadUsageStatus() {
     const button = document.getElementById('usageRefresh');
     const status = document.getElementById('usageStatus');
@@ -84,24 +130,51 @@ async function connectedTerminalsStatus() {
     if (terminalsLoading) return;
     terminalsLoading = true;
     const terminals = document.getElementById('connectedTerminals');
+    const shopCounts = ['connectedShopTerminals', 'messageTerminals']
+        .map(id => document.getElementById(id)).filter(Boolean);
     try {
-        const data = await statusFetch('/events/status');
-        terminals.textContent = `חיבורי אירועים פעילים: ${statusNumber(data.clients)}`;
-    } catch (error) {
-        console.error('Unable to load event connections:', error);
-        terminals.textContent = 'לא ניתן לטעון את מספר החיבורים.';
+        await Promise.all([
+            (async () => {
+                if (!terminals) return;
+                try {
+                    const data = await statusFetch('/events/status');
+                    terminals.textContent = `חיבורי אירועים פעילים: ${statusNumber(data.clients)}`;
+                } catch (error) {
+                    console.error('Unable to load event connections:', error);
+                    terminals.textContent = 'לא ניתן לטעון את מספר החיבורים.';
+                }
+            })(),
+            (async () => {
+                if (!shopCounts.length) return;
+                try {
+                    const data = await statusFetch('/manage/status/message/recipients');
+                    shopCounts.forEach(element => {
+                        element.textContent = `מסופי חנות מחוברים: ${statusNumber(data.recipients.length)}`;
+                    });
+                } catch (error) {
+                    console.error('Unable to load shop terminals:', error);
+                    shopCounts.forEach(element => {
+                        element.textContent = 'לא ניתן לטעון את מספר מסופי החנות.';
+                    });
+                }
+            })()
+        ]);
     } finally {
         terminalsLoading = false;
     }
 }
 
-function setManageStatusActive(active) {
+function setManageStatusActive(active, showDetails = true) {
     if (terminalsTimer !== null) clearInterval(terminalsTimer);
     terminalsTimer = null;
     if (active) {
         connectedTerminalsStatus();
+        if (showDetails) loadCurrentStatus();
         terminalsTimer = setInterval(() => {
-            if (!document.hidden) connectedTerminalsStatus();
+            if (!document.hidden) {
+                connectedTerminalsStatus();
+                if (showDetails) loadCurrentStatus();
+            }
         }, 20000);
     }
 }
@@ -148,3 +221,4 @@ async function loadSystemStatus() {
 
 document.getElementById('usageRefresh').addEventListener('click', loadUsageStatus);
 document.getElementById('systemRefresh').addEventListener('click', loadSystemStatus);
+document.getElementById('currentRefresh').addEventListener('click', loadCurrentStatus);

@@ -56,6 +56,7 @@ const routerClientEvents = require('./routes/router_client_events');
 const routerApp = require('./routes/router_app');
 const routerMessageBoard = require('./routes/router_messageBoard');
 const routerRemoteMessageBoard = require('./routes/router_messageRemote');
+const imageShare = require('./routes/router_imageShare');
 const appPackage = require('./package.json');
 
 
@@ -98,6 +99,7 @@ const sqlSessionStoreOptions = {
 };
 
 const sessionStore = new sqlStore(sqlSessionStoreOptions);
+app.locals.sessionStore = sessionStore;
 
 app.use(sessions({
     name: SESSION_NAME,
@@ -159,6 +161,8 @@ app.use(rateLimitMain);
 var now = new Date();
 console.log("System Startup Time : " + Date());
 
+app.use('/shared-image', imageShare.publicRouter);
+app.use('/forum-image-share', sessionClassMW(120), imageShare.shareRouter);
 app.use(express.static(__dirname + 'public'));
 app.use('/install', express.static(__dirname + '/public/install'));
 app.use('/css', express.static(__dirname + '/public/css'));

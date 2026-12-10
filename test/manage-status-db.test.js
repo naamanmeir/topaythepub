@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-for (const name of ['CLIENTS', 'ORDERS', 'PRODUCTS', 'POSTS', 'USERS']) {
+for (const name of ['CLIENTS', 'ORDERS', 'PRODUCTS', 'POSTS', 'USERS', 'SESSIONS']) {
     process.env[`DB_TABLE_${name}`] = `test_${name.toLowerCase()}`;
 }
 let lastQuery;
@@ -28,4 +28,9 @@ test('usage aggregates configured tables and converts database numeric values to
 
 test('database version comes from the database connection', async () => {
     assert.equal(await db.dbGetServerVersion(), 'database-version');
+});
+
+test('active session query returns only the fields needed for current status', async () => {
+    await db.dbGetActiveSessions();
+    assert.match(lastQuery, /SELECT sessionId, time, userClass, userName, session FROM `test_sessions`/);
 });

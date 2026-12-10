@@ -13,7 +13,7 @@ function setup(responses) {
             replaceChildren(...children) { this.children = children; }
         };
     }
-    for (const id of ['usageRefresh', 'usageStatus', 'clientMetrics', 'usageMetrics', 'connectedTerminals', 'systemRefresh', 'systemStatus', 'systemMetrics']) {
+    for (const id of ['usageRefresh', 'usageStatus', 'clientMetrics', 'usageMetrics', 'connectedTerminals', 'connectedShopTerminals', 'messageTerminals', 'systemRefresh', 'systemStatus', 'systemMetrics', 'currentRefresh', 'currentStatus', 'currentStaff', 'currentCustomers', 'currentApps']) {
         elements[id] = element();
     }
     const context = {
@@ -37,11 +37,19 @@ test('management tab contains foldable store and technical sections and loads st
     assert.doesNotMatch(template, /data-target="systemInfo"/);
     const panel = template.split('id="manage">')[1].split('<!-- shop theme editor -->')[0];
     assert.match(panel, /<details class="staff-section" open>\s*<summary>לקוחות וכספים<\/summary>/);
-    assert.match(panel, /<details class="staff-section">\s*<summary>מסופים וחיבורים<\/summary>/);
+    assert.match(panel, /<details class="staff-section" open>\s*<summary>מסופים וחיבורים — <span id="connectedShopTerminals"/);
     assert.match(panel, /<details class="staff-section">\s*<summary>מצב ומידע מערכת<\/summary>/);
-    assert.ok(panel.indexOf('id="clientMetrics"') < panel.indexOf('id="connectedTerminals"'));
+    assert.ok(panel.indexOf('id="connectedTerminals"') < panel.indexOf('id="clientMetrics"'));
     assert.ok(panel.indexOf('id="connectedTerminals"') < panel.indexOf('id="systemMetrics"'));
+    assert.match(panel, /id="currentApps"/);
     assert.match(panel, /id="usageMetrics"/);
+
+    const messages = template.split('id="messages">')[1].split('<!-- clients -->')[0];
+    assert.match(messages, /id="messageTerminals"/);
+    assert.match(messages, /<details class="staff-section" id="broadcastSection">\s*<summary>הודעה ללקוחות<\/summary>/);
+    assert.match(messages, /<details class="staff-section" id="forumMessagesSection" open>\s*<summary>הודעות פורום<\/summary>/);
+    assert.ok(messages.indexOf('id="forumMessagesSection"') < messages.indexOf('id="displayMessagesTable"'));
+    assert.doesNotMatch(panel, /id="broadcastForm"/);
 
     const script = fs.readFileSync(require.resolve('../public/js/script-manage.js'), 'utf8');
     const nav = script.slice(script.indexOf('function navtab('), script.indexOf('function initBackToTop('));
@@ -54,17 +62,20 @@ test('management tab contains foldable store and technical sections and loads st
             querySelectorAll: () => [],
             querySelector: () => null
         },
-        setManageStatusActive: active => calls.push(active),
+        setManageStatusActive: (active, details) => calls.push([active, details]),
         loadUsageStatus: () => calls.push('usage'),
         loadSystemStatus: () => calls.push('system')
     };
     vm.runInNewContext(nav, context);
     context.navtab('manage');
-    assert.deepEqual(calls, [true, 'usage', 'system']);
+    assert.deepEqual(calls, [[true, true], 'usage', 'system']);
     assert.equal(page.style.display, 'block');
     calls.length = 0;
     context.navtab('products');
-    assert.deepEqual(calls, [false]);
+    assert.deepEqual(calls, [[false, true]]);
+    calls.length = 0;
+    context.navtab('messages');
+    assert.deepEqual(calls, [[true, false]]);
 });
 
 test('usage renders finance, customer and order metrics', async () => {
@@ -84,9 +95,44 @@ test('usage renders finance, customer and order metrics', async () => {
     assert.equal(elements.usageRefresh.disabled, false);
 });
 
-test('terminal connection polling starts and stops with the management tab', async () => {
-    const responses = { '/events/status': { clients: 4 } };
+test('current activity renders staff, customer and connected app details', async () => {
+    const { context, elements } = setup({
+        '/manage/status/current': {
+            capturedAt: '2026-12-09T10:00:00Z',
+            staff: [{ username: 'manager', userClass: 50, loggedInAt: '2026-12-09T09:00:00Z' }],
+            customers: [{ id: 12, name: 'Customer', nick: 'C' }],
+            apps: [{ user: 'manager', page: '/app', connectedAt: '2026-12-09T09:30:00Z' }]
+        }
+    });
+    await context.loadCurrentStatus();
+    assert.match(elements.currentStaff.children[0].textContent, /manager/);
+    assert.match(elements.currentCustomers.children[0].textContent, /Customer/);
+    assert.match(elements.currentApps.children[0].textContent, /\/app/);
+    assert.equal(elements.currentRefresh.disabled, false);
+});
+
+test('management connection details work without the admin-only staff and customer lists', async () => {
+    const { context, elements } = setup({
+        '/manage/status/current': {
+            capturedAt: '2026-12-09T10:00:00Z',
+            staff: [], customers: [], apps: [{ user: 'shop', page: '/app' }]
+        }
+    });
+    delete elements.currentStaff;
+    delete elements.currentCustomers;
+    await context.loadCurrentStatus();
+    assert.match(elements.currentApps.children[0].textContent, /shop/);
+    assert.match(elements.currentStatus.textContent, /עודכן/);
+});
+
+test('terminal counts update on management and messages tabs and report failures independently', async () => {
+    const responses = {
+        '/events/status': { clients: 4 },
+        '/manage/status/message/recipients': { recipients: [{}, {}] }
+    };
     const { context, elements } = setup(responses);
+    let detailLoads = 0;
+    context.loadCurrentStatus = () => { detailLoads++; };
     let timer;
     let cleared = false;
     context.setInterval = (callback, delay) => { assert.equal(delay, 20000); timer = callback; return 123; };
@@ -94,12 +140,26 @@ test('terminal connection polling starts and stops with the management tab', asy
     context.setManageStatusActive(true);
     await new Promise(resolve => setImmediate(resolve));
     assert.match(elements.connectedTerminals.textContent, /4/);
+    assert.match(elements.connectedShopTerminals.textContent, /2/);
+    assert.match(elements.messageTerminals.textContent, /2/);
+    assert.equal(detailLoads, 1);
     responses['/events/status'] = new Error('offline');
+    responses['/manage/status/message/recipients'] = { recipients: [{}] };
     timer();
     await new Promise(resolve => setImmediate(resolve));
     assert.match(elements.connectedTerminals.textContent, /לא ניתן/);
+    assert.match(elements.messageTerminals.textContent, /1/);
+    assert.equal(detailLoads, 2);
     context.setManageStatusActive(false);
     assert.equal(cleared, true);
+    context.setManageStatusActive(true, false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(detailLoads, 2);
+    responses['/manage/status/message/recipients'] = new Error('offline');
+    timer();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(elements.messageTerminals.textContent, /לא ניתן/);
+    context.setManageStatusActive(false);
 });
 
 test('system displays partial failures and clears stale values on refresh failure', async () => {

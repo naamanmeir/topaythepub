@@ -5,6 +5,7 @@ const express = require('express');
 const dbPath = require.resolve('../module/database/db');
 let failUsage = false;
 let failDatabase = false;
+let activeSessions = [];
 require.cache[dbPath] = {
     id: dbPath, filename: dbPath, loaded: true,
     exports: {
@@ -15,13 +16,18 @@ require.cache[dbPath] = {
         dbGetServerVersion: async () => {
             if (failDatabase) throw new Error('test failure');
             return 'test-db';
-        }
+        },
+        dbGetActiveSessions: async () => activeSessions
     }
 };
 
 const app = express();
+const storedSessions = new Map();
+app.locals.sessionStore = {
+    get: (id, callback) => callback(null, storedSessions.get(id) || null)
+};
 app.use((req, res, next) => {
-    req.session = { userclass: Number(req.get('x-class')) };
+    req.session = { userid: 'manager', userclass: Number(req.get('x-class')) };
     next();
 });
 app.use('/manage/status', require('../module/session/sessionClass')(50), require('../routes/router_manage_status'));
@@ -38,6 +44,13 @@ test.after(() => server.close());
 test('management access is required and usage is not cached', async () => {
     const denied = await fetch(`${base}/usage`, { headers: { 'x-class': '75' }, redirect: 'manual' });
     assert.equal(denied.status, 302);
+    const deniedMessage = await fetch(`${base}/message`, {
+        method: 'POST',
+        headers: { 'x-class': '75', origin: new URL(base).origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ audience: 'loggedIn', message: 'test' }),
+        redirect: 'manual'
+    });
+    assert.equal(deniedMessage.status, 302);
     const response = await fetch(`${base}/usage`, { headers: { 'x-class': '50' } });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -68,4 +81,21 @@ test('system snapshot reports database availability without hiding a failure', a
     assert.deepEqual(body.database, { available: false });
     assert.ok(body.system.totalMemory > 0);
     failDatabase = false;
+});
+
+test('current activity lists only live staff sessions', async () => {
+    activeSessions = [
+        { session: 'live', sessionId: 7, time: '2026-12-09', userName: 'manager', userClass: 50 },
+        { session: 'expired', sessionId: 8, time: '2026-12-09', userName: 'former', userClass: 50 }
+    ];
+    storedSessions.set('live', { userid: 'manager', userclass: 50, sessionid: 7 });
+    storedSessions.delete('expired');
+
+    const response = await fetch(`${base}/current`, { headers: { 'x-class': '50' } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const data = await response.json();
+    assert.deepEqual(data.staff, [{ username: 'manager', userClass: 50, loggedInAt: '2026-12-09' }]);
+    assert.deepEqual(data.customers, []);
+    assert.deepEqual(data.apps, []);
 });
