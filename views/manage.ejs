@@ -22,12 +22,13 @@
                 <button class="manageNavBtn" data-target="personalSettings" onclick="navtab('personalSettings', this)">אפליקציה אישית</button>
                 <button class="manageNavBtn" data-target="shopTheme" onclick="navtab('shopTheme', this)">עיצוב
                     חנות</button>
-                <button class="manageNavBtn" data-target="data" onclick="navtab('data', this)">נתונים</button>
                 <button class="manageNavBtn" data-target="manage" onclick="navtab('manage', this)">ניהול</button>
                 <button class="manageNavBtn" data-target="messages" onclick="navtab('messages', this)">הודעות</button>
+                <button class="manageNavBtn" data-target="media" onclick="navtab('media', this)">ספריית מדיה</button>
                 <button class="manageNavBtn" data-target="chatbot" onclick="navtab('chatbot', this)">אוטומטים</button>
                 <a class="manageNavBtn manageNavLink" href="/accountant" target="_blank">דף הנהלת חשבונות</a>
                 <a class="manageNavBtn manageNavLink" href="/app">מסך משתמש</a>
+                <button class="manageNavBtn" data-target="instructions" onclick="navtab('instructions', this)">הוראות</button>
             </div>
         </nav>
 
@@ -127,6 +128,109 @@
             </details>
 
             <div class="row linebreak"></div>
+
+        </div>
+
+        <!-- media library -->
+
+        <div class="content column page" id="media">
+
+            <p2>ספריית מדיה</p2>
+
+            <div class="row linebreak"></div>
+
+            <details class="staff-section mediaLibrary" data-default-tab>
+                <summary>כל התמונות</summary>
+                <div class="mediaToolbar">
+                    <input type="search" class="textbox" id="mediaSearch" placeholder="חיפוש לפי שם" spellcheck="false">
+                    <select id="mediaFolder" aria-label="תיקייה"></select>
+                    <select id="mediaSort" aria-label="מיון">
+                        <option value="new">החדשות ראשונות</option>
+                        <option value="old">הישנות ראשונות</option>
+                        <option value="name">לפי שם</option>
+                        <option value="size">לפי גודל</option>
+                    </select>
+                    <button type="button" class="outline" id="mediaRefreshButton">רענן</button>
+                    <span class="hintText" id="mediaCount"></span>
+                </div>
+                <div class="mediaSelectionBar" id="mediaSelectionBar" hidden>
+                    <span id="mediaSelectedCount"></span>
+                    <select id="mediaMoveTarget" aria-label="העברה לתיקייה"></select>
+                    <button type="button" id="mediaMoveSelected">העבר</button>
+                    <button type="button" id="mediaDeleteSelected">מחק</button>
+                    <button type="button" class="outline" id="mediaSelectAll">בחר הכל</button>
+                    <button type="button" class="outline" id="mediaClearSelection">נקה בחירה</button>
+                </div>
+                <p class="mediaMessage" id="mediaMessage" role="status"></p>
+                <div class="mediaScroll" id="mediaScroll" tabindex="0" aria-label="רשימת תמונות">
+                    <div class="mediaGrid" id="mediaGrid"></div>
+                </div>
+            </details>
+
+            <details class="staff-section mediaUpload">
+                <summary>העלאת תמונה</summary>
+                <input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+                <button type="button" class="green" id="mediaUploadButton">בחר תמונות להעלאה</button>
+                <p class="hintText">התמונות נשמרות בתיקיית library. אפשר להעביר אותן לתיקייה אחרת אחר כך.</p>
+            </details>
+
+            <dialog class="mediaViewer" id="mediaViewer" aria-labelledby="mediaViewerTitle">
+                <div class="product-image-dialog-header">
+                    <h2 id="mediaViewerTitle"></h2>
+                    <button type="button" id="mediaViewerClose">סגירה</button>
+                </div>
+                <div class="mediaViewerStage">
+                    <button type="button" id="mediaPrev" aria-label="הקודמת">›</button>
+                    <img id="mediaLarge" alt="">
+                    <button type="button" id="mediaNext" aria-label="הבאה">‹</button>
+                </div>
+                <p class="hintText" id="mediaViewerInfo"></p>
+                <div class="mediaTools">
+                    <input type="text" class="textbox" id="mediaRenameInput" maxlength="100" aria-label="שם חדש" spellcheck="false">
+                    <button type="button" id="mediaRenameButton">שנה שם</button>
+                </div>
+                <div class="mediaTools">
+                    <select id="mediaViewerMove" aria-label="תיקייה"></select>
+                    <button type="button" id="mediaViewerMoveButton">העבר</button>
+                    <button type="button" id="mediaViewerDuplicate">שכפל</button>
+                    <button type="button" id="mediaViewerEdit">עריכה</button>
+                    <button type="button" id="mediaViewerDelete">מחק</button>
+                </div>
+                <p class="product-image-error" id="mediaViewerError" role="alert"></p>
+            </dialog>
+
+            <dialog class="mediaEditor" id="mediaEditor" aria-labelledby="mediaEditorTitle">
+                <div class="product-image-dialog-header">
+                    <h2 id="mediaEditorTitle">עריכת תמונה</h2>
+                    <button type="button" id="mediaEditorClose">סגירה</button>
+                </div>
+                <div class="mediaStage" id="mediaStage">
+                    <img id="mediaPreview" alt="">
+                    <div class="mediaCrop" id="mediaCrop" hidden></div>
+                </div>
+                <p class="hintText" id="mediaDims"></p>
+                <label class="toggleGroup"><input type="checkbox" id="mediaKeepOriginal" checked><span>שמור את המקור (עריכה על עותק)</span></label>
+                <div class="mediaTools">
+                    <button type="button" data-edit="rotate-left">סובב ‎↺</button>
+                    <button type="button" data-edit="rotate-right">סובב ‎↻</button>
+                    <button type="button" data-edit="flip">הפוך אנכית</button>
+                    <button type="button" data-edit="flop">הפוך אופקית</button>
+                    <button type="button" data-edit="trim">חיתוך שוליים אוטומטי</button>
+                    <button type="button" data-edit="grayscale">שחור לבן</button>
+                    <button type="button" data-edit="crop" id="mediaCropApply" disabled>חתוך לבחירה (גרור על התמונה)</button>
+                </div>
+                <div class="mediaTools">
+                    <label>רוחב <input type="number" id="mediaResizeW" min="1" max="8192"></label>
+                    <label>גובה <input type="number" id="mediaResizeH" min="1" max="8192"></label>
+                    <button type="button" data-edit="resize">שנה גודל</button>
+                </div>
+                <div class="mediaTools">
+                    <label>בהירות <input type="range" id="mediaBrightness" min="0.5" max="1.5" step="0.05" value="1"></label>
+                    <label>רוויה <input type="range" id="mediaSaturation" min="0.2" max="2" step="0.1" value="1"></label>
+                    <button type="button" data-edit="tone">החל צבע</button>
+                </div>
+                <p class="product-image-error" id="mediaEditorError" role="alert"></p>
+            </dialog>
 
         </div>
 
@@ -396,70 +500,41 @@
 
         </div>
 
-        <!-- data -->
-
-        <div class="content column data page" id="data">
-
-            <p2>נתונים</p2>
-
-            <div class="row linebreak"></div>
-
-            <details class="staff-section">
-                <summary>נתונים</summary>
-                <button onClick="openInfotables()">הצגת </button>
-
-                <div class="content row">
-
-                    <div class="function" id="getAccounData">
-                        <button onclick="getAllData(4)">נתונים לדו"ח</button>
-                    </div>
-
-                    <div class="function" id="getOrdersData">
-                        <button onclick="getAllData(1)">נתוני עסקאות</button>
-                    </div>
-
-                    <div class="function" id="getCLientData">
-                        <button onclick="getAllData(2)">נתוני משתמשים</button>
-                    </div>
-
-                    <div class="function" id="getCLientData">
-                        <button onclick="getAllData(3)">נתוני משתמשים כולל כלבים</button>
-                    </div>
-
-                </div>
-            </details>
-
-            <div class="row"></div>
-
-            <div class="row linebreak"></div>
-
-            <details class="archive staff-section">
-                <summary>ארכיון</summary>
-                <select class="select" name="reportArchive" id="reportArchive">
-                </select>
-                <button class="green" onclick="requestReportArchive()">הצג נתוני ארכיון</button>
-            </details>
-
-            <div class="function" id="backupTable">
-                <button class="orange" onclick="backupTable()">יצירת גיבוי חדש</button>
-            </div>
-
-            <div class="row"></div>
-
-            <div class="function" id="resetDbData">
-                <button class="red" onclick="resetAfterReport()">איפוס נתונים לאחר קריאה</button>
-            </div>
-
-            <div class="row linebreak"></div>
-
-        </div>
-
         <!-- manage -->
 
         <div class="content column manage page" id="manage">
 
             <p2>ניהול</p2>
-            <details class="staff-section" open>
+            <details class="staff-section">
+                <summary>נתונים</summary>
+                <div class="content row">
+                    <div class="function" id="getAccounData">
+                        <button onclick="getAllData(4)">נתונים לדו"ח</button>
+                    </div>
+                    <div class="function" id="getOrdersData">
+                        <button onclick="getAllData(1)">נתוני עסקאות</button>
+                    </div>
+                    <div class="function" id="getCLientData">
+                        <button onclick="getAllData(2)">נתוני משתמשים</button>
+                    </div>
+                    <div class="function" id="getCLientData">
+                        <button onclick="getAllData(3)">נתוני משתמשים כולל כלבים</button>
+                    </div>
+                </div>
+                <details class="archive staff-section">
+                    <summary>ארכיון</summary>
+                    <select class="select" name="reportArchive" id="reportArchive">
+                    </select>
+                    <button class="green" onclick="requestReportArchive()">הצג נתוני ארכיון</button>
+                </details>
+                <div class="function" id="backupTable">
+                    <button class="orange" onclick="backupTable()">יצירת גיבוי חדש</button>
+                </div>
+                <div class="function" id="resetDbData">
+                    <button class="red" onclick="resetAfterReport()">איפוס נתונים לאחר קריאה</button>
+                </div>
+            </details>
+            <details class="staff-section" open data-default-tab>
                 <summary>מסופים וחיבורים — <span id="connectedShopTerminals" role="status" aria-live="polite">טוען מסופים מחוברים...</span></summary>
                 <p id="connectedTerminals" role="status" aria-live="polite"></p>
                 <p class="hintText">ספירת החנות והאישי כוללת חיבורים הזמינים לשליחת הודעות; חיבורי אירועים פעילים כוללים גם דפים אחרים. ייתכנו כמה חיבורים מאותו מכשיר. הנתונים מתעדכנים כל 20 שניות בזמן שמסך הניהול או ההודעות פתוח.</p>
@@ -478,7 +553,7 @@
                 <button type="button" class="green" id="usageRefresh">רענון נתוני החנות</button>
                 <span id="usageStatus" role="status" aria-live="polite"></span>
             </div>
-            <p class="hintText">נתונים נוכחיים במסד הנתונים. היום לפי שעון מסד הנתונים; סכומי הזמנות אינם תשלומים.</p>
+            <p class="hintText">נתונים נוכחיים במסד הנתונים. היום לפי שעון מסד הנתונים; סכומי הזמנות אינם תשלומים. נתוני לקוחות והזמנות כוללים רק חשבונות 50 ומעלה; הזמנות של לקוחות שנמחקו אינן נכללות.</p>
             <details class="staff-section" open>
                 <summary>לקוחות וכספים</summary>
                 <dl class="statusGrid" id="clientMetrics"></dl>
@@ -799,6 +874,16 @@
             </details>
         </div>
 
+        <div class="content column page" id="instructions">
+            <p2>הוראות</p2>
+            <div class="staff-section">
+                <h2>הוספת משתמש ושליחת קישור לפאב האישי</h2>
+                <p><a href="/manage/instructions/personal-user-guide" target="_blank" rel="noopener">פתיחת המדריך בחלון נפרד</a></p>
+                <iframe class="instructionsFrame" src="/manage/instructions/personal-user-guide"
+                    title="מדריך להוספת משתמש ושליחת קישור לפאב האישי" loading="lazy"></iframe>
+            </div>
+        </div>
+
         <button class="backToTopBtn" id="manageBackToTop" title="חזרה למעלה" aria-label="חזרה למעלה">↑</button>
 
         <%- include('./partials/footer'); %>
@@ -811,6 +896,7 @@
             <script src="/js/personal-tabs.js"></script>
             <script src="/js/manage-tabs.js"></script>
             <script src="/js/personal-automations.js"></script>
+            <script src="/js/media-library.js"></script>
             <script src="/js/script-manage.js"></script>
             <script src="/js/admin-live.js"></script>
 

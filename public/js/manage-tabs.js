@@ -38,7 +38,8 @@
         let anchor = sections[0];
         while (anchor.parentElement && anchor.parentElement !== page) anchor = anchor.parentElement;
         page.insertBefore(nav, anchor);
-        show(sections.find(section => label(section) === previousLabel) || sections[0]);
+        show(sections.find(section => label(section) === previousLabel) ||
+            sections.find(section => section.hasAttribute('data-default-tab')) || sections[0]);
     }
 
     window.buildManageTabs = buildTabs;

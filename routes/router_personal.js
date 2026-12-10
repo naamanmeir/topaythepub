@@ -66,13 +66,12 @@ router.get('/theme/:name.css', async (req, res, next) => {
     if (!/^[a-z0-9-]+$/.test(name) || name !== uiConfigStore.getConfig().theme) return res.sendStatus(404);
     try {
         const css = await fs.promises.readFile(path.join(__dirname, '../public/css/themes', `${name}.css`), 'utf8');
-        return res.type('css').send(css.replaceAll('/img/bgAnim/', '/personal/theme-images/'));
+        return res.type('css').send(css);
     } catch (error) {
         if (error.code === 'ENOENT') return res.sendStatus(404);
         return next(error);
     }
 });
-router.use('/theme-images', express.static(path.join(imageDirectory, 'bgAnim'), { dotfiles: 'deny', fallthrough: false }));
 router.get('/board-icon/:name', (req, res) => {
     if (!['pin', 'copy', 'erase', 'resize'].includes(req.params.name)) return res.sendStatus(404);
     return res.sendFile(path.join(imageDirectory, 'ui', `cmenu_${req.params.name}.png`));

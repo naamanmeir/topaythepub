@@ -121,14 +121,17 @@ function register(id, cookie) {
     return post('/personal/api/invite-register', { token }, cookie);
 }
 
+const bgFixtures = ['zz-personal-a.png', 'zz-personal-b.png'].map(n => require('node:path').join(__dirname, '..', 'public', 'img', 'library', n));
+
 test('personal appearance follows the configured theme and only serves selected safe backgrounds', async () => {
     shopConfig = {
-        theme: 'dark-night', backgroundMode: 'static', backgroundImage: 'img/bgAnim/mushrooms/mushroom01.png',
+        theme: 'dark-night', backgroundMode: 'static', backgroundImage: 'img/library/zz-personal-a.png',
         backgroundImageOpacity: 0.4, backgroundPattern: 'dots', backgroundRandomEnabled: true,
         backgroundRandomIntervalMin: 5, backgroundRandomPool: [
-            'img/bgAnim/mushrooms/mushroom02.png', 'img/qrCode/17165331468788eaaa9c02fd04e21.png', 'img/missing.png'
+            'img/library/zz-personal-b.png', 'img/qrCode/17165331468788eaaa9c02fd04e21.png', 'img/missing.png'
         ]
     };
+    for (const f of bgFixtures) require('node:fs').writeFileSync(f, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
     try {
         const appearance = (await (await fetch(base + '/personal/api/config')).json()).appearance;
         assert.equal(appearance.theme, 'dark-night');
@@ -144,14 +147,14 @@ test('personal appearance follows the configured theme and only serves selected 
         assert.equal((await fetch(base + '/personal/background/pool-2/0000000000000000')).status, 404);
         const theme = await fetch(base + '/personal/theme/dark-night.css');
         assert.equal(theme.status, 200);
-        assert.match(await theme.text(), /\/personal\/theme-images\/mushrooms\/mushroom03\.png/);
+        assert.doesNotMatch(await theme.text(), /\/img\//);
         assert.equal((await fetch(base + '/personal/theme/aurora.css')).status, 404);
-        assert.equal((await fetch(base + '/personal/theme-images/mushrooms/mushroom03.png')).status, 200);
         assert.equal((await fetch(base + '/personal/board-icon/pin')).status, 200);
         assert.equal((await fetch(base + '/personal/board-icon/other')).status, 404);
         shopConfig.backgroundImage = 'img/qrCode/17165331468788eaaa9c02fd04e21.png';
         assert.equal((await fetch(base + '/' + appearance.backgroundImage)).status, 404);
     } finally {
+        for (const f of bgFixtures) require('node:fs').rmSync(f, { force: true });
         shopConfig = { theme: 'default', backgroundMode: 'none' };
     }
 });

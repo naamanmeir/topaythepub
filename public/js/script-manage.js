@@ -93,6 +93,7 @@ function navtab(select, buttonEl) {
         targetBtn.setAttribute('aria-pressed', 'true');
     }
     if (select === 'chatbot') loadBotConfig();
+    if (select === 'media' && window.loadMediaLibrary) window.loadMediaLibrary();
     if (select === 'personalSettings') loadPersonalSettings();
     setManageStatusActive(select === 'manage' || select === 'messages', select !== 'messages');
     if (select === 'manage') {
@@ -1251,16 +1252,6 @@ function imageCancel(){
 
 
 // ------------------------------------------------------------------------------------- //
-
-function openInfotables() {
-    xhttp.onreadystatechange = function () {
-        if (this.readyState == 4 && this.status == 200) {
-            window.open("/manage/infotables", "_blank");
-        }
-    };
-    xhttp.open("GET", "/manage/infotables", false);
-    xhttp.send();
-};
 
 function showOrdersTable(data) {
     const table = document.createElement("table");

@@ -54,6 +54,10 @@ enable or pause access and orders; change the inactivity
 limit, colors, registration welcome, title and introduction text in Hebrew and
 English, and announcement; manage targeted messages and
 product lists; or revoke all personal sessions or one customer's sessions.
+The **הוראות** tab in Management contains an illustrated Hebrew guide for
+adding a customer and sending a personal registration link. It can also be
+opened separately for printing; the management URL requires manager access.
+The standalone HTML file in `docs/instructions` can be shared separately.
 The personal app uses the main shop's ordering layout, selected theme and background.
 Managers can enable separate personal colors;
 previously customized personal colors remain enabled.
@@ -172,12 +176,17 @@ in the [project specification](docs/PROJECT_SPEC.md#action-auditing).
 Operational errors and connection diagnostics remain separate from action
 auditing; do not put credentials or sensitive data in either.
 
-The **ניהול** tab (user class 50 or lower) contains collapsible store, finance,
-terminal, system-information and console sections. Store and system snapshots
+The **ניהול** tab (user class 50 or lower) contains store, finance, terminal,
+system-information and console sections, plus **נתונים** for reports, archives,
+backups and the accounting reset. Store and system snapshots
 have separate refresh controls; connection counts refresh every 20 seconds
 while the Management or Messages tab is open and visible. Today's orders use the database server's
 calendar. Order values refer to saved orders, not payments; unreported orders
-are those not yet marked by the accounting reset. Event connections are not
+are those not yet marked by the accounting reset. Customer and order statistics
+in the management and admin panels include only customers whose current account
+number is at least 50, as in the financial reports. Orders for deleted customers
+are excluded; changing an account number also changes which historical orders
+are included. Product, staff and message counts are unaffected. Event connections are not
 necessarily unique terminals. Disk space is for the
 filesystem containing the application. No credentials or environment variables
 are exposed. These values describe the current server process and host, not

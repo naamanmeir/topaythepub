@@ -37,7 +37,7 @@ test('management tab contains foldable store and technical sections and loads st
     assert.doesNotMatch(template, /data-target="systemInfo"/);
     const panel = template.split('id="manage">')[1].split('<!-- shop theme editor -->')[0];
     assert.match(panel, /<details class="staff-section" open>\s*<summary>לקוחות וכספים<\/summary>/);
-    assert.match(panel, /<details class="staff-section" open>\s*<summary>מסופים וחיבורים — <span id="connectedShopTerminals"/);
+    assert.match(panel, /<details class="staff-section" open data-default-tab>\s*<summary>מסופים וחיבורים — <span id="connectedShopTerminals"/);
     assert.match(panel, /<details class="staff-section">\s*<summary>מצב ומידע מערכת<\/summary>/);
     assert.ok(panel.indexOf('id="connectedTerminals"') < panel.indexOf('id="clientMetrics"'));
     assert.ok(panel.indexOf('id="connectedTerminals"') < panel.indexOf('id="systemMetrics"'));
@@ -76,6 +76,69 @@ test('management tab contains foldable store and technical sections and loads st
     calls.length = 0;
     context.navtab('messages');
     assert.deepEqual(calls, [[true, false]]);
+});
+
+test('data actions are grouped under the management tab', () => {
+    const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
+    assert.doesNotMatch(template, /data-target="data"|id="data"/);
+    const panel = template.split('id="manage">')[1].split('<!-- shop theme editor -->')[0];
+    assert.ok(panel.indexOf('<summary>נתונים</summary>') < panel.indexOf('<summary>מסופים וחיבורים'));
+    const data = panel.split('<summary>נתונים</summary>')[1].split('<summary>מסופים וחיבורים')[0];
+    assert.match(data, /<details class="archive staff-section">[\s\S]*?requestReportArchive\(\)/);
+    for (const action of ['getAllData(1)', 'getAllData(2)', 'getAllData(3)', 'getAllData(4)',
+        'backupTable()', 'resetAfterReport()']) {
+        assert.ok(data.includes(`onclick="${action}"`), `Missing ${action}`);
+    }
+    assert.ok(data.indexOf('id="resetDbData"') < data.lastIndexOf('</details>'));
+});
+
+test('data is the first management subtab without changing the default or rebuilt selection', () => {
+    const classes = () => ({
+        values: new Set(),
+        toggle(name, enabled) { if (enabled) this.values.add(name); else this.values.delete(name); },
+        remove(name) { this.values.delete(name); }
+    });
+    const page = {
+        nav: null,
+        querySelector(selector) {
+            if (selector === '[data-personal-tab]') return null;
+            return this.nav?.children.find(button => button.classList.values.has('is-active')) || null;
+        },
+        querySelectorAll(selector) {
+            if (selector === ':scope > .pageSubnav') return this.nav ? [this.nav] : [];
+            if (selector === '.is-tab-hidden') return this.sections.filter(section => section.classList.values.has('is-tab-hidden'));
+            if (selector === 'details.staff-section') return this.sections;
+        },
+        insertBefore(nav) { this.nav = nav; }
+    };
+    page.sections = ['נתונים', 'מסופים וחיבורים'].map((text, index) => ({
+        parentElement: page,
+        classList: classes(),
+        querySelector: () => ({ childNodes: [{ nodeType: 3, textContent: text }] }),
+        closest: () => null,
+        hasAttribute: name => name === 'data-default-tab' && index === 1
+    }));
+    page.closest = () => null;
+    const context = {
+        window: {},
+        document: {
+            querySelectorAll: () => [],
+            createElement: tag => ({
+                children: [], classList: classes(),
+                setAttribute() {},
+                append(child) { this.children.push(child); },
+                addEventListener(type, handler) { this[type] = handler; },
+                remove() { if (tag === 'nav') page.nav = null; }
+            })
+        }
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/manage-tabs.js'), 'utf8'), context);
+    context.window.buildManageTabs(page);
+    assert.deepEqual(page.nav.children.map(button => button.textContent), ['נתונים', 'מסופים וחיבורים']);
+    assert.equal(page.nav.children[1].classList.values.has('is-active'), true);
+    page.nav.children[0].click();
+    context.window.buildManageTabs(page);
+    assert.equal(page.nav.children[0].classList.values.has('is-active'), true);
 });
 
 test('message filters and bulk save stay above the only section scroll area', () => {

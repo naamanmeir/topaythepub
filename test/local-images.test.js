@@ -2,7 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const path = require('node:path');
 const images = require('../module/utils/localImages');
+
+const fixture = path.join(__dirname, '..', 'public', 'img', 'library', 'zz-local-images-test.png');
+test.before(() => fs.writeFileSync(fixture, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')));
+test.after(() => fs.rmSync(fixture, { force: true }));
 
 test('both boards omit missing images and retain text while rendering existing images', () => {
     const posts = [
@@ -46,8 +51,8 @@ test('product renderers omit missing images without removing product details', (
 test('local image checks reject paths outside their directories and missing backgrounds', () => {
     assert.equal(images.productImage('img/items/../posts/112233.jpg'), null);
     assert.equal(images.postImage({ user: 0, img: '"../posts/112233.jpg"' }), null);
-    assert.equal(images.backgroundImage('img/bgAnim/mushrooms/mushroom01.png'), true);
-    assert.equal(images.backgroundImage('/img/bgAnim/mushrooms/mushroom01.png'), true);
+    assert.equal(images.backgroundImage('img/library/zz-local-images-test.png'), true);
+    assert.equal(images.backgroundImage('/img/library/zz-local-images-test.png'), true);
     assert.equal(images.backgroundImage('img/bgAnim/mushrooms/missing.png'), false);
     assert.equal(images.backgroundImage('img/../install/icon-192.png'), false);
 });

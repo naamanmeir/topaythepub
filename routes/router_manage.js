@@ -27,6 +27,7 @@ const rootFolderKey = '__root__';
 
 routerManage.use('/status', statusRouter);
 routerManage.use('/personal', require('./router_personal_manage'));
+routerManage.use('/media', require('./router_manage_media'));
 
 function listBackgroundImages(dirPath) {
     let results = [];
@@ -82,6 +83,10 @@ routerManage.get('/', (req, res) => {
     res.render('manage', {
         imgArray: itemImgArray
     })
+});
+
+routerManage.get(['/instructions/personal-user-guide', '/instructions/personal-user-guide.html'], (req, res) => {
+    res.sendFile(path.join(__dirname, '../docs/instructions/personal-user-guide.html'));
 });
 
 function requireBotAdmin(req, res, next) {

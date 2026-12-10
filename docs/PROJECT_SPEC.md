@@ -130,6 +130,12 @@ product and report tables can scroll independently. Staff can select an
 existing image for a product from the image picker or add a new product using
 the collapsible image pool.
 
+Management and admin customer and order statistics follow the financial report
+rule: only customers whose current account number is at least 50 are included.
+Orders without a matching customer are excluded, and changing a customer's account
+number changes whether their historical orders are included. Product, staff and
+message counts are not filtered.
+
 ### Pub message boards
 
 The in-person board and remote board can show and post messages, upload images,
@@ -279,6 +285,33 @@ these tables at startup if they do not exist.
 Customer records are linked to orders by customer ID. Reports can be saved as
 CSV files. Customer-table snapshots are created as additional MariaDB tables.
 Board uploads are stored under `public/img/posts/`.
+
+### Media library
+
+The manage page "ספריית מדיה" tab covers every image in the `library`, `items`,
+`photobot`, `posts`, `outro`, `bgAnim` and `abirim` folders of `public/img`
+(`ui`, `anim` and `qrCode` are system or generated and excluded). Robot painter
+images are therefore included through `photobot`. Logic is in
+`module/tools/mediaLibrary.js` and `module/tools/mediaReferences.js`, served at
+`/manage/media` by `routes/router_manage_media.js` (staff session, same-origin
+writes). Images are identified by their path relative to `public/img`.
+
+Actions are POST verbs (`upload`, `remove`, `rename`, `move`, `duplicate`,
+`edit`) with paths in the JSON body, so the audit middleware records
+`/manage/media/<verb>` without file names. Uploads go to `library` and are
+validated with sharp (JPEG, PNG, WebP, GIF; 20 MB, 40 MP). Edits (rotate, flip,
+trim, crop, resize, brightness, saturation, grayscale) work on a copy or replace
+the original; animated images are not editable.
+
+Usage is detected from products, board posts, the `ui-config.json` backgrounds
+and text references in `public/css`, `public/js` and `views`. Rename and move
+rewrite product, post and background references (and roll back on failure);
+products keep their image only inside `items`, posts only inside `posts` or
+`photobot`, otherwise the move is refused. Removing an in-use image requires
+confirmation (`force`) and clears the references (posts lose the image,
+products revert to `img/items/1.png`, backgrounds are dropped). Images
+referenced by site code are protected from rename, move
+and removal; images used dynamically by code are not detected.
 
 ### Action auditing
 

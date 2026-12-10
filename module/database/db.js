@@ -43,7 +43,7 @@ exports.dbGetUsageStatistics = async function() {
     const rows = await pool.query(`SELECT * FROM
         (SELECT COUNT(*) AS clients, COALESCE(SUM(\`sum\`), 0) AS balance,
             COUNT(CASE WHEN \`sum\` > 0 THEN 1 END) AS clientsWithBalance
-         FROM ${clients}) AS client_stats
+         FROM ${clients} WHERE account >= 50) AS client_stats
         CROSS JOIN
         (SELECT COUNT(*) AS orders,
             COUNT(CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN 1 END) AS ordersToday,
@@ -51,7 +51,8 @@ exports.dbGetUsageStatistics = async function() {
             COALESCE(SUM(CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN \`sum\` ELSE 0 END), 0) AS orderValueToday,
             COUNT(CASE WHEN sign = 0 THEN 1 END) AS unreportedOrders,
             COALESCE(SUM(CASE WHEN sign = 0 THEN \`sum\` ELSE 0 END), 0) AS unreportedOrderValue
-         FROM ${orders}) AS order_stats
+         FROM ${orders}
+         WHERE clientid IN (SELECT id FROM ${clients} WHERE account >= 50)) AS order_stats
         CROSS JOIN
         (SELECT COUNT(*) AS products, COUNT(CASE WHEN stock > 0 THEN 1 END) AS availableProducts
          FROM ${products}) AS product_stats
@@ -1639,6 +1640,25 @@ exports.dbRemovePostImage = async function(postid) {
     const sql = `UPDATE ${tablePosts} SET img = '0'
         WHERE postid = ? AND img IS NOT NULL AND img <> '' AND img <> '0';`;
     return await pool.query(sql, [postid]);
+};
+
+exports.dbGetImageReferences = async function() {
+    const products = await pool.query(`SELECT itemid, itemimgpath FROM ${tableProducts};`);
+    const posts = await pool.query(`SELECT postid, img, user FROM ${tablePosts}
+        WHERE img IS NOT NULL AND img <> '' AND img <> '0';`);
+    return { products, posts };
+};
+
+// Passing newPath = null resets the products to the default image.
+exports.dbReplaceProductImage = async function(oldPath, newPath) {
+    return await pool.query(`UPDATE ${tableProducts} SET itemimgpath = ? WHERE itemimgpath IN (?, ?);`,
+        [newPath || 'img/items/1.png', oldPath, '/' + oldPath]);
+};
+
+// Passing newImg = null removes the image from the posts.
+exports.dbReplacePostImage = async function(oldImg, newImg) {
+    return await pool.query(`UPDATE ${tablePosts} SET img = ? WHERE img = ? AND (user IS NULL OR user <> 77);`,
+        [newImg === null ? '0' : newImg, oldImg]);
 };
 
 exports.dbDeletePostByUsername = async function(user) {
