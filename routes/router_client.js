@@ -2,7 +2,6 @@ const express = require('express');
 const routerClient = express.Router();
 const functions = require('../module/utils/functions');
 const db = require('../module/database/db');
-const { actionsLogger, ordersLogger, errorLogger } = require('../module/logger');
 const validatorClient = require("../module/input/inputValidatorClient.js");
 const localizationService = require('../module/localization/LocalizationService');
 
@@ -45,6 +44,7 @@ routerClient.post('/userLogin/', async(req, res) => {
         const loggedUserDetails = await db.dbGetClientDetailsById(id);
         if (!loggedUserDetails.length) return res.status(404).json({ error: 'User not found' });
         const user = loggedUserDetails[0];
+        await db.dbRecordKioskLogin({ id, name: user.name, nick: user.nick });
         const messages = getMessages(req);
         const response = {
             'id': id,
@@ -82,7 +82,6 @@ routerClient.post('/getUserPage/', async(req, res) => {
         let loggedUserDetails = [];
         loggedUserDetails = await db.dbGetClientDetailsById(req.body.id);
         if (loggedUserDetails.length < 1) {
-            console.log("ATTEMPTED INFO FOR INVALID USER ID");
             res.end();
             return;
         };
@@ -115,13 +114,6 @@ routerClient.post('/userAutoLogout/', async(req, res) => {
         const autoLoggedOutUserDetails = await db.dbGetClientDetailsById(id);
         if (!autoLoggedOutUserDetails.length) return res.status(404).json({ error: 'User not found' });
         const user = autoLoggedOutUserDetails[0];
-        // actionsLogger.userAction(`
-        // message: AUTOLOGGEDOUT FROM USER : 
-        // name:${autoLoggedOutUserDetails[0].name}
-        // nick:${autoLoggedOutUserDetails[0].nick}
-        // account:${autoLoggedOutUserDetails[0].account}
-        // `);
-
         const messages = getMessages(req);
         activeClientLogins.delete(req.sessionID);
         const response = {
@@ -161,16 +153,7 @@ routerClient.post('/changeNick/', validatorClient(), async(req, res) => {
         };
 
         let newUserNickNameResults = await db.dbChangeNickById(newNick, id);
-        console.log(messages.client[0].clientChangeNickOk + '' + newNick)
         res.json({ 'errorClient': messages.client[0].clientChangeNickOk + newNick });
-        actionsLogger.userAction(`
-        message: CHANGE NICKNAME OF USER : 
-        id: ${req.body.id} ,
-        name:${existingUserDetails[0].name},
-        nick:${existingUserDetails[0].nick},
-        account:${existingUserDetails[0].account}
-        TO NEW NICKNAME: ${newNick}
-        `);
         return;
     } catch (err) {
         console.error("Error in changeNick:", err);
@@ -189,7 +172,6 @@ routerClient.post('/requestOrderPage/', async(req, res) => {
             if (orderData[i][1] < 0 ||
                 orderData[i][1] > 99 ||
                 !Number.isInteger(orderData[i][1])) {
-                console.log("ERROR WITH ITEMS QUANTITY");
                 res.send(JSON.stringify({ 'errorClient': messages.error[0].orderQuantity }));
                 res.end();
                 return;
@@ -231,8 +213,6 @@ routerClient.post('/requestOrderPage/', async(req, res) => {
 routerClient.post('/placeOrder/', async function(req, res) {
     try {
         if (!req.body.order && !req.body.userId) { res.end(); return; };
-        var orderTime = new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
-        orderTime = orderTime.slice(0, 19).replace('T', ' ');
         let orderData = Object.entries(req.body.order);
         let userId = req.body.userId;
         let orderInfo = '';
@@ -244,16 +224,7 @@ routerClient.post('/placeOrder/', async function(req, res) {
         };
         let loggedUserDetails = [];
         loggedUserDetails = await db.dbGetClientDetailsById(userId);
-        let orderResult;
-        orderResult = await db.dbInsertOrderToOrders(orderTime, userId, orderInfo, orderPriceSum);
-        let orderClient;
-        orderClient = await db.dbInsertOrderToClient(orderTime, userId, orderPriceSum);
-        ordersLogger.order(`
-            time: ${orderTime} 
-            user: ${userId} 
-            sum: ${orderPriceSum} 
-            contains: ${orderInfo}
-            `);
+        await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum);
         const messages = getMessages(req);
         let orderResponse = `
         ${messages.client[0].orderResponse1}
@@ -300,10 +271,6 @@ routerClient.post('/deleteLastOrderConfirm/', async(req, res) => {
             'account': loggedUserDetails[0].account
         });
         loggedUserDetails = JSON.parse(loggedUserDetails);
-        ordersLogger.orderDelete(`
-        user: ${userId} 
-        contains: ${orderInfo.info}
-        `);
         const messages = getMessages(req);
         let deleteOrderConfirmPage = require("../module/html/content/orderDeleteConfirm");
         let html = JSON.stringify(deleteOrderConfirmPage.buildHtml(messages.client[0], messages.ui[0], loggedUserDetails, orderInfo));
@@ -346,20 +313,10 @@ routerClient.post('/getDisplayInfo/', async(req, res) => {
 });
 
 routerClient.get('/windowIsOpen/', async(req, res) => {
-    var funcTime = new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
-    // actionsLogger.userAction(`
-    // time: ${funcTime} 
-    // "WINDOW IS OPEN"
-    // `);    
     res.end();
 });
 
 routerClient.get('/windowIsClose/', async(req, res) => {
-    var funcTime = new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
-    // actionsLogger.userAction(`
-    // time: ${funcTime} 
-    // "WINDOW IS CLOSE"
-    // `);    
     res.end();
 });
 

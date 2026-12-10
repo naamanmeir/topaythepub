@@ -19,6 +19,7 @@
                 <button class="manageNavBtn is-active" data-target="products"
                     onclick="navtab('products', this)">מוצרים</button>
                 <button class="manageNavBtn" data-target="clients" onclick="navtab('clients', this)">משתמשים</button>
+                <button class="manageNavBtn" data-target="personalSettings" onclick="navtab('personalSettings', this)">אפליקציה אישית</button>
                 <button class="manageNavBtn" data-target="shopTheme" onclick="navtab('shopTheme', this)">עיצוב
                     חנות</button>
                 <button class="manageNavBtn" data-target="data" onclick="navtab('data', this)">נתונים</button>
@@ -141,7 +142,7 @@
                 <p id="messageTerminals" role="status" aria-live="polite">טוען מסופים מחוברים...</p>
                 <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
             </div>
-            <p class="hintText">מספר חיבורי החנות; ייתכנו כמה חיבורים מאותו מסוף.</p>
+            <p class="hintText">חיבורי חנות ואפליקציה אישית הזמינים לשליחת הודעות; ייתכנו כמה חיבורים מאותו מכשיר.</p>
 
             <details class="staff-section" id="broadcastSection">
                 <summary>הודעה ללקוחות</summary>
@@ -151,7 +152,7 @@
                     <div class="broadcastCount"><span id="broadcastCount">0</span>/2000</div>
                     <fieldset class="broadcastAudience">
                         <legend>נמענים</legend>
-                        <label><input type="radio" name="broadcastAudience" value="loggedIn" checked> כל מסופי החנות המחוברים</label>
+                        <label><input type="radio" name="broadcastAudience" value="loggedIn" checked> כל חיבורי החנות והאפליקציה האישית</label>
                         <label><input type="radio" name="broadcastAudience" value="selected"> בחירה ידנית</label>
                     </fieldset>
                     <div id="broadcastPicker" class="broadcastPicker" hidden>
@@ -167,6 +168,47 @@
                         <span id="broadcastStatus" role="status" aria-live="polite"></span>
                     </div>
                 </form>
+            </details>
+
+            <details class="staff-section" id="personalAutomationsSection">
+                <summary>הודעות אישיות אוטומטיות</summary>
+                <p class="hintText">הודעות נשלחות למשתמשים רשומים שאינם חסומים. מונים מתחילים עם הפעלת המערכת החדשה; שעות לפי שעון ירושלים.</p>
+                <div id="personalAutomationsList"></div>
+                <form id="personalAutomationForm" class="botConfigGrid">
+                    <fieldset id="personalAutomationFields" class="botConfigGrid" disabled>
+                    <label class="botConfigField">שם הכלל <input name="name" maxlength="100" required></label>
+                    <label class="botConfigField">אירוע
+                        <select name="trigger"></select>
+                    </label>
+                    <div id="personalAutomationThreshold" hidden>
+                        <label class="botConfigField">מספר כניסות או הזמנות
+                            <input name="threshold" type="number" min="1" max="1000000000" step="1">
+                        </label>
+                    </div>
+                    <div id="personalAutomationSchedule" hidden>
+                        <label class="botConfigField">שעה (ירושלים) <input name="time" type="time"></label>
+                        <fieldset><legend>ימי שליחה</legend>
+                            <label><input type="checkbox" name="days" value="0" checked> א׳</label>
+                            <label><input type="checkbox" name="days" value="1" checked> ב׳</label>
+                            <label><input type="checkbox" name="days" value="2" checked> ג׳</label>
+                            <label><input type="checkbox" name="days" value="3" checked> ד׳</label>
+                            <label><input type="checkbox" name="days" value="4" checked> ה׳</label>
+                            <label><input type="checkbox" name="days" value="5" checked> ו׳</label>
+                            <label><input type="checkbox" name="days" value="6" checked> שבת</label>
+                        </fieldset>
+                    </div>
+                    <label class="botConfigField">תוכן ההודעה <textarea name="message" maxlength="1000" required></textarea></label>
+                    <div><p class="hintText">משתנים זמינים לאירוע הנבחר (לחצו להוספה):</p>
+                        <div id="personalAutomationVariables" class="row"></div>
+                    </div>
+                    <label><input name="enabled" type="checkbox" checked> הכלל פעיל</label>
+                    <div class="row">
+                        <button class="green" type="submit">שמירת כלל</button>
+                        <button type="button" id="personalAutomationCancel">כלל חדש</button>
+                    </div>
+                    </fieldset>
+                </form>
+                <p id="personalAutomationsStatus" role="status" aria-live="polite"></p>
             </details>
 
             <details class="staff-section" id="forumMessagesSection" open>
@@ -420,7 +462,7 @@
             <details class="staff-section" open>
                 <summary>מסופים וחיבורים — <span id="connectedShopTerminals" role="status" aria-live="polite">טוען מסופים מחוברים...</span></summary>
                 <p id="connectedTerminals" role="status" aria-live="polite"></p>
-                <p class="hintText">חיבורי אירועים פעילים אינם בהכרח מסופים ייחודיים. הספירה מתעדכנת כל 20 שניות בזמן שמסך הניהול או ההודעות פתוח.</p>
+                <p class="hintText">ספירת החנות והאישי כוללת חיבורים הזמינים לשליחת הודעות; חיבורי אירועים פעילים כוללים גם דפים אחרים. ייתכנו כמה חיבורים מאותו מכשיר. הנתונים מתעדכנים כל 20 שניות בזמן שמסך הניהול או ההודעות פתוח.</p>
                 <div class="row">
                     <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
                     <button type="button" onclick="refreshAllClients()">טען מחדש את כל המסופים</button>
@@ -451,6 +493,14 @@
                     <span id="systemStatus" role="status" aria-live="polite"></span></div>
                 <p class="hintText">תמונת מצב של תהליך השרת והמחשב המארח. שטח הדיסק מתייחס למערכת הקבצים של האפליקציה.</p>
                 <dl class="statusGrid" id="systemMetrics"></dl>
+            </details>
+            <details class="staff-section" id="auditSection">
+                <summary>יומן פעולות</summary>
+                <p class="hintText">פעולות ובקשות שהסתיימו, כולל קוד התגובה. קוד תקין אינו מבטיח שהפעולה הושלמה.</p>
+                <button type="button" id="auditRefresh">רענון יומן</button>
+                <ul id="auditEntries" class="currentActivityList"></ul>
+                <button type="button" id="auditMore" hidden>טעינת פעולות קודמות</button>
+                <p id="auditStatus" role="status" aria-live="polite"></p>
             </details>
             <details class="staff-section">
             <summary>Console</summary>
@@ -562,6 +612,147 @@
 
         </div>
 
+        <div class="content column manage page" id="personalSettings">
+            <p2>הגדרות האפליקציה האישית</p2>
+            <nav class="personalSubnav" id="personalSubnav" aria-label="ניווט הגדרות אישיות">
+                <button type="button" class="is-active" data-personal-target="links" aria-pressed="true">קישורי הרשמה</button>
+                <button type="button" data-personal-target="users" aria-pressed="false">משתמשים</button>
+                <button type="button" data-personal-target="general" aria-pressed="false">הגדרות כלליות</button>
+            </nav>
+            <div class="personalPanels">
+            <details class="staff-section" data-personal-tab="links" id="personalInviteSection" open>
+                <summary>יצירת קישור הרשמה אישי</summary>
+                <p class="hintText">הקישור חד־פעמי ואינו מאמת זהות. יש לשלוח אותו בפרטיות למשתמש הנבחר.</p>
+                <div class="floatingPick">
+                    <label class="botConfigField">בחירת משתמש לפי שם או כינוי
+                        <input id="personalInviteSearch" type="search" maxlength="99" autocomplete="off">
+                    </label>
+                    <div id="personalInviteResults" class="floatingResults"></div>
+                </div>
+                <p class="hintText">יש להקליד לפחות שתי אותיות ולבחור משתמש מתוצאות החיפוש.</p>
+                <div class="personalInlineForm">
+                    <label class="botConfigField">תוקף הקישור בשעות (1–720)
+                        <input id="personalInviteHours" type="number" min="1" max="720" step="1" value="24" required>
+                    </label>
+                    <button id="personalInvite" class="green" type="button" disabled>יצירת קישור</button>
+                </div>
+                <div class="personalInlineForm">
+                    <label class="botConfigField">קישור להעתקה ולשליחה
+                        <input id="personalInviteLink" readonly>
+                    </label>
+                    <button id="personalCopyInvite" type="button">העתקת הקישור</button>
+                </div>
+                <p id="personalInviteStatus" role="status" aria-live="polite"></p>
+            </details>
+            <details class="staff-section" id="personalCustomerSection" data-personal-tab="users">
+                <summary>הגדרות למשתמש מסוים</summary>
+                <div class="floatingPick">
+                    <label class="botConfigField" for="personalCustomerSearch">חיפוש שם או כינוי
+                        <input id="personalCustomerSearch" type="search" maxlength="99" autocomplete="off">
+                    </label>
+                    <div id="personalCustomerResults" class="floatingResults"></div>
+                </div>
+                <div id="personalCustomerPanel" hidden>
+                    <h3 id="personalCustomerName" class="personalCustomerTitle"></h3>
+                    <section class="personalCard">
+                    <h4>פרטי לקוח</h4>
+                    <p class="hintText">שם, כינוי ומספר חשבון משותפים למסוף ולחשבונאות. שינויים כאן משפיעים גם עליהם.</p>
+                    <form id="personalCustomerDetails" class="botConfigGrid">
+                        <label class="botConfigField">שם <input name="name" maxlength="99" required></label>
+                        <label class="botConfigField">כינוי <input name="nick" maxlength="99" required></label>
+                        <label class="botConfigField">מספר חשבון <input name="account" type="number" min="0" max="2147483647" required></label>
+                        <button class="green" type="submit">שמירת פרטי לקוח משותפים</button>
+                    </form>
+                    </section>
+                    <section class="personalCard">
+                    <h4>גישה והערות</h4>
+                    <form id="personalCustomerPolicy" class="botConfigGrid">
+                        <label class="personalCheck"><input name="blocked" type="checkbox"> חסימת גישה לאפליקציה האישית וניתוק החיבורים</label>
+                        <label class="botConfigField">הערות למנהלים בלבד <textarea name="notes" maxlength="4000"></textarea></label>
+                        <button class="green" type="submit">שמירת הגדרות אישיות</button>
+                    </form>
+                    </section>
+                    <section class="personalCard">
+                    <h4>מוצרים אישיים</h4>
+                    <label class="personalCheck"><input id="personalAllProducts" type="checkbox"> כל מוצרי החנות הזמינים (כולל מוצרים חדשים)</label>
+                    <div id="personalProducts" class="personalProductList"></div>
+                    <button id="personalSaveProducts" class="green" type="button">שמירת מוצרים</button>
+                    </section>
+                    <section class="personalCard">
+                    <h4>הודעות אישיות</h4>
+                    <form id="personalMessageForm" class="personalInlineForm">
+                        <label class="botConfigField" for="personalMessage">הודעה למשתמש
+                            <textarea id="personalMessage" maxlength="1000" required></textarea>
+                        </label>
+                        <button class="green" type="submit">שליחת הודעה</button>
+                    </form>
+                    <ul id="personalMessages" class="personalMessageList"></ul>
+                    </section>
+                    <section class="personalCard personalDanger">
+                    <h4>פעולות רגישות</h4>
+                    <div class="personalActions">
+                        <button id="personalResetCustomer" type="button">התנתקות מכל המכשירים של המשתמש</button>
+                        <button id="personalDeleteCustomer" class="red" type="button">מחיקת המשתמש מהאפליקציה האישית</button>
+                    </div>
+                    <p class="hintText">המחיקה מסירה את ההרשמה, ההודעות והגדרות המוצרים האישיות ומנתקת את המכשירים. לקוח החנות וההזמנות נשארים, ואפשר לשלוח קישור הרשמה חדש.</p>
+                    </section>
+                </div>
+                <p id="personalCustomerStatus" role="status" aria-live="polite"></p>
+            </details>
+            <form id="personalSettingsForm" data-personal-tab="general" hidden>
+                <details class="staff-section" open>
+                    <summary>גישה והתנהגות</summary>
+                    <div class="botConfigGrid">
+                        <label class="personalCheck"><input type="checkbox" name="enabled"> הפעלת האפליקציה האישית</label>
+                        <label class="personalCheck"><input type="checkbox" name="orderingEnabled"> הפעלת הזמנות אישיות</label>
+                        <label class="botConfigField">משך חוסר פעילות לפני התנתקות (ימים, 1–365) <input name="sessionDays" type="number" min="1" max="365" required></label>
+                    </div>
+                </details>
+                <details class="staff-section" open>
+                    <summary>טקסטים בדף ההרשמה ובאפליקציה</summary>
+                    <p class="hintText">שדה ריק לא יוצג. כל טקסט זמין בעברית ובאנגלית.</p>
+                    <div class="botConfigGrid">
+                        <label class="botConfigField">ברכת פתיחה בעברית <textarea name="welcomeHeadingHe" maxlength="1000"></textarea></label>
+                        <label class="botConfigField">ברכת פתיחה באנגלית <textarea name="welcomeHeadingEn" maxlength="1000"></textarea></label>
+                        <label class="botConfigField">כותרת דף ההרשמה בעברית <textarea name="welcomeTitleHe" maxlength="1000"></textarea></label>
+                        <label class="botConfigField">כותרת דף ההרשמה באנגלית <textarea name="welcomeTitleEn" maxlength="1000"></textarea></label>
+                        <label class="botConfigField">טקסט פתיחה בעברית <textarea name="welcomeHe" maxlength="1000"></textarea></label>
+                        <label class="botConfigField">טקסט פתיחה באנגלית <textarea name="welcomeEn" maxlength="1000"></textarea></label>
+                        <label class="botConfigField">הודעה קבועה לכולם בעברית <textarea name="announcementHe" maxlength="1000"></textarea></label>
+                        <label class="botConfigField">הודעה קבועה לכולם באנגלית <textarea name="announcementEn" maxlength="1000"></textarea></label>
+                    </div>
+                </details>
+                <details class="staff-section" open>
+                    <summary>עיצוב</summary>
+                    <div class="botConfigGrid">
+                        <label class="personalCheck"><input type="checkbox" name="useCustomColors"> שימוש בצבעים אישיים במקום עיצוב ברירת המחדל של החנות</label>
+                        <label class="botConfigField">צבע ראשי <input name="primaryColor" type="color"></label>
+                        <label class="botConfigField">צבע רקע <input name="backgroundColor" type="color"></label>
+                    </div>
+                </details>
+                <div class="personalSaveBar"><button class="green" type="submit">שמירת הגדרות</button></div>
+            </form>
+            <p id="personalSettingsStatus" data-personal-tab="general" role="status" aria-live="polite"></p>
+            <details class="staff-section personalDanger" data-personal-tab="general">
+                <summary>התנתקות מכל המכשירים האישיים</summary>
+                <p class="hintText">מתנתק רק מהאפליקציה האישית; חשבונות הצוות והמסוף אינם מושפעים.</p>
+                <button id="personalResetAll" type="button">התנתקות כולם</button>
+            </details>
+            <details class="staff-section" id="personalRegisteredSection" data-personal-tab="users">
+                <summary>משתמשים רשומים באפליקציה האישית</summary>
+                <p class="hintText">פעיל לאחרונה: אפליקציה גלויה שדיווחה בשתי הדקות האחרונות. מספר המכשירים הוא מספר חיבורים, לא בהכרח מכשירים פיזיים. הרשמות ישנות שיצאו מהחשבון אינן ניתנות לשחזור.</p>
+                <button type="button" id="personalRefreshRegistered">רענון רשימה</button>
+                <p id="personalRegisteredStatus" role="status" aria-live="polite"></p>
+                <div class="report-table-scroll personalRegisteredScroll">
+                    <table>
+                        <thead><tr><th>שם</th><th>הרשמה</th><th>פעילות אחרונה</th><th>חיבורים / פעילים לאחרונה</th><th>מצב</th><th></th></tr></thead>
+                        <tbody id="personalRegisteredList"></tbody>
+                    </table>
+                </div>
+            </details>
+            </div>
+        </div>
+
         <div class="content column manage page" id="chatbot">
             <p2>הגדרות אוטומטים</p2>
             <p class="hintText">השינויים יחולו על בקשות חדשות. מפתחות קיימים אינם מוצגים.</p>
@@ -616,6 +807,10 @@
             <script src="/js/bot-config.js"></script>
             <script src="/js/manage-status.js"></script>
             <script src="/js/broadcast.js"></script>
+            <script src="/js/personal-manage.js"></script>
+            <script src="/js/personal-tabs.js"></script>
+            <script src="/js/manage-tabs.js"></script>
+            <script src="/js/personal-automations.js"></script>
             <script src="/js/script-manage.js"></script>
             <script src="/js/admin-live.js"></script>
 

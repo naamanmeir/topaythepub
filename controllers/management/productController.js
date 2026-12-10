@@ -30,7 +30,6 @@ async function getAllProducts(req, res, next) {
 async function insertProduct(req, res, next) {
     try {
         const newItem = JSON.parse(req.params.data);
-        console.log("APP: ADD NEW PRODUCTS: " + newItem);
         
         const response = await db.dbInsertProduct(newItem);
         
@@ -51,7 +50,6 @@ async function editProduct(req, res, next) {
     try {
         const newData = req.params.data;
         const newArray = newData.split(',');
-        console.log("APP: EDIT PRODUCT" + newArray);
         
         const response = await db.dbEditProduct(newArray);
         
@@ -71,7 +69,6 @@ async function editProduct(req, res, next) {
 async function deleteProduct(req, res, next) {
     try {
         const productID = JSON.parse(req.params.data);
-        console.log("APP: DELETE PRODUCT: " + productID);
         
         const response = await db.dbDeleteProduct(productID);
         
@@ -119,7 +116,7 @@ async function uploadItemImage(req, res, next) {
         
         form.parse(req, function (err, fields, files) {
             if (err) {
-                console.log(err);
+                console.error(err);
                 return res.status(500).send('Upload failed');
             }
             
@@ -131,7 +128,7 @@ async function uploadItemImage(req, res, next) {
             
             fs.rename(newName, originalName, function(err) {
                 if (err) {
-                    console.log(err);
+                    console.error(err);
                     return res.status(500).send('File rename failed');
                 }
                 res.redirect('/manage');
@@ -149,7 +146,6 @@ async function uploadItemImage(req, res, next) {
  */
 function renameFileIfExist(file) {
     if (fs.existsSync(file)) {
-        console.log("File exists, renaming...");
         const fileNameDir = path.parse(file).dir;
         const fileNameBase = path.parse(file).name;
         const fileNameExt = path.parse(file).ext;

@@ -2,6 +2,9 @@
 
 ## Purpose
 Controllers handle the HTTP request/response logic for each functional area. They act as the bridge between routers (which define routes) and services (which contain business logic).
+The currently mounted routes are documented in the
+[project specification](../docs/PROJECT_SPEC.md); these controllers are not
+the active handlers unless explicitly mounted.
 
 ## Structure
 
@@ -33,7 +36,9 @@ Controllers should:
 - ✅ Extract and validate request data
 - ✅ Call appropriate service methods
 - ✅ Handle response formatting
-- ✅ Log important actions
+- ✅ Use the shared [action audit API](../docs/PROJECT_SPEC.md#action-auditing).
+  Mounted HTTP mutation requests are already logged by middleware; do not
+  duplicate them in controllers.
 - ✅ Handle errors appropriately
 
 Controllers should NOT:
@@ -90,7 +95,6 @@ async function create(itemData) {
 ## Hebrew Support
 All controllers must maintain full Hebrew (עברית) support for:
 - Error messages
-- Log entries
 - Response data
 - File names (reports)
 
@@ -102,5 +106,6 @@ When refactoring a router:
 - [ ] Update router to import controller functions
 - [ ] Keep original route order
 - [ ] Test all endpoints
+- [ ] Keep action auditing through the shared middleware or `recordAction`
 - [ ] Update documentation
 - [ ] Remove old code once verified

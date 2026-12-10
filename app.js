@@ -27,8 +27,7 @@ const rateLimitMain = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     handler: function(req, res) {
-        console.log(getTime());
-        console.log("--------RATE LIMIT---------");
+        errorLogger.error('Rate limit exceeded');
         return res.end();
     }
 });
@@ -40,7 +39,9 @@ const sessionClassMW = require("./module/session/sessionClass.js");
 const validatorClient = require("./module/input/inputValidatorClient.js");
 const clientEvents = require('./routes/router_client_events');
 // const rateLimitMiddle = require("./module/input/inputThresh.js");
-const { errorLogger, clientLogger, actionsLogger, ordersLogger } = require('./module/logger');
+const { errorLogger } = require('./module/logger');
+const auditLog = require('./module/tools/auditLog');
+const personalAutomationScheduler = require('./module/tools/personalAutomationScheduler');
 
 const localizationService = require('./module/localization/LocalizationService');
 let messagesJson = localizationService.getMessages();
@@ -57,6 +58,7 @@ const routerApp = require('./routes/router_app');
 const routerMessageBoard = require('./routes/router_messageBoard');
 const routerRemoteMessageBoard = require('./routes/router_messageRemote');
 const imageShare = require('./routes/router_imageShare');
+const routerPersonal = require('./routes/router_personal');
 const appPackage = require('./package.json');
 
 
@@ -101,7 +103,23 @@ const sqlSessionStoreOptions = {
 const sessionStore = new sqlStore(sqlSessionStoreOptions);
 app.locals.sessionStore = sessionStore;
 
-app.use(sessions({
+app.use('/personal', sessions({
+    name: 'pub.personal.sid',
+    secret: ACCESS_TOKEN_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    rolling: true,
+    store: sessionStore,
+    cookie: {
+        path: '/personal',
+        secure: 'auto',
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: 365 * 24 * 60 * 60 * 1000
+    }
+}));
+
+const staffSession = sessions({
     name: SESSION_NAME,
     userid: `userId`,
     sessionid: ``,
@@ -116,13 +134,18 @@ app.use(sessions({
         httpOnly: true,
         maxAge: COOKIE_EXPIRATION
     }
-}));
+});
+app.use((req, res, next) => {
+    if (req.path === '/personal' || req.path.startsWith('/personal/')) return next();
+    return staffSession(req, res, next);
+});
+
+app.use(auditLog.middleware);
 
 app.get('/lang/:lang', (req, res) => {
     const lang = req.params.lang;
     if (['he', 'en'].includes(lang)) {
         req.session.lang = lang;
-        console.log(`Language switched to: ${lang}`);
     }
     const referer = req.get('Referer');
     if (referer) {
@@ -133,9 +156,7 @@ app.get('/lang/:lang', (req, res) => {
 });
 
 if (!production) {
-    sessionStore.onReady().then(() => {
-        console.log('MySQLStore ready');
-    }).catch(error => {
+    sessionStore.onReady().catch(error => {
         console.error(error);
     });
 };
@@ -159,7 +180,6 @@ app.use(
 app.use(rateLimitMain);
 
 var now = new Date();
-console.log("System Startup Time : " + Date());
 
 app.use('/shared-image', imageShare.publicRouter);
 app.use('/forum-image-share', sessionClassMW(120), imageShare.shareRouter);
@@ -188,6 +208,7 @@ function getSimpleTime() {
 async function dbInit() {
     try {
         await db.dbInitSchema();
+        personalAutomationScheduler.start();
     } catch (err) {
         console.error("database init failed. exiting now...");
         process.exit(1);
@@ -198,12 +219,6 @@ dbInit();
 //------------------------------USER SESSION-------------------------------------//
 app.get('/', async(req, res) => {
     if (!req || req == null) { res.sendStatus(401).end(); };
-    const clientIp = req.headers['x-forwarded-for'];
-    console.log(`LOGIN PAGE REQUEST FROM ${clientIp}`);
-    clientLogger.clientAttempted(`
-  LOGIN ATTEMPT FROM ${clientIp}
-  `);
-
     if (sessionClassMW.hasValidSession(req.session)) {
         res.redirect(Number(req.session.userclass) > 100 ? '/remoteMboard/' : '/app');
         return;
@@ -216,32 +231,23 @@ app.get('/', async(req, res) => {
 });
 
 app.get("/login", async(req, res) => {
-    console.log("LOGIN PAGE");
-    const clientIp = req.headers['x-forwarded-for'];
     res.render('login.ejs', {
         message: messageUi.loginMessage
     });
 });
 
 app.post("/login", async(req, res, next) => {
-    
-    const clientIp = req.headers['x-forwarded-for'];
+    req.auditOutcome = 'denied';
     if (!req.body || typeof req.body.username !== 'string' || typeof req.body.password !== 'string' ||
         !req.body.username || !req.body.password) {
         res.redirect('/login');
-        clientLogger.clientAttempted(`
-    LOGIN ATTAMPTED WITH NO DETAILS
-    IP: ${clientIp}
-    `);
         return;
     }
     if (!validator.isAlphanumeric(req.body.username)) {
-        console.log("USERNAME NOT VALID");
         res.redirect('/login?' + querystring.stringify({ message: 'username invalid' }));
         return;
     }
     if (!validator.isAlphanumeric(req.body.password)) {
-        console.log("PASSWORD NOT VALID");
         res.redirect('/login?' + querystring.stringify({ message: 'password invalid' }));
         return;
     }
@@ -258,24 +264,12 @@ app.post("/login", async(req, res, next) => {
 });
 
 async function loginAction(req, res, reply, user, remoteBoard = false, onSuccess) {
-    const clientIp = req.headers['x-forwarded-for'];
-    console.log(req.baseUrl);
     if (reply[0] == 0) {
-        // console.log("LOGIN ATTAMPTED WITH WRONG USERNAME");
-        clientLogger.clientAttempted(`
-    LOGIN ATTAMPTED WITH WRONG USERNAME
-    IP: ${clientIp}
-    `);
         const query = querystring.stringify({ "message": "username invalid" });
         res.redirect('/login?' + query);
         return;
     } // WRONG USER
     if (reply[0] == 1) {
-        // console.log("LOGIN ATTAMPTED WITH WRONG PASSWORD");
-        clientLogger.clientAttempted(`
-    LOGIN ATTAMPTED WITH WRONG PASSWORD
-    IP: ${clientIp}
-    `);
         const query = querystring.stringify({ "message": "password invalid" });
         res.redirect('/login?' + query);
         return;
@@ -291,14 +285,15 @@ async function loginAction(req, res, reply, user, remoteBoard = false, onSuccess
     req.session.userid = user;
     req.session.userclass = Number(userClass);
     req.session.sessionid = Number(sessionId);
+    req.auditOutcome = 'authenticated';
     res.redirect(remoteBoard || Number(userClass) > 100 ? '/remoteMboard/' : '/app');
 };
 
 async function temporaryLogin(req, res, next, user, password, remoteBoard) {
+    req.auditOutcome = 'denied';
     try {
         const token = req.query.token;
         if (typeof token !== 'string' || !token || !await db.dbFindToken(token)) {
-            console.log("FAILED TOKEN ON TEMPORARY LOGIN LINK");
             return res.status(400).send(messageUi.createQrToRemoteBoardLinkExpired);
         }
         if (!user || !password) {
@@ -327,16 +322,9 @@ app.get('/tempLoginToApp', (req, res, next) => {
 app.get("/logout", async(req, res, next) => {
     if (req.session == null) { res.redirect('/login'); return; }
     try {
-        const clientIp = req.headers['x-forwarded-for'];
         if (req.session.sessionid != null) {
             await db.removeSession(req.session.sessionid);
         }
-        console.log(`USER ${req.session.userid} HAS LOGGED OUT`);
-        clientLogger.clientLogout(`
-  CLIENT: ${req.session.userid}  
-  SESSION ID: ${req.session.sessionid}
-  CLIENT IP: ${clientIp}
-  `);
         req.session.destroy(error => {
             if (error) return next(error);
             res.redirect('/login');
@@ -347,6 +335,7 @@ app.get("/logout", async(req, res, next) => {
 });
 
 // ------------------------ ROUTERS ----------------------- //
+app.use('/personal', routerPersonal);
 app.use('/secretadminpanel', sessionClassMW(0), routerAdmin);
 app.use('/manage', sessionClassMW(50), routerManage);
 app.use('/accountant', sessionClassMW(75), routerAccountant);
@@ -376,6 +365,5 @@ let dataSource = 0;
 const updateDataSource = () => {
         const delta = Math.random();
         dataSource += delta;
-        console.log(dataSource);
     }
     // setInterval(() => updateDataSource(), 5000);

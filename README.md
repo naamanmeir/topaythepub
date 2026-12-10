@@ -28,6 +28,96 @@ connection for orders and other live data.
 The browser favicon is served publicly at `/favicon.ico` from
 `public/favicon.ico`, including before sign-in.
 
+## Personal phone mode
+
+Open `/personal/` over HTTPS and search for a customer already in the pub list.
+After confirming the name, the phone stays signed in until logout, session
+revocation, browser-data removal or the configured inactivity limit (one year
+by default). Install it separately using the app's install button, or on iPhone
+using Share > Add to Home Screen. An internet connection is required.
+
+Name selection is not identity verification: anyone can choose another person's
+name, place orders, view their order history, change their nickname and delete
+their last order. Personal users also have full access to the shared forum,
+including posting, pinning and deleting posts. Staff system posts and
+staff-login QR commands remain unavailable in personal mode. Do not treat personal mode as
+secure authentication. Language is stored on the device. Orders use
+current server prices, and a pending order can be retried safely after a
+connection failure. The startup schema creates an
+`<orders table>_personal_requests` table to retain retry identifiers; keep it
+with the orders database and backups. Personal ordering requires InnoDB
+customer, orders, request, settings, profile and directory tables; otherwise orders are
+rejected.
+
+Managers (class 50 or lower) can open **אפליקציה אישית** in Management to
+enable or pause access and orders; change the inactivity
+limit, colors, registration welcome, title and introduction text in Hebrew and
+English, and announcement; manage targeted messages and
+product lists; or revoke all personal sessions or one customer's sessions.
+The personal app uses the main shop's ordering layout, selected theme and background.
+Managers can enable separate personal colors;
+previously customized personal colors remain enabled.
+Registration welcome text is empty by default.
+The selected customer is shown in a read-only field; language, install and logout
+are in the side menu. Select a product to add it, or select its count to remove one.
+Product changes arrive through the same live notifications as the kiosk.
+Unchanged cart items remain selected; price changes or unavailable items close
+the review so the customer can check the order again.
+Stored personal messages appear one at a time in the main app's popup on refresh
+or within 30 seconds in a visible personal app. Dismissal marks a message read
+for the account, including on other devices; existing messages start unread.
+Connected personal apps also appear as terminals for live manager broadcasts,
+which are not stored. Announcements refresh within 30 seconds. Restrictions apply to new orders server-side. An unrestricted
+customer sees all currently available products, including newly added ones.
+Revocation takes effect on the next personal API request.
+
+The manager panel lists registered customers, their registration date when
+known, last recorded activity, signed-in sessions and sessions active in the
+last two minutes. Presence is approximate: only a visible app checks in every
+30 seconds. Multiple sessions do not necessarily represent different physical
+devices. Existing valid sessions are added when the list is opened or they next
+check in; their original registration date is unknown, and earlier logged-out
+registrations cannot be recovered. The list persists after logout.
+Managers can block personal access, add manager-only notes, and edit a customer's
+name, nickname and account number. These customer fields are shared with the
+kiosk and accounting. Blocking revokes existing personal sessions and prevents
+new personal registrations and orders; it does not block the kiosk.
+**Delete user** removes only the personal registration: it disconnects all devices,
+clears personal messages, pending links, counters and product settings, and lets
+the customer register again with a new link. The kiosk customer, orders, block
+state and manager notes are kept.
+
+Under **Messages → Automatic personal messages**, managers can add, edit,
+enable or delete rules. Triggers include first personal registration, an exact
+login count, every order, every multiple of an order count, and selected days
+and times. An enabled welcome rule is created on first setup. The editor lists
+and inserts the variables available for each trigger.
+
+Counts start at zero when this version is installed. Logins count kiosk
+customer selections and personal sign-ins; orders count kiosk, personal and
+WhatsApp orders. Activity is counted for all customers, but private messages
+are sent only to registered, unblocked personal customers. Deleting or
+archiving orders does not reduce the count. Scheduled rules use
+`Asia/Jerusalem`, send to registered, unblocked customers at delivery time, and
+catch up every missed occurrence after downtime. Changing a schedule or
+re-enabling a rule starts its schedule from that change. A nonexistent local
+time during the spring clock change is skipped; a repeated time is sent once.
+Historical registrations that could
+not be recovered may be considered new.
+
+In the first section of Personal settings, a manager searches for and selects
+an existing customer, chooses a link lifetime in hours (1–720, default 24),
+then generates, copies and sends the link privately. The recipient opens it and
+confirms the displayed name; no password is needed. Each link works once and cannot be used after expiry or
+while personal mode is disabled. Previously generated links keep their original
+expiry. Expiration does not end an established session; existing sessions remain
+connected subject to the configured inactivity limit and revocation.
+A link is a bearer credential, not proof of identity: anyone holding it can
+sign in as that customer. If registration fails after a link is consumed,
+create a new link. Restart the app (or run
+`npm run init-db`) to create the personal settings, profile, invitation,
+message, automation, counter and directory tables; back them up with the orders database.
+
 ## Sharing forum images
 
 Signed-in forum users can long-press an image and choose **Share image**.
@@ -48,6 +138,39 @@ images so they can be removed, and missing saved background images are skipped.
 Restoring a file makes it available again on the next refresh.
 
 ## Management status
+
+The management status tab includes a paginated action log. It records action
+requests, their response status, staff or personal-session identity when known,
+and validated attempted staff usernames on login,
+relevant numeric IDs, and order product IDs and quantities. It does not record passwords, tokens, request bodies,
+or query strings. A successful HTTP status does not guarantee that a legacy
+operation succeeded, and interrupted requests are marked separately. Routine reads
+and presence updates are excluded. Entries
+are stored in `log/audit.jsonl`; retain and protect this file as appropriate.
+Only actions recorded after this feature is enabled appear in this log.
+Writes are queued after the response and are not transactional with database
+changes; a crash or storage failure can leave gaps. Write failures are reported
+on the server console.
+
+All new auditable actions must use the shared audit API in
+[`module/tools/auditLog.js`](module/tools/auditLog.js), not a new logger or a
+legacy action log. HTTP mutations are recorded by the middleware mounted in
+`app.js`; do not log the same request again in its handler. For background or
+other non-HTTP actions, call and await the same API:
+
+```js
+const auditLog = require('../module/tools/auditLog'); // adjust path as needed
+await auditLog.recordAction({
+    action: '/jobs/cleanup', // fixed action name, never user input
+    outcome: 'succeeded',
+    subjectId: 123
+});
+```
+
+The full field contract, error handling, privacy rules, and HTTP exclusions are
+in the [project specification](docs/PROJECT_SPEC.md#action-auditing).
+Operational errors and connection diagnostics remain separate from action
+auditing; do not put credentials or sensitive data in either.
 
 The **ניהול** tab (user class 50 or lower) contains collapsible store, finance,
 terminal, system-information and console sections. Store and system snapshots

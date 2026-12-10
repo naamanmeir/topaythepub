@@ -9,7 +9,6 @@ const { stringify } = require("csv-stringify");
 //------------------------ MAIN ACCOUNTANT PAGE ---------------------//
 
 routerAccountant.get('/', sessionClassMW(75), async function (req, res) {
-    console.log("LOGGED IN TO ACCOUNTANT ON: " + Date());
     res.render('accountant', {})
 });
 
@@ -34,7 +33,6 @@ routerAccountant.post('/getAllData/:data', async (req, res) => {
 routerAccountant.post('/requestReportArchive/:data', async (req, res) => {
     try {
         let tableName = req.params.data;
-        console.log("GETTING ARCHIVE DATA FROM: " + tableName);
         dbData = await db.dbGetDataFromArchiveByDate(tableName);
         res.send(dbData);
     } catch (err) {
@@ -63,7 +61,6 @@ routerAccountant.get('/getListOfArchiveReport/', async (req, res) => {
 //-----------------------WRITE REPORT FILE WITH ORDERS SCHEME---------------------//
 routerAccountant.get('/createFileReportOrders/', async function (req, res) {
     try {
-        console.log("REPORT FILE CREATE ON " + Date())
         let fileDate = new Date();
         var month = fileDate.getMonth();
         month = month + 1;
@@ -137,7 +134,6 @@ routerAccountant.get('/removeOldBackups/', async function (req, res) {
         let removedOldBackups;
         removedOldBackups = await db.dbDeleteOldBackups();
 
-        console.log(removedOldBackups);
 
         res.send(removedOldBackups);
     } catch (err) {
@@ -154,7 +150,6 @@ routerAccountant.get('/resetClientsDataAfterRead/', async function (req, res) {
             let dbBackup;
             let dateObj = new Date().toISOString().substr(0, 19);
             dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
-            console.log("BACKUP TIME: " + dateFormat);
             dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
             const limiter = setTimeout(releaseLimit, 5000);
             // res.send("dbBackup ok at: "+dbBackup);
@@ -163,7 +158,6 @@ routerAccountant.get('/resetClientsDataAfterRead/', async function (req, res) {
         }
         let resetClientsData;
         resetClientsData = await db.dbResetClientOrders();
-        console.log(resetClientsData);
         res.send(resetClientsData);
     } catch (err) {
         console.error("Error in resetClientsDataAfterRead:", err);
@@ -179,7 +173,6 @@ routerAccountant.post('/backupTable/', async (req, res) => {
             let dbBackup;
             let dateObj = new Date().toISOString().substr(0, 19);
             dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
-            console.log("BACKUP TIME: " + dateFormat);
             dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
             const limiter = setTimeout(releaseLimit, 5000);
             res.send("dbBackup ok at: " + dbBackup);

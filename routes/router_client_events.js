@@ -8,10 +8,12 @@ const { randomUUID } = require('node:crypto');
 const forumPresence = require('../module/html/messageBoard/presence');
 
 let clients = [];
+const personalClients = new Set();
+const personalEvents = new Set(['reloadItems', 'reloadPosts', 'reloadPostsNoScroll', 'uiConfig', 'refresh', 'messagesChanged']);
 let heartbeat;
 let eventStatus = 1;
 
-routerClientEvents.get('/status', sessionClassMW(120), (req, res) => res.json({ clients: clients.length }));
+routerClientEvents.get('/status', sessionClassMW(120), (req, res) => res.json({ clients: clients.length + personalClients.size }));
 
 routerClientEvents.get('/', sessionClassMW(120), function (req, res) {    
     res.writeHead(200, {
@@ -73,16 +75,63 @@ routerClientEvents.get('/', sessionClassMW(120), function (req, res) {
 
 routerClientEvents.get('/refreshClients', function (req, res) {
     routerClientEvents.sendEvents("refresh");
+    res.sendStatus(204);
 });
 
 routerClientEvents.sendEvents = function (event) {
     // console.log("SENDING SERVER SIDE EVENT: " + JSON.stringify(event));
     clients.forEach(client => client.res.write(`data: ${JSON.stringify(event)}\n\n`))
+    routerClientEvents.sendPersonalEvent(event);
+};
+
+routerClientEvents.registerPersonal = function (req, res) {
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no'
+    });
+    const client = {
+        id: randomUUID(), customerId: Number(req.personalClient.id),
+        customer: req.personalClient.nick || req.personalClient.name,
+        sessionId: req.sessionID, page: '/personal/', shop: true, personal: true,
+        connectedAt: new Date().toISOString(), res
+    };
+    personalClients.add(client);
+    const heartbeat = setInterval(() => {
+        if (!res.destroyed && !res.writableEnded) res.write(': heartbeat\n\n');
+    }, 15000);
+    heartbeat.unref();
+    const timer = setTimeout(() => res.end(), 30000);
+    timer.unref();
+    const remove = () => {
+        clearTimeout(timer);
+        clearInterval(heartbeat);
+        personalClients.delete(client);
+    };
+    req.on('close', remove);
+    res.on('error', error => {
+        errorLogger.error(`Personal event connection failed: ${error.message}`);
+        remove();
+    });
+    res.write(': connected\n\n');
+};
+
+routerClientEvents.sendPersonalEvent = function (event, clientId = null) {
+    if (!personalEvents.has(event)) return;
+    for (const client of personalClients) {
+        if ((clientId !== null && client.customerId !== clientId) || client.res.destroyed || client.res.writableEnded) continue;
+        try {
+            client.res.write(`data: ${JSON.stringify(event)}\n\n`);
+        } catch (error) {
+            errorLogger.error(`Personal event delivery failed: ${error.message}`);
+        }
+    }
 };
 
 routerClientEvents.getConnectedClients = function () {
-    return clients.map(({ id, user, userClass, page, connectedAt, sessionId, shop }) => ({
-        id, user, userClass, page, connectedAt, sessionId, shop
+    return [...clients, ...personalClients].map(({ id, user, userClass, page, connectedAt, sessionId, shop, personal, customerId, customer }) => ({
+        id, user, userClass, page, connectedAt, sessionId, shop, personal, customerId, customer
     }));
 };
 
@@ -90,7 +139,7 @@ routerClientEvents.getConnectedClients = function () {
 routerClientEvents.sendEventTo = function (event, filter) {
     const payload = `data: ${JSON.stringify(event)}\n\n`;
     let sent = 0;
-    clients.forEach(client => {
+    [...clients, ...personalClients].forEach(client => {
         if (!filter(client) || client.res.destroyed || client.res.writableEnded) return;
         try {
             client.res.write(payload);

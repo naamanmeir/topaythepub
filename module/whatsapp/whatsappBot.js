@@ -1,6 +1,7 @@
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const db = require('../database/db.js');
+const auditLog = require('../tools/auditLog');
 
 class WhatsAppPubBot {
     constructor() {
@@ -53,7 +54,6 @@ class WhatsAppPubBot {
         const messageText = message.body.toLowerCase().trim();
 
         // Log incoming message
-        console.log(`WhatsApp message from ${phoneNumber}: ${messageText}`);
 
         // Main command routing
         switch (true) {
@@ -321,20 +321,12 @@ ${orderSummary}
 
         try {
             // Save order to database
-            const orderTime = new Date().toISOString().slice(0, 19).replace('T', ' ');
-            
-            await db.dbInsertOrderToOrders(
-                orderTime, 
-                orderSession.customerId, 
-                orderSession.orderInfo, 
-                orderSession.totalPrice
-            );
-
-            await db.dbInsertOrderToClient(
-                orderTime, 
-                orderSession.customerId, 
-                orderSession.totalPrice
-            );
+            await db.dbPlaceLegacyOrder(Number(orderSession.customerId), orderSession.orderInfo, orderSession.totalPrice);
+            try {
+                await auditLog.recordAction({ action: '/whatsapp/order', subjectId: Number(orderSession.customerId), outcome: 'succeeded' });
+            } catch (error) {
+                console.error('Unable to audit WhatsApp order:', error);
+            }
 
             // Send success confirmation
             const successText = `
@@ -354,7 +346,6 @@ ${orderSummary}
             await this.client.sendMessage(chatId, successText);
             
             // Log order
-            console.log(`WhatsApp order confirmed: ${orderSession.orderInfo} Total: ${orderSession.totalPrice}₪ Customer: ${orderSession.customerName}`);
             
         } catch (error) {
             console.error('Error confirming order:', error);

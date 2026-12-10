@@ -26,6 +26,7 @@ const allowedImageExts = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.sv
 const rootFolderKey = '__root__';
 
 routerManage.use('/status', statusRouter);
+routerManage.use('/personal', require('./router_personal_manage'));
 
 function listBackgroundImages(dirPath) {
     let results = [];
@@ -76,7 +77,6 @@ function listBackgroundFolders() {
 //---------------------MANAGE MAIN PAGE-----------------------------//
 
 routerManage.get('/', (req, res) => {
-    console.log("MANAGE : " + Date());
     let itemImgArray = functions.itemImgArray();
     let session = req.session;
     res.render('manage', {
@@ -430,10 +430,8 @@ routerManage.post('/getAllData/:data', async (req, res) => {
 
 routerManage.get('/getItemsBought/', async (req, res) => {
     try {
-        console.log("GET ITEMS BOUGHT AT APP: ");
         let itemsBought;
         itemsBought = await db.dbGetItemsBought();
-        console.log(itemsBought);
         res.send(itemsBought);
     } catch (err) {
         console.error("Error in getItemsBought:", err);
@@ -444,7 +442,6 @@ routerManage.get('/getItemsBought/', async (req, res) => {
 routerManage.post('/requestReportArchive/:data', async (req, res) => {
     try {
         let tableName = req.params.data;
-        console.log("GETTING ARCHIVE DATA FROM: " + tableName);
         dbData = await db.dbGetDataFromArchiveByDate(tableName);
         res.send(dbData);
     } catch (err) {
@@ -455,7 +452,7 @@ routerManage.post('/requestReportArchive/:data', async (req, res) => {
 
 routerManage.post('/getUserOrders/:data', async (req, res) => {
     try {
-        if (req.params.data == null || isNaN(req.params.data)) { console.log("ID IS NOT A NUMBER"); return; };
+        if (req.params.data == null || isNaN(req.params.data)) {  return; };
         let clientId = JSON.parse(req.params.data);
         let dbData;
         dbData = await db.dbGetClientOrdersById(clientId);
@@ -486,7 +483,6 @@ routerManage.get('/getListOfArchiveReport/', async (req, res) => {
 //-------------------------PRODUCTS-----------------------------------------//
 routerManage.post('/insertProduct/:data', async (req, res, next) => {
     let newItem = JSON.parse(req.params.data);
-    console.log("APP: ADD NEW PRODUCTS: " + newItem);
     var response;
     response = await db.dbInsertProduct(newItem).then((res) => { return (res) })
     clientEvents.sendEvents("reloadItems");
@@ -496,7 +492,6 @@ routerManage.post('/insertProduct/:data', async (req, res, next) => {
 routerManage.post('/editProduct/:data', async (req, res) => {
     let newData = (req.params.data);
     let newArray = newData.split(',');
-    console.log("APP: EDIT PRODUCT" + newArray);
     // let productID = newArray[0];
     var response;
     response = await db.dbEditProduct(newArray).then((res) => { return (res) })
@@ -526,7 +521,6 @@ routerManage.post('/product-image/:id', async (req, res) => {
 
 routerManage.post('/deleteProduct/:data', async (req, res, next) => {
     let productID = JSON.parse(req.params.data);
-    console.log("APP: DELETE PRODUCT: " + productID);
     var response;
     response = await db.dbDeleteProduct(productID).then((res) => { return (res) })
     clientEvents.sendEvents("reloadItems");
@@ -534,7 +528,6 @@ routerManage.post('/deleteProduct/:data', async (req, res, next) => {
 });
 
 routerManage.post('/uploadItemImgOld', async (req, res) => {
-    console.log("START");
     const options = {
         uploadDir: __dirname + '/../public/img/items',
         filter: function ({ name, originalFilename, mimetype }) {
@@ -559,7 +552,6 @@ routerManage.post('/uploadItemImgOld', async (req, res) => {
 
 function renameFileIfExist(file){
     if(fs.existsSync(file)){
-        console.log("if exist rename try 1")
         let fileNameDir = path.parse(file).dir;
         let fileNameBase = path.parse(file).name;
         let fileNameExt = path.parse(file).ext;
@@ -597,7 +589,7 @@ routerManage.post('/uploadItemImg', async (req, res) => {
         originalName = renameFileIfExist(originalName);
         // console.log(originalName)
         fs.rename(newName, originalName, function(err) {
-            if (err) console.log(err);
+            if (err) console.error('Unable to rename uploaded image:', err);
         });
         // console.log(files.img.originalFilename);
         // console.log(originalName);        
@@ -610,16 +602,13 @@ routerManage.post('/uploadItemImg', async (req, res) => {
 //-------------------------------------USERS---------------------------------------------//
 routerManage.post('/insertClient/:data', async (req, res, next) => {
     let newClient = JSON.parse(req.params.data);
-    console.log("APP: ADD NEW NAME: " + newClient);
     var insertClientResponse;
     insertClientResponse = await db.dbInsertClient(newClient).then((res) => { return (res) })
-    console.log(await insertClientResponse)
     res.send(insertClientResponse);
 });
 
 routerManage.post('/deleteClient/:data', async (req, res, next) => {
     let clientId = JSON.parse(req.params.data);
-    console.log("APP: DELETE CLIENT: " + clientId);
     var response;
     response = await db.dbDeleteClient(clientId).then((res) => { return (res) })
     res.send(response);
@@ -627,7 +616,6 @@ routerManage.post('/deleteClient/:data', async (req, res, next) => {
 
 routerManage.post('/editClientFields/:data', async (req, res, next) => {
     let newFields = (req.params.data).split(",");
-    console.log("APP: EDIT FIELD : " + newFields);
     let clientId = newFields[0].replace(/\'/g, "''");;
     let field = newFields[1].replace(/\'/g, "''");;
     let value = newFields[2].replace(/\'/g, "''");;
@@ -647,19 +635,15 @@ routerManage.post('/editClientFields/:data', async (req, res, next) => {
 
 routerManage.post('/getUserDetails/:data', async (req, res, next) => {
     let clientId = (req.params.data);
-    console.log("APP: GET DETAILS BY ID: " + clientId);
     var clientFields;
     clientFields = await db.dbGetClientDetailsById(clientId).then((res) => { return (res) })
-    console.log(JSON.stringify(await clientFields));
     res.send(clientFields);
 });
 
 routerManage.post('/deleteLastOrder/:data', async (req, res) => {
     let clientID = JSON.parse(req.params.data);
-    console.log("APP: DELETE LAST ORDER FROM ID: " + clientID);
     var deleteLastOrderResponse;
     deleteLastOrderResponse = await db.dbDeleteLastOrderById(clientID).then((res) => { return (res) })
-    console.log(deleteLastOrderResponse)
     res.send(deleteLastOrderResponse);
 });
 
@@ -670,7 +654,6 @@ routerManage.get('/removeOldBackups/', async function (req, res) {
     let removedOldBackups;
     removedOldBackups = await db.dbDeleteOldBackups();
 
-    console.log(removedOldBackups);
 
     res.send(removedOldBackups);
 });
@@ -681,7 +664,6 @@ routerManage.get('/resetClientsDataAfterRead/', async function (req, res) {
         let dbBackup;
         let dateObj = new Date().toISOString().substr(0, 19);
         dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
-        console.log("BACKUP TIME: " + dateFormat);
         dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
         const limiter = setTimeout(releaseLimit, 5000);
         // res.send("dbBackup ok at: "+dbBackup);
@@ -690,12 +672,10 @@ routerManage.get('/resetClientsDataAfterRead/', async function (req, res) {
     }
     let resetClientsData;
     resetClientsData = await db.dbResetClientOrders();
-    console.log(resetClientsData);
     res.send(resetClientsData);
 });
 
 routerManage.get('/infotables', async function (req, res) {
-    console.log("LOGIN TO MANAGE REPORT PAGE ON: " + Date());
     res.render('infotables', {})
 });
 
@@ -721,12 +701,9 @@ routerManage.post('/updateNameList/', async (req, res) => {
         let number = (line.split('\t'))[0];
         let name = (line.split('\t'))[1];
         let nick = name;
-        console.log(number)
-        console.log(name);
         let newClient = [name, nick, number];
         var insertClientResponse;
         insertClientResponse = await db.dbInsertClient(newClient).then((res) => { return (res) })
-        console.log(await insertClientResponse)
     }
 });
 
@@ -737,7 +714,6 @@ routerManage.post('/backupTable/', async (req, res) => {
         let dbBackup;
         let dateObj = new Date().toISOString().substr(0, 19);
         dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
-        console.log("BACKUP TIME: " + dateFormat);
         dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
         const limiter = setTimeout(releaseLimit, 5000);
         res.send("dbBackup ok at: " + dbBackup);

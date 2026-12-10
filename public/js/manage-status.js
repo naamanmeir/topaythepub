@@ -75,7 +75,7 @@ async function loadCurrentStatus() {
         renderCurrentActivity('currentCustomers', data.customers, user =>
             `${user.name}${user.nick ? ` (${user.nick})` : ''} — ${user.id}`);
         renderCurrentActivity('currentApps', data.apps, app =>
-            `${app.user || 'Unknown user'} — ${app.page || 'App'}${app.connectedAt ? ` — ${currentTime(app.connectedAt)}` : ''}`);
+            `${app.personal ? 'אישי' : app.shop ? 'חנות' : 'אחר'} — ${app.user || 'משתמש לא ידוע'} — ${app.page || 'App'}${app.connectedAt ? ` — ${currentTime(app.connectedAt)}` : ''}`);
         status.textContent = `עודכן: ${new Date(data.capturedAt).toLocaleString('he-IL')}`;
     } catch (error) {
         console.error('Unable to load current activity:', error);
@@ -148,13 +148,15 @@ async function connectedTerminalsStatus() {
                 if (!shopCounts.length) return;
                 try {
                     const data = await statusFetch('/manage/status/message/recipients');
+                    const personal = data.recipients.filter(client => client.personal).length;
+                    const storefront = data.recipients.length - personal;
                     shopCounts.forEach(element => {
-                        element.textContent = `מסופי חנות מחוברים: ${statusNumber(data.recipients.length)}`;
+                        element.textContent = `חנות מחוברת: ${statusNumber(storefront)} | אישי מחובר: ${statusNumber(personal)}`;
                     });
                 } catch (error) {
-                    console.error('Unable to load shop terminals:', error);
+                    console.error('Unable to load connected terminals:', error);
                     shopCounts.forEach(element => {
-                        element.textContent = 'לא ניתן לטעון את מספר מסופי החנות.';
+                        element.textContent = 'לא ניתן לטעון את מספר החיבורים.';
                     });
                 }
             })()

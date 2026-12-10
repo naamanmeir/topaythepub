@@ -1,0 +1,97 @@
+.shop-shell[dir="ltr"] { direction: ltr; }
+.personal-page { direction: inherit; }
+.personal-page.personal-custom-colors { background: var(--personal-background); }
+.personal-page [hidden] { display: none !important; }
+.personal-page #divFullPage { position: relative; }
+.personal-page #personalMenuSpacer { flex: 0 0 64px; }
+.personal-page #divHeader:not([hidden]) + #personalMenuSpacer { display: none; }
+.personal-page #divContent { display: flex; flex-direction: column; }
+.personal-page #selectedCustomer { cursor: default; min-width: 0; flex: 1 1 auto; }
+.personal-page #registration {
+    align-self: center;
+    width: min(100%, 560px);
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 20px;
+}
+.personal-page #divHeader[hidden] ~ #notice { align-self: center; width: min(100%, 560px); }
+.personal-page .intro { padding: 8px 0 16px; }
+.personal-page .intro > * { white-space: pre-wrap; overflow-wrap: anywhere; }
+.personal-page .eyebrow { color: var(--text04); font-size: .85rem; font-weight: 700; }
+.personal-page h1 { margin: 4px 0; color: var(--text01); font-size: clamp(1.3rem, 3vw, 2rem); }
+.personal-page #registration button { font: inherit; }
+.personal-page #registration button {
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--buttonYes);
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+.personal-page #registration .panel {
+    padding: 16px;
+    border: 1px solid var(--border01);
+    border-radius: 20px;
+    background: var(--bg03);
+    box-shadow: 0 8px 24px rgba(31, 64, 46, .08);
+}
+.personal-page #invitePanel { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.personal-page #inviteName { color: var(--text01); line-height: 1.5; overflow-wrap: anywhere; }
+.personal-page #acceptInvite { max-width: 100%; }
+.personal-page .notice {
+    flex: none;
+    margin: 6px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border01);
+    border-radius: 14px;
+    background: var(--listItemEven);
+    color: var(--text01);
+    font-size: .9rem;
+}
+.personal-page #productsDiv .itemCount {
+    left: auto;
+    right: auto;
+    inset-inline-start: 8px;
+    z-index: 2;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 8px;
+    border: 2px solid #fff;
+    background: #174c3b;
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+    font-size: 1.3rem;
+    line-height: 1;
+    pointer-events: auto;
+    cursor: pointer;
+}
+.personal-page #productsDiv .item.has-count:not(.has-image) itemName,
+.personal-page #productsDiv .item.has-count:not(.has-image) itemPrice {
+    max-width: 100%;
+    padding-inline-start: 56px;
+}
+.personal-page #productsDiv .itemCount:focus-visible { outline: 3px solid var(--text04); outline-offset: 2px; }
+.personal-page .personal-cart-total { order: 4; color: var(--text01); text-align: center; font-weight: 700; }
+.personal-page #review ul { text-align: start; }
+.personal-page #accountStatus { font-size: 1rem; }
+.personal-page #divSideMenu { max-height: 100dvh; overflow-y: auto; transition: width .6s, border-width .6s; }
+.personal-page #divSideMenu.is-open { width: 10rem; border-width: 2px; }
+.personal-page #divSideMenu .sideMenuDiv button:disabled,
+.personal-page #buttons button:disabled { opacity: .5; cursor: not-allowed; }
+.personal-page #personalBoardStatus { margin: 0 12px; color: var(--text01); }
+.personal-page #contextMenu .cmenuItems { border: 0; cursor: pointer; }
+
+/* Same non-selectable behavior as the main app; typing fields and forum posts stay usable. */
+.personal-page, .personal-page * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.personal-page img { -webkit-user-drag: none; user-drag: none; }
+.personal-page input, .personal-page textarea {
+    -webkit-user-select: text;
+    user-select: text;
+}

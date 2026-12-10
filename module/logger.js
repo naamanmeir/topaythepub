@@ -51,7 +51,6 @@ const clientLogger = createLogger({
     levels: logLevels.levels,
     format: customFormat,
     transports: [
-        new transports.Console({ level: 'clientLogin' }),
         new transports.File({ filename: 'log/clientLogin.log', level: 'clientLogin' }),
         new transports.File({ filename: 'log/clientLogin.log', level: 'clientAttempted' }),
         new transports.File({ filename: 'log/clientLogin.log', level: 'clientRegistered' }),
@@ -64,9 +63,7 @@ const actionsLogger = createLogger({
     levels: logLevels.levels,
     format: customFormat,
     transports: [
-        new transports.Console({ level: 'login' }),
         new transports.File({ filename: 'log/login.log', level: 'login' }),
-        new transports.Console({ level: 'logout' }),
         new transports.File({ filename: 'log/login.log', level: 'logout' }),
         // new transports.Console({level:'userAction'}),
         new transports.File({ filename: 'log/actions.log', level: 'userAction' })

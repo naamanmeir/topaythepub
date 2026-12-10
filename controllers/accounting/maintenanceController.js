@@ -13,7 +13,6 @@ const db = require('../../module/database/db');
 async function removeOldBackups(req, res, next) {
     try {
         const time = Date.now();
-        console.log("REMOVING OLD BACKUPS ON: " + Date());
         
         const result = await db.dbDeleteOldBackups(time);
         res.send("ניקוי גיבויים ישנים הצליח"); // "Old backups cleanup succeeded"
@@ -29,7 +28,6 @@ async function removeOldBackups(req, res, next) {
  */
 async function resetClientsData(req, res, next) {
     try {
-        console.log("REQUESTED RESET ON: " + Date());
         
         // Create backup before reset
         const time = Date.now();
@@ -38,7 +36,6 @@ async function resetClientsData(req, res, next) {
         // Reset client sums to zero
         await db.dbResetClientOrders();
         
-        console.log("RESET SUCCESS");
         res.send("איפוס סכומי לקוחות הצליח"); // "Client sums reset succeeded"
     } catch (error) {
         next(error);
@@ -53,7 +50,6 @@ async function resetClientsData(req, res, next) {
 async function createBackup(req, res, next) {
     try {
         const time = Date.now();
-        console.log("BACKUP CREATE ON: " + Date());
         
         await db.dbBackupTable(time);
         res.send("גיבוי הצליח"); // "Backup succeeded"

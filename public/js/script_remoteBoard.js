@@ -232,7 +232,6 @@ function postPin(postid){
     
     let pressTimer = setTimeout(function(){        
         postid = JSON.stringify({'postid':postid});
-        console.log("TEST");
         postRequest('./pinPost', afterPostPind, postid);
         return;
     },pressTimerPin);
@@ -379,7 +378,6 @@ async function postRequestNoJson(url, callback, data) {
     xhttp.send(data);
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             if(isJson(this.response)){
                 let parsedReponse = JSON.parse(this.response);                
                 if (parsedReponse.errorClient){
@@ -517,7 +515,6 @@ function connectEventSource() {
         }, false)
 
         source.addEventListener('open', function (e) {
-            console.log("connected");
             setBoardEventsConnected(true);
             messageBoardRefreshPostsNoScroll();
         }, false)
@@ -527,7 +524,6 @@ function connectEventSource() {
             setBoardEventsConnected(false);
         }, false)
     } else {
-        console.log("Your browser doesn't support SSE")
     }
 };
 

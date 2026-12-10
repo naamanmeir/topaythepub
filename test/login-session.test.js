@@ -3,6 +3,15 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const sessions = require('express-session');
 const signature = require('cookie-signature');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { mkdtempSync } = require('node:fs');
+const auditPath = require.resolve('../module/tools/auditLog');
+const auditDir = mkdtempSync(path.join(os.tmpdir(), 'pub-login-audit-'));
+const auditFile = path.join(auditDir, 'audit.jsonl');
+const audit = require(auditPath).createAuditLog(auditFile);
+require.cache[auditPath].exports = audit;
 
 let store;
 const storePath = require.resolve('express-mysql-session');
@@ -21,6 +30,7 @@ let removedTokens = 0;
 let failAuthentication = false;
 const db = {
     dbInitSchema: async () => {},
+    dbRunNextPersonalSchedule: async () => false,
     userLogin: async (user, password) => {
         if (failAuthentication) throw new Error('authentication database unavailable');
         if (user === 'missing') return [0];
@@ -32,7 +42,16 @@ const db = {
     removeSession: async () => {},
     dbFindToken: async token => token === 'valid-token',
     dbRemoveToken: async () => { removedTokens++; },
-    dbDeletePostByUsername: async () => {}
+    dbDeletePostByUsername: async () => {},
+    dbPersonalClient: async id => id === 1 ? { id, name: 'Alice', nick: 'Alice', balance: 0 } : null,
+    dbPersonalSettings: async () => ({ settings: require('../module/tools/personalSettings').defaults, sessionVersion: 0 }),
+    dbPersonalProfile: async () => ({ sessionVersion: 0, allowedProducts: null }),
+    dbPersonalDirectoryEntry: async () => ({ blocked: false }),
+    dbPersonalInvite: async () => 1,
+    dbConsumePersonalInvite: async () => true,
+    dbRememberPersonalRegistration: async () => {},
+    dbRegisterPersonalClient: async () => {},
+    dbPersonalActivity: async () => {}
 };
 for (const [modulePath, exports] of [
     ['../module/database/db.js', db],
@@ -118,6 +137,25 @@ test('login, protected routes, temporary links, and logout use the current valid
         const cookie = login.headers.get('set-cookie').split(';')[0];
         redirect(await request('/', { headers: { cookie } }), '/app');
         assert.equal((await request('/app', { headers: { cookie } })).status, 200);
+        const personalLogin = await request('/personal/api/invite-register', {
+            method: 'POST',
+            headers: { cookie, origin: base, 'content-type': 'application/json' },
+            body: JSON.stringify({ token: 'A'.repeat(43) })
+        });
+        assert.equal(personalLogin.status, 200);
+        const personalCookie = personalLogin.headers.get('set-cookie').split(';')[0];
+        const bothCookies = `${cookie}; ${personalCookie}`;
+        assert.equal((await request('/personal/api/session', { headers: { cookie: bothCookies } })).status, 200);
+        redirect(await request('/manage/personal/settings', { headers: { cookie: personalCookie } }), '/login');
+        assert.equal((await request('/manage/personal/settings', { headers: { cookie: bothCookies } })).status, 200);
+        assert.equal((await request('/app', { headers: { cookie: bothCookies } })).status, 200);
+        assert.equal((await request('/personal/api/logout', {
+            method: 'POST',
+            headers: { cookie: bothCookies, origin: base, 'content-type': 'application/json' },
+            body: '{}'
+        })).status, 200);
+        assert.equal((await request('/app', { headers: { cookie: bothCookies } })).status, 200);
+        assert.deepEqual(await (await request('/personal/api/session', { headers: { cookie: bothCookies } })).json(), { client: null });
         for (const path of ['/events/', '/mboard/presence']) {
             const controller = new AbortController();
             try {
@@ -170,7 +208,16 @@ test('login, protected routes, temporary links, and logout use the current valid
         process.env.TEMP_BOARD_PASS = '';
         redirect(await request('/tempLogin?token=valid-token'), '/login');
         assert.equal(removedTokens, 2);
+        const { entries } = await audit.list();
+        assert.ok(entries.some(entry => entry.action === '/login' && entry.outcome === 'authenticated' && entry.actor.staff === 'staff'));
+        assert.ok(entries.some(entry => entry.action === '/login' && entry.outcome === 'denied'));
+        assert.ok(entries.some(entry => entry.action === '/personal/api/invite-register' && entry.actor && entry.actor.customerId === 1));
+        assert.ok(entries.some(entry => entry.action === '/logout' && entry.actor.staff === 'staff'));
+        assert.doesNotMatch(await fs.readFile(auditFile, 'utf8'), /valid-token|password/);
     } finally {
         await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        await audit.list();
+        await fs.rm(auditFile, { force: true });
+        await fs.rmdir(auditDir);
     }
 });

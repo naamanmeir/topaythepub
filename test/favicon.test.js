@@ -21,7 +21,7 @@ require.cache[sqlStorePath] = {
     }
 };
 for (const [modulePath, exports] of [
-    ['../module/database/db.js', { dbInitSchema: async () => {} }],
+    ['../module/database/db.js', { dbInitSchema: async () => {}, dbRunNextPersonalSchedule: async () => false }],
     ['../module/tools/startupClean.js', {}]
 ]) {
     const filename = require.resolve(modulePath);

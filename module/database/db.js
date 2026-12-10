@@ -18,6 +18,16 @@ const tableSessions = process.env.DB_TABLE_SESSIONS;
 const tableTokens = process.env.DB_TABLE_TOKENS;
 const tablePosts = process.env.DB_TABLE_POSTS;
 const tableFacts = process.env.DB_TABLE_FACTS;
+const tablePersonalOrders = tableOrders ? tableOrders + '_personal_requests' : null;
+const tablePersonalSettings = tableOrders ? tableOrders + '_personal_settings' : null;
+const tablePersonalProfiles = tableOrders ? tableOrders + '_personal_profiles' : null;
+const tablePersonalInvitations = tableOrders ? tableOrders + '_personal_invitations' : null;
+const tablePersonalMessages = tableOrders ? tableOrders + '_personal_messages' : null;
+const tablePersonalDirectory = tableOrders ? tableOrders + '_personal_directory' : null;
+const tablePersonalAutomations = tableOrders ? tableOrders + '_personal_automations' : null;
+const tablePersonalAutomationCounts = tableOrders ? tableOrders + '_personal_automation_counts' : null;
+const personalSettings = require('../tools/personalSettings');
+const personalAutomations = require('../tools/personalAutomations');
 
 function quoteTable(name) {
     if (!name) throw new Error('Database table name is not configured');
@@ -59,9 +69,7 @@ exports.dbGetServerVersion = async function() {
 exports.dbConnectionTest = async function() {
     try {
         await pool.getConnection();
-        console.log("Successfully connected to database");
     } catch (error) {
-        console.log("database connection failed. exiting now...");
         console.error(error);
         process.exit(1);
     }
@@ -261,7 +269,68 @@ const schemaSteps = [
     { name: "posts table", run: () => exports.dbCreateTablePosts() },
     { name: "posts columns", run: () => exports.dbEnsurePostColumns() },
     { name: "facts table", run: () => exports.dbCreateTableFacts() },
-    { name: "default admin user", run: ensureDefaultAdmin }
+    { name: "default admin user", run: ensureDefaultAdmin },
+    { name: "personal order requests", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalOrders)} (
+        request_id CHAR(36) NOT NULL PRIMARY KEY,
+        client_id INT NOT NULL,
+        fingerprint CHAR(64) NOT NULL,
+        order_id BIGINT DEFAULT NULL,
+        total INT DEFAULT NULL
+    ) ENGINE=InnoDB`) },
+    { name: "personal settings", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalSettings)} (
+        id INT PRIMARY KEY, settings TEXT NOT NULL, session_version INT NOT NULL DEFAULT 0
+    ) ENGINE=InnoDB`) },
+    { name: "personal profiles", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalProfiles)} (
+        client_id INT PRIMARY KEY, session_version INT NOT NULL DEFAULT 0, allowed_products TEXT DEFAULT NULL
+    ) ENGINE=InnoDB`) },
+    { name: "personal invitations", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalInvitations)} (
+        token_hash CHAR(64) PRIMARY KEY, client_id INT NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL
+    ) ENGINE=InnoDB`) },
+    { name: "personal messages", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalMessages)} (
+        id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, client_id INT NOT NULL, message TEXT NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, read_at DATETIME DEFAULT NULL
+    ) ENGINE=InnoDB`) },
+    { name: "personal message read state", run: () => pool.query(`ALTER TABLE ${quoteTable(tablePersonalMessages)}
+        ADD COLUMN IF NOT EXISTS read_at DATETIME DEFAULT NULL`) },
+    { name: "personal default settings", run: () => pool.query(
+        `INSERT IGNORE INTO ${quoteTable(tablePersonalSettings)} (id, settings) VALUES (1, ?)`, [JSON.stringify(personalSettings.defaults)]) },
+    { name: "personal directory", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalDirectory)} (
+        client_id INT PRIMARY KEY, registered TINYINT NOT NULL DEFAULT 0, registered_at DATETIME DEFAULT NULL,
+        last_activity DATETIME DEFAULT NULL, blocked TINYINT NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT ''
+    ) ENGINE=InnoDB`) },
+    { name: "personal automations", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalAutomations)} (
+        id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, system_key VARCHAR(32) DEFAULT NULL UNIQUE,
+        name VARCHAR(100) NOT NULL, trigger_key VARCHAR(64) NOT NULL, enabled TINYINT NOT NULL,
+        message TEXT NOT NULL, threshold INT DEFAULT NULL, schedule_time CHAR(5) DEFAULT NULL,
+        schedule_days VARCHAR(32) DEFAULT NULL, next_run_at DATETIME DEFAULT NULL
+    ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4`) },
+    { name: "personal automation columns", run: () => pool.query(`ALTER TABLE ${quoteTable(tablePersonalAutomations)}
+        ADD COLUMN IF NOT EXISTS threshold INT DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS schedule_time CHAR(5) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS schedule_days VARCHAR(32) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS next_run_at DATETIME DEFAULT NULL`) },
+    { name: "personal automation counters", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalAutomationCounts)} (
+        client_id INT PRIMARY KEY, login_count BIGINT NOT NULL DEFAULT 0, order_count BIGINT NOT NULL DEFAULT 0
+    ) ENGINE=InnoDB`) },
+    { name: "personal automation defaults", run: async () => {
+        const connection = await pool.getConnection();
+        try {
+            await connection.beginTransaction();
+            const result = await connection.query(`INSERT IGNORE INTO ${quoteTable(tablePersonalAutomations)}
+                (system_key, name, trigger_key, enabled, message) VALUES ('bootstrap', '', '', 0, '')`);
+            if (Number(result.affectedRows) === 1) {
+                await connection.query(`INSERT INTO ${quoteTable(tablePersonalAutomations)}
+                    (name, trigger_key, enabled, message) VALUES (?, 'first_login', 1, ?)`,
+                ['הודעת ברוכים הבאים', 'ברוכים הבאים, {{name}}!']);
+            }
+            await connection.commit();
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
+    } }
 ];
 
 async function ensureDefaultAdmin() {
@@ -273,7 +342,6 @@ async function ensureDefaultAdmin() {
     }
     const hash = await bcrypt.hash(process.env.DEFAULTADMINPASS, 10);
     const res = await exports.createUser(process.env.DEFAULTADMIN, hash, 0);
-    console.log("DB response: " + res[2]);
 }
 
 exports.dbInitSchema = async function() {
@@ -286,7 +354,6 @@ exports.dbInitSchema = async function() {
             throw err;
         }
     }
-    console.log("Database schema is up to date");
 };
 
 exports.dbClose = async function() {
@@ -294,9 +361,6 @@ exports.dbClose = async function() {
 };
 
 exports.connectionStatus = async function() {
-    console.log("Total connections: ", pool.totalConnections());
-    console.log("Active connections: ", pool.activeConnections());
-    console.log("Idle connections: ", pool.idleConnections());
 };
 
 //--------------------------------USER MANAGE--------------------------//
@@ -306,7 +370,6 @@ exports.createUser = async function(user, password, userclass) {
         if (ifExist && ifExist.length != 0) {
             return [0, user, `A USER NAME ${user} ALLREADY EXIST IN TABLE , ABORTING`];
         } else {
-            console.log("USER AVAILABLE");
             let sql = `INSERT INTO ${tableUsers} (user,password,class) VALUES (?,?,?);`;
             let values = [user, password, userclass];
             await pool.query(sql, values);
@@ -441,6 +504,527 @@ exports.dbGetProducts = async function() {
         " WHERE stock > 0 ORDER BY itemorder ASC;");
 };
 
+exports.dbPersonalSearchClients = function(query) {
+    const term = '%' + query.replace(/[\\%_]/g, '\\$&') + '%';
+    return pool.query(`SELECT id, name, nick FROM ${quoteTable(tableClients)}
+        WHERE name LIKE ? OR nick LIKE ? ORDER BY name LIMIT 30`, [term, term]);
+};
+
+exports.dbPersonalClient = async function(id) {
+    const rows = await pool.query(`SELECT id, name, nick, \`sum\` AS balance
+        FROM ${quoteTable(tableClients)} WHERE id = ?`, [id]);
+    return rows[0] || null;
+};
+
+exports.dbPersonalDirectory = function() {
+    return pool.query(`SELECT c.id, c.name, c.nick, c.account, d.registered, d.registered_at,
+        d.last_activity, d.blocked, COALESCE(p.session_version, 0) AS session_version
+        FROM ${quoteTable(tableClients)} c
+        LEFT JOIN ${quoteTable(tablePersonalDirectory)} d ON d.client_id = c.id
+        LEFT JOIN ${quoteTable(tablePersonalProfiles)} p ON p.client_id = c.id ORDER BY c.name`);
+};
+
+exports.dbPersonalDirectoryEntry = async function(clientId) {
+    const rows = await pool.query(`SELECT registered, registered_at, last_activity, blocked, notes
+        FROM ${quoteTable(tablePersonalDirectory)} WHERE client_id = ?`, [clientId]);
+    return rows[0] || { registered: 0, registered_at: null, last_activity: null, blocked: 0, notes: '' };
+};
+
+exports.dbRememberPersonalRegistration = function(clientId, knownDate) {
+    return pool.query(`INSERT INTO ${quoteTable(tablePersonalDirectory)} (client_id, registered, registered_at)
+        VALUES (?, 1, IF(?, NOW(), NULL))
+        ON DUPLICATE KEY UPDATE registered_at = IF(registered = 0, VALUES(registered_at), registered_at), registered = 1`,
+    [clientId, knownDate]);
+};
+
+async function ensureAutomationTables(connection, extra = []) {
+    const names = [tablePersonalDirectory, tablePersonalMessages, tablePersonalAutomations, tablePersonalAutomationCounts, ...extra];
+    const tables = await connection.query(`SELECT TABLE_NAME AS tableName, ENGINE AS engine
+        FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (${names.map(() => '?').join(', ')})`, names);
+    if (tables.length !== names.length || tables.some(table => String(table.engine).toLowerCase() !== 'innodb')) {
+        throw new Error('Personal automation requires InnoDB tables');
+    }
+}
+
+async function automationDirectory(connection, clientId) {
+    await connection.query(`INSERT INTO ${quoteTable(tablePersonalDirectory)} (client_id, registered)
+        VALUES (?, 0) ON DUPLICATE KEY UPDATE client_id = VALUES(client_id)`, [clientId]);
+    return (await connection.query(`SELECT registered, blocked FROM ${quoteTable(tablePersonalDirectory)}
+        WHERE client_id = ? FOR UPDATE`, [clientId]))[0];
+}
+
+async function recordCustomerEvent(connection, client, directory, event, details = {}) {
+    const isOrder = event === 'order';
+    await connection.query(`INSERT INTO ${quoteTable(tablePersonalAutomationCounts)} (client_id, login_count, order_count)
+        VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE login_count = login_count + VALUES(login_count),
+        order_count = order_count + VALUES(order_count)`, [client.id, isOrder ? 0 : 1, isOrder ? 1 : 0]);
+    const counters = (await connection.query(`SELECT login_count, order_count FROM ${quoteTable(tablePersonalAutomationCounts)}
+        WHERE client_id = ? FOR UPDATE`, [client.id]))[0];
+    const count = Number(isOrder ? counters.order_count : counters.login_count);
+    if (!Number.isSafeInteger(count)) throw new Error('Personal automation counter exceeds safe range');
+    if (!Number(directory.registered) || Number(directory.blocked)) return;
+    const keys = isOrder ? ['order', 'order_count'] : ['login_count'];
+    const rules = await connection.query(`SELECT trigger_key, threshold, message FROM ${quoteTable(tablePersonalAutomations)}
+        WHERE enabled = 1 AND trigger_key IN (?, ?) ORDER BY id`, [keys[0], keys[1] || keys[0]]);
+    for (const rule of rules) {
+        const threshold = Number(rule.threshold);
+        const matches = rule.trigger_key === 'order' ||
+            (rule.trigger_key === 'order_count' && threshold > 0 && count % threshold === 0) ||
+            (rule.trigger_key === 'login_count' && threshold > 0 && count === threshold);
+        if (matches) {
+            const values = { name: client.name, nick: client.nick, order_count: count,
+                login_count: count, order_id: details.orderId, order_total: details.total };
+            await connection.query(`INSERT INTO ${quoteTable(tablePersonalMessages)} (client_id, message) VALUES (?, ?)`,
+                [client.id, personalAutomations.render(rule.message, values)]);
+        }
+    }
+}
+
+exports.dbRegisterPersonalClient = async function(client) {
+    const connection = await pool.getConnection();
+    let started = false;
+    try {
+        await ensureAutomationTables(connection);
+        await connection.beginTransaction();
+        started = true;
+        const directory = await automationDirectory(connection, client.id);
+        if (Number(directory.blocked)) {
+            throw Object.assign(new Error('Personal access blocked'), { code: 'PERSONAL_BLOCKED' });
+        }
+        if (Number(directory.registered) === 0) {
+            const rules = await connection.query(`SELECT message FROM ${quoteTable(tablePersonalAutomations)}
+                WHERE trigger_key = 'first_login' AND enabled = 1 ORDER BY id`);
+            for (const rule of rules) {
+                await connection.query(`INSERT INTO ${quoteTable(tablePersonalMessages)} (client_id, message) VALUES (?, ?)`,
+                    [client.id, personalAutomations.render(rule.message, client)]);
+            }
+        }
+        await connection.query(`UPDATE ${quoteTable(tablePersonalDirectory)}
+            SET registered_at = IF(registered = 0, NOW(), registered_at), registered = 1, last_activity = NOW()
+            WHERE client_id = ?`, [client.id]);
+        await recordCustomerEvent(connection, client, { registered: 1, blocked: 0 }, 'login');
+        await connection.commit();
+    } catch (error) {
+        if (started) await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
+exports.dbRecordKioskLogin = async function(client) {
+    const connection = await pool.getConnection();
+    let started = false;
+    try {
+        await ensureAutomationTables(connection);
+        await connection.beginTransaction();
+        started = true;
+        const directory = await automationDirectory(connection, client.id);
+        await recordCustomerEvent(connection, client, directory, 'login');
+        await connection.commit();
+    } catch (error) {
+        if (started) await connection.rollback();
+        throw error;
+    } finally { connection.release(); }
+};
+
+exports.dbPersonalAutomations = function() {
+    return pool.query(`SELECT id, name, trigger_key AS \`trigger\`, enabled, message,
+        threshold, schedule_time AS time, schedule_days AS days
+        FROM ${quoteTable(tablePersonalAutomations)} WHERE system_key IS NULL ORDER BY id`);
+};
+
+function sqlUtc(date) { return date.toISOString().slice(0, 19).replace('T', ' '); }
+
+exports.dbSavePersonalAutomation = async function(id, rule) {
+    const next = rule.enabled && rule.trigger === 'schedule' ?
+        sqlUtc(personalAutomations.nextSchedule(new Date(), rule.time, rule.days)) : null;
+    const days = rule.days === null ? null : JSON.stringify(rule.days);
+    if (id === null) {
+        return pool.query(`INSERT INTO ${quoteTable(tablePersonalAutomations)}
+            (name, trigger_key, enabled, message, threshold, schedule_time, schedule_days, next_run_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [rule.name, rule.trigger, rule.enabled, rule.message, rule.threshold, rule.time, days, next]);
+    }
+    return pool.query(`UPDATE ${quoteTable(tablePersonalAutomations)}
+        SET next_run_at = CASE WHEN trigger_key = 'schedule' AND ? = 'schedule' AND enabled = 1 AND ? = 1
+            AND schedule_time = ? AND schedule_days = ? THEN next_run_at ELSE ? END,
+            name = ?, trigger_key = ?, enabled = ?, message = ?, threshold = ?, schedule_time = ?, schedule_days = ?
+        WHERE id = ? AND system_key IS NULL`,
+    [rule.trigger, rule.enabled, rule.time, days, next, rule.name, rule.trigger, rule.enabled, rule.message,
+        rule.threshold, rule.time, days, id]);
+};
+
+exports.dbDeletePersonalAutomation = function(id) {
+    return pool.query(`DELETE FROM ${quoteTable(tablePersonalAutomations)} WHERE id = ? AND system_key IS NULL`, [id]);
+};
+
+exports.dbRunNextPersonalSchedule = async function(now = new Date()) {
+    const connection = await pool.getConnection();
+    let started = false;
+    try {
+        await ensureAutomationTables(connection, [tableClients]);
+        await connection.beginTransaction();
+        started = true;
+        const rows = await connection.query(`SELECT id, message, schedule_time, schedule_days,
+            DATE_FORMAT(next_run_at, '%Y-%m-%dT%H:%i:%sZ') AS next_run
+            FROM ${quoteTable(tablePersonalAutomations)}
+            WHERE trigger_key = 'schedule' AND enabled = 1 AND next_run_at <= ?
+            ORDER BY next_run_at, id LIMIT 1 FOR UPDATE`, [sqlUtc(now)]);
+        if (!rows.length) {
+            await connection.commit();
+            return false;
+        }
+        const rule = rows[0];
+        const occurrence = new Date(rule.next_run);
+        const days = JSON.parse(rule.schedule_days);
+        const next = personalAutomations.nextSchedule(occurrence, rule.schedule_time, days, occurrence);
+        const clients = await connection.query(`SELECT c.id, c.name, c.nick FROM ${quoteTable(tablePersonalDirectory)} d
+            JOIN ${quoteTable(tableClients)} c ON c.id = d.client_id
+            WHERE d.registered = 1 AND d.blocked = 0 ORDER BY d.client_id FOR UPDATE`);
+        for (const client of clients) {
+            await connection.query(`INSERT INTO ${quoteTable(tablePersonalMessages)} (client_id, message) VALUES (?, ?)`,
+                [client.id, personalAutomations.render(rule.message, client)]);
+        }
+        await connection.query(`UPDATE ${quoteTable(tablePersonalAutomations)} SET next_run_at = ? WHERE id = ?`,
+            [sqlUtc(next), rule.id]);
+        await connection.commit();
+        return true;
+    } catch (error) {
+        if (started) await connection.rollback();
+        throw error;
+    } finally { connection.release(); }
+};
+
+exports.dbPersonalActivity = function(clientId) {
+    return pool.query(`INSERT INTO ${quoteTable(tablePersonalDirectory)} (client_id, registered, last_activity)
+        VALUES (?, 1, NOW()) ON DUPLICATE KEY UPDATE registered = 1, last_activity = NOW()`, [clientId]);
+};
+
+exports.dbSetPersonalDetails = async function(clientId, blocked, notes) {
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        await connection.query(`INSERT INTO ${quoteTable(tablePersonalDirectory)} (client_id, blocked, notes)
+            VALUES (?, 0, ?) ON DUPLICATE KEY UPDATE notes = VALUES(notes)`, [clientId, notes]);
+        const rows = await connection.query(`SELECT blocked FROM ${quoteTable(tablePersonalDirectory)} WHERE client_id = ? FOR UPDATE`, [clientId]);
+        if (Boolean(rows[0].blocked) !== blocked) {
+            await connection.query(`UPDATE ${quoteTable(tablePersonalDirectory)} SET blocked = ? WHERE client_id = ?`, [blocked, clientId]);
+            await connection.query(`INSERT INTO ${quoteTable(tablePersonalProfiles)} (client_id, session_version) VALUES (?, 1)
+                ON DUPLICATE KEY UPDATE session_version = session_version + 1`, [clientId]);
+        }
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
+exports.dbUpdatePersonalCustomer = function(clientId, name, nick, account) {
+    return pool.query(`UPDATE ${quoteTable(tableClients)} SET name = ?, nick = ?, account = ? WHERE id = ?`,
+        [name, nick, account, clientId]);
+};
+
+exports.dbPersonalCustomerConflict = async function(clientId, name, nick, account) {
+    const rows = await pool.query(`SELECT id FROM ${quoteTable(tableClients)}
+        WHERE id <> ? AND (name = ? OR nick = ? OR (account = ? AND account <> 0)) LIMIT 1`,
+    [clientId, name, nick, account]);
+    return rows.length > 0;
+};
+
+exports.dbPersonalNickConflict = async function(clientId, nick) {
+    const rows = await pool.query(`SELECT id FROM ${quoteTable(tableClients)} WHERE id <> ? AND nick = ? LIMIT 1`,
+        [clientId, nick]);
+    return rows.length > 0;
+};
+
+exports.dbDeletePersonalLastOrder = async function(clientId, expectedOrderId, globalVersion, userVersion) {
+    const connection = await pool.getConnection();
+    let started = false;
+    try {
+        const tables = await connection.query(`SELECT TABLE_NAME AS tableName, ENGINE AS engine
+            FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?, ?, ?, ?)`,
+        [tableClients, tableOrders, tablePersonalSettings, tablePersonalProfiles, tablePersonalDirectory]);
+        if (tables.length !== 5 || tables.some(table => String(table.engine).toLowerCase() !== 'innodb')) {
+            throw new Error('Personal order deletion requires InnoDB customer, order, settings, profile and directory tables');
+        }
+        await connection.beginTransaction();
+        started = true;
+        const settings = await connection.query(`SELECT settings, session_version FROM ${quoteTable(tablePersonalSettings)} WHERE id = 1 FOR UPDATE`);
+        const directory = await connection.query(`SELECT blocked FROM ${quoteTable(tablePersonalDirectory)} WHERE client_id = ? FOR UPDATE`, [clientId]);
+        const profiles = await connection.query(`SELECT session_version FROM ${quoteTable(tablePersonalProfiles)} WHERE client_id = ? FOR UPDATE`, [clientId]);
+        if (!parsePersonalSettings(settings[0]).enabled || (directory.length && directory[0].blocked) ||
+            Number(settings[0].session_version) !== globalVersion ||
+            (profiles.length ? Number(profiles[0].session_version) : 0) !== userVersion) {
+            const error = new Error('Personal session no longer valid');
+            error.code = 'SESSION_EXPIRED';
+            throw error;
+        }
+        const clients = await connection.query(`SELECT \`sum\` FROM ${quoteTable(tableClients)} WHERE id = ? FOR UPDATE`, [clientId]);
+        const orders = await connection.query(`SELECT orderid, \`sum\` FROM ${quoteTable(tableOrders)}
+            WHERE clientid = ? ORDER BY orderid DESC LIMIT 1 FOR UPDATE`, [clientId]);
+        if (!clients.length || !orders.length || Number(orders[0].orderid) !== expectedOrderId) {
+            const error = new Error('Last order changed');
+            error.code = 'ORDER_CHANGED';
+            throw error;
+        }
+        const amount = Number(orders[0].sum);
+        if (!Number.isSafeInteger(amount) || amount < 0 || amount > Number(clients[0].sum)) {
+            const error = new Error('Invalid account balance');
+            error.code = 'INVALID_BALANCE';
+            throw error;
+        }
+        await connection.query(`UPDATE ${quoteTable(tableClients)} SET \`sum\` = \`sum\` - ? WHERE id = ?`, [amount, clientId]);
+        await connection.query(`DELETE FROM ${quoteTable(tableOrders)} WHERE orderid = ? AND clientid = ?`, [expectedOrderId, clientId]);
+        await connection.commit();
+    } catch (error) {
+        if (started) await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
+function parsePersonalSettings(row) {
+    if (!row) throw new Error('Personal settings not initialized');
+    return personalSettings.normalize(JSON.parse(row.settings));
+}
+
+exports.dbPersonalSettings = async function() {
+    const rows = await pool.query(`SELECT settings, session_version FROM ${quoteTable(tablePersonalSettings)} WHERE id = 1`);
+    return { settings: parsePersonalSettings(rows[0]), sessionVersion: Number(rows[0].session_version) };
+};
+
+exports.dbSavePersonalSettings = async function(settings) {
+    personalSettings.validate(settings);
+    const result = await pool.query(`UPDATE ${quoteTable(tablePersonalSettings)} SET settings = ? WHERE id = 1`, [JSON.stringify(settings)]);
+    if (!result.affectedRows) await exports.dbPersonalSettings();
+};
+
+exports.dbPersonalProfile = async function(clientId) {
+    const rows = await pool.query(`SELECT session_version, allowed_products FROM ${quoteTable(tablePersonalProfiles)} WHERE client_id = ?`, [clientId]);
+    if (!rows.length) return { sessionVersion: 0, allowedProducts: null };
+    const allowedProducts = rows[0].allowed_products == null ? null : JSON.parse(rows[0].allowed_products);
+    if (allowedProducts !== null && (!Array.isArray(allowedProducts) ||
+        allowedProducts.some(id => !Number.isSafeInteger(id) || id <= 0))) throw new Error('Invalid personal product policy');
+    return { sessionVersion: Number(rows[0].session_version), allowedProducts };
+};
+
+exports.dbSetPersonalProducts = async function(clientId, allowedProducts) {
+    await pool.query(`INSERT INTO ${quoteTable(tablePersonalProfiles)} (client_id, allowed_products) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE allowed_products = VALUES(allowed_products)`,
+    [clientId, allowedProducts === null ? null : JSON.stringify(allowedProducts)]);
+};
+
+exports.dbResetPersonalSessions = async function(clientId) {
+    if (clientId === null) {
+        const result = await pool.query(`UPDATE ${quoteTable(tablePersonalSettings)} SET session_version = session_version + 1 WHERE id = 1`);
+        if (!result.affectedRows) throw new Error('Personal settings not initialized');
+    } else {
+        await pool.query(`INSERT INTO ${quoteTable(tablePersonalProfiles)} (client_id, session_version) VALUES (?, 1)
+            ON DUPLICATE KEY UPDATE session_version = session_version + 1`, [clientId]);
+    }
+};
+
+exports.dbDeletePersonalUser = async function(clientId) {
+    const connection = await pool.getConnection();
+    let started = false;
+    try {
+        await ensureAutomationTables(connection, [tablePersonalInvitations, tablePersonalProfiles]);
+        await connection.beginTransaction();
+        started = true;
+        await automationDirectory(connection, clientId);
+        await connection.query(`UPDATE ${quoteTable(tablePersonalDirectory)}
+            SET registered = 0, registered_at = NULL, last_activity = NULL WHERE client_id = ?`, [clientId]);
+        await connection.query(`DELETE FROM ${quoteTable(tablePersonalMessages)} WHERE client_id = ?`, [clientId]);
+        await connection.query(`DELETE FROM ${quoteTable(tablePersonalInvitations)} WHERE client_id = ?`, [clientId]);
+        await connection.query(`DELETE FROM ${quoteTable(tablePersonalAutomationCounts)} WHERE client_id = ?`, [clientId]);
+        await connection.query(`INSERT INTO ${quoteTable(tablePersonalProfiles)} (client_id, session_version, allowed_products) VALUES (?, 1, NULL)
+            ON DUPLICATE KEY UPDATE session_version = session_version + 1, allowed_products = NULL`, [clientId]);
+        await connection.commit();
+    } catch (error) {
+        if (started) await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
+exports.dbCreatePersonalInvite = async function(clientId, tokenHash, hours) {
+    await pool.query(`INSERT INTO ${quoteTable(tablePersonalInvitations)} (token_hash, client_id, expires_at)
+        VALUES (?, ?, NOW() + INTERVAL ? HOUR)`, [tokenHash, clientId, hours]);
+};
+
+exports.dbPersonalInvite = async function(tokenHash) {
+    const rows = await pool.query(`SELECT client_id FROM ${quoteTable(tablePersonalInvitations)}
+        WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW()`, [tokenHash]);
+    return rows.length ? Number(rows[0].client_id) : null;
+};
+
+exports.dbConsumePersonalInvite = async function(tokenHash, clientId) {
+    const result = await pool.query(`UPDATE ${quoteTable(tablePersonalInvitations)} SET used_at = NOW()
+        WHERE token_hash = ? AND client_id = ? AND used_at IS NULL AND expires_at > NOW()`, [tokenHash, clientId]);
+    return result.affectedRows === 1;
+};
+
+exports.dbPersonalMessages = function(clientId, before = null) {
+    return pool.query(`SELECT id, message, created_at FROM ${quoteTable(tablePersonalMessages)}
+        WHERE client_id = ? AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 100`, [clientId, before, before]);
+};
+
+exports.dbPersonalUnreadMessages = function(clientId) {
+    return pool.query(`SELECT id, message, created_at FROM ${quoteTable(tablePersonalMessages)}
+        WHERE client_id = ? AND read_at IS NULL ORDER BY id ASC LIMIT 100`, [clientId]);
+};
+
+exports.dbDismissPersonalMessage = function(clientId, messageId) {
+    return pool.query(`UPDATE ${quoteTable(tablePersonalMessages)}
+        SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP) WHERE client_id = ? AND id = ?`, [clientId, messageId]);
+};
+
+exports.dbSendPersonalMessage = function(clientId, message) {
+    return pool.query(`INSERT INTO ${quoteTable(tablePersonalMessages)} (client_id, message) VALUES (?, ?)`, [clientId, message]);
+};
+
+exports.dbDeletePersonalMessage = function(clientId, messageId) {
+    return pool.query(`DELETE FROM ${quoteTable(tablePersonalMessages)} WHERE client_id = ? AND id = ?`, [clientId, messageId]);
+};
+
+exports.dbPlacePersonalOrder = async function(clientId, requestId, fingerprint, items, expectedTotal) {
+    const connection = await pool.getConnection();
+    let transactionStarted = false;
+    try {
+        await ensureAutomationTables(connection, [tableClients, tableOrders, tablePersonalOrders, tablePersonalSettings, tablePersonalProfiles]);
+        await connection.beginTransaction();
+        transactionStarted = true;
+        await connection.query(`INSERT INTO ${quoteTable(tablePersonalOrders)}
+            (request_id, client_id, fingerprint) VALUES (?, ?, ?)
+            ON DUPLICATE KEY UPDATE request_id = request_id`, [requestId, clientId, fingerprint]);
+        const requests = await connection.query(`SELECT client_id, fingerprint, order_id, total
+            FROM ${quoteTable(tablePersonalOrders)} WHERE request_id = ? FOR UPDATE`, [requestId]);
+        const request = requests[0];
+        if (Number(request.client_id) !== clientId || request.fingerprint !== fingerprint) {
+            const error = new Error('Order request already used');
+            error.code = 'ORDER_CONFLICT';
+            throw error;
+        }
+        if (request.order_id != null) {
+            await connection.commit();
+            return { orderId: String(request.order_id), total: Number(request.total) };
+        }
+        const settingsRows = await connection.query(`SELECT settings FROM ${quoteTable(tablePersonalSettings)} WHERE id = 1 FOR UPDATE`);
+        const settings = parsePersonalSettings(settingsRows[0]);
+        if (!settings.enabled || !settings.orderingEnabled) {
+            const error = new Error('Personal ordering is paused');
+            error.code = 'ORDER_PAUSED';
+            throw error;
+        }
+        const directory = await automationDirectory(connection, clientId);
+        if (Number(directory.blocked)) {
+            const error = new Error('Personal access blocked');
+            error.code = 'PERSONAL_BLOCKED';
+            throw error;
+        }
+        const profiles = await connection.query(`SELECT allowed_products FROM ${quoteTable(tablePersonalProfiles)} WHERE client_id = ? FOR UPDATE`, [clientId]);
+        const allowed = profiles.length && profiles[0].allowed_products !== null ? JSON.parse(profiles[0].allowed_products) : null;
+        if (allowed !== null && (!Array.isArray(allowed) ||
+            allowed.some(id => !Number.isSafeInteger(id) || id <= 0) || items.some(item => !allowed.includes(item.id)))) {
+            const error = new Error('Product is not available for customer');
+            error.code = 'ORDER_CHANGED';
+            throw error;
+        }
+        const clients = await connection.query(`SELECT name, nick FROM ${quoteTable(tableClients)} WHERE id = ? FOR UPDATE`, [clientId]);
+        if (!clients.length) {
+            const error = new Error('Customer no longer exists');
+            error.code = 'CUSTOMER_NOT_FOUND';
+            throw error;
+        }
+        let total = 0;
+        const descriptions = [];
+        for (const item of items) {
+            const products = await connection.query(`SELECT itemname, price FROM ${quoteTable(tableProducts)}
+                WHERE itemid = ? AND stock > 0 FOR UPDATE`, [item.id]);
+            if (!products.length) {
+                const error = new Error('Product no longer available');
+                error.code = 'ORDER_CHANGED';
+                throw error;
+            }
+            const price = Number(products[0].price);
+            if (!Number.isSafeInteger(price) || price < 0) {
+                const error = new Error('Invalid product price');
+                error.code = 'INVALID_ORDER';
+                throw error;
+            }
+            if (price !== item.expectedPrice) {
+                const error = new Error('Product prices changed');
+                error.code = 'ORDER_CHANGED';
+                throw error;
+            }
+            total += price * item.quantity;
+            descriptions.push(`${products[0].itemname} - ${item.quantity}`);
+        }
+        const info = descriptions.join(', ') + ', ';
+        if (!Number.isSafeInteger(total) || total < 0 || total > 2147483647 || info.length > 255) {
+            const error = new Error('Order is too large');
+            error.code = 'INVALID_ORDER';
+            throw error;
+        }
+        if (total !== expectedTotal) {
+            const error = new Error('Product prices changed');
+            error.code = 'ORDER_CHANGED';
+            throw error;
+        }
+        const result = await connection.query(`INSERT INTO ${quoteTable(tableOrders)}
+            (time, info, sum, clientid, client) VALUES (NOW(), ?, ?, ?, ?)`,
+        [info, total, clientId, clients[0].name]);
+        await connection.query(`UPDATE ${quoteTable(tableClients)}
+            SET last_action = NOW(), sum = sum + ? WHERE id = ?`, [total, clientId]);
+        await connection.query(`UPDATE ${quoteTable(tablePersonalOrders)}
+            SET order_id = ?, total = ? WHERE request_id = ?`, [result.insertId, total, requestId]);
+        await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
+            { orderId: String(result.insertId), total });
+        await connection.commit();
+        return { orderId: String(result.insertId), total };
+    } catch (error) {
+        if (transactionStarted) await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
+exports.dbPlaceLegacyOrder = async function(clientId, orderInfo, totalPrice) {
+    if (!Number.isSafeInteger(clientId) || clientId <= 0 ||
+        typeof orderInfo !== 'string' || orderInfo.length > 255 ||
+        !Number.isSafeInteger(totalPrice) || totalPrice < 0 || totalPrice > 2147483647) {
+        throw new Error('Invalid order');
+    }
+    const connection = await pool.getConnection();
+    let started = false;
+    try {
+        await ensureAutomationTables(connection, [tableClients, tableOrders]);
+        await connection.beginTransaction();
+        started = true;
+        const directory = await automationDirectory(connection, clientId);
+        const clients = await connection.query(`SELECT name, nick FROM ${quoteTable(tableClients)} WHERE id = ? FOR UPDATE`, [clientId]);
+        if (!clients.length) throw new Error('Customer not found');
+        const result = await connection.query(`INSERT INTO ${quoteTable(tableOrders)}
+            (time, info, sum, clientid, client) VALUES (NOW(), ?, ?, ?, ?)`,
+        [orderInfo, totalPrice, clientId, clients[0].name]);
+        await connection.query(`UPDATE ${quoteTable(tableClients)} SET last_action = NOW(), sum = sum + ? WHERE id = ?`,
+            [totalPrice, clientId]);
+        await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
+            { orderId: String(result.insertId), total: totalPrice });
+        await connection.commit();
+        return result;
+    } catch (error) {
+        if (started) await connection.rollback();
+        throw error;
+    } finally { connection.release(); }
+};
+
 exports.dbGetProductsAll = async function() {
     return await pool.query("SELECT * FROM " + tableProducts +
         " ORDER BY itemorder ASC;");
@@ -461,11 +1045,10 @@ exports.dbInsertClient = async function(newClient) {
         let ifNick = await this.dbGetNickIfExist(nick);
         let ifAccount = await this.dbGetAccountIfExist(account);
         
-        if (ifName.length != 0) { console.log("NAME EXIST"); return ("שם משתמש תפוס"); } 
-        if (ifNick.length != 0) { console.log("NICK EXIST"); return ("כינוי תפוס"); } 
-        if (ifAccount.length != 0 && account != 0) { console.log("ACCOUNT EXIST"); return ("מספר חשבון תפוס"); } 
+        if (ifName.length != 0) { return ("שם משתמש תפוס"); }
+        if (ifNick.length != 0) { return ("כינוי תפוס"); }
+        if (ifAccount.length != 0 && account != 0) { return ("מספר חשבון תפוס"); }
 
-        console.log("CLIENT AVAILABLE");
         await pool.query("INSERT INTO " + tableClients +
                 " (name,nick,account) VALUES (?,?,?);", [name, nick, account]);
         
@@ -504,13 +1087,12 @@ exports.dbConfirmDeleteLastOrderById = async function(clientId) {
                 "DATE_FORMAT(`time`, '%Y-%m-%d %H:%i') AS `time`,client FROM " + tableOrders +
                 " WHERE clientid = ? ORDER BY orderid DESC LIMIT 1;", [clientId]);
         
-        if (lastOrderDetails[0] == null) { console.log("no order"); return ("no such order"); };
+        if (lastOrderDetails[0] == null) {  return ("no such order"); };
 
         let clientDetail = await pool.query("SELECT sum FROM " + tableClients +
             " WHERE id = ?;", [clientId]);
         
         if (lastOrderDetails[0].sum > clientDetail[0].sum) {
-            console.log("ERROR SUM IS NO LOGICAL");
             // return ("ERROR WITH THE NUMBERS");
         };
 
@@ -527,13 +1109,12 @@ exports.dbDeleteLastOrderById = async function(clientId) {
         let lastOrderDetails = await pool.query("SELECT orderid,sum FROM " + tableOrders +
                 " WHERE clientid = ? ORDER BY orderid DESC LIMIT 1;", [clientId]);
         
-        if (lastOrderDetails[0] == null) { console.log("no order"); return ("no such order"); };
+        if (lastOrderDetails[0] == null) {  return ("no such order"); };
 
         let clientDetail = await pool.query("SELECT sum FROM " + tableClients +
             " WHERE id = ?;", [clientId]);
         
         if (lastOrderDetails[0].sum > clientDetail[0].sum) { 
-            console.log("ERROR SUM IS NO LOGICAL"); 
             return ("ERROR WITH THE NUMBERS");
         }
 
@@ -554,10 +1135,8 @@ exports.dbInsertName = async function(name) {
     try {
         let ifExist = await this.dbGetExactName(name);
         if (ifExist.length != 0) {
-            console.log("name exist");
             return ("NAME ALLREADY EXIST IN DATABASE");
         } else {
-            console.log("NAME DONT EXIST");
             await pool.query(`INSERT INTO ${tableClients} (listed,last_action,item1,item2,item3,item4,sum,name) VALUES (1,(now()),0,0,0,0,0,?);`, [name]);
             return ("INSERTED INTO DATABASE -- NO PROOF YET");
         }
@@ -572,7 +1151,6 @@ exports.dbDeleteClient = async function(clientId) {
     try {
         let ifExist = await this.dbGetClientDetailsById(clientId);
         if (ifExist.length == 0) {
-            console.log("CLIENT DONT EXIST");
             return ("CLIENT NOT FOUND IN DATABASE");
         } else {
             await pool.query(`DELETE FROM ${tableClients} WHERE id = ?;`, [clientId]);
@@ -636,9 +1214,6 @@ exports.dbInsertOrderToClientOld = async function(orderTime, clientId, totalPric
        WHERE id = ?;`, [totalPrice, clientId]);
         
         let affectedRows = orderResult.affectedRows.toString();
-        console.log("------------------------------------------");
-        console.log(affectedRows);
-        console.log("------------------------------------------");
         return affectedRows;
     } catch (err) {
         console.error("Error inserting order to client (old):", err);
@@ -814,11 +1389,8 @@ exports.dbBackupTable = async function(time) {
         tsmp = tsmp.replace("/", "");
         tsmp = tsmp.replace(":", "");
         const backupTableName = (`${tableClients}_${tsmp}`);
-        console.log(backupTableName);
         let backup_table = await pool.query(`CREATE OR REPLACE TABLE ${backupTableName} LIKE ${tableClients};`);
         let backup_rows = await pool.query(`INSERT IGNORE INTO ${backupTableName} SELECT * FROM ${tableClients}`);
-        console.log(await backup_table);
-        console.log(await backup_rows);
         return (backupTableName);
     } catch (err) {
         console.error("Error backing up table:", err);
@@ -836,9 +1408,7 @@ exports.dbDeleteOldBackups = async function(time) {
         let tableBackups = await pool.query(`SHOW TABLES LIKE 'bk_%';`);
         for (i = 0; i < tableBackups.length - 1; i++) {
             let tableName = (JSON.stringify(tableBackups).split(',')[i].split(':')[1].replace('"', '').replace('"', '').replace('}', ''));
-            console.log(tableName);
             let tableDropResponse = await pool.query("DROP TABLE " + tableName + ";");
-            console.log(tableDropResponse);
         }
         return;
     } catch (err) {
@@ -852,7 +1422,6 @@ exports.dbResetClientOrders = async function() {
     try {
         let resetClientOrders = await pool.query("UPDATE " + tableClients + " SET sum=0;");
         let resetOrders = await pool.query("UPDATE " + tableOrders + " SET sign=1 WHERE sign = 0;");
-        console.log(resetClientOrders);
         return;
     } catch (err) {
         console.error("Error resetting client orders:", err);
@@ -869,7 +1438,6 @@ exports.dbInsertProduct = async function(newProduct) {
     img = ("img/items/" + img);
     
     try {
-        console.log("PRODUCT NAME AVAILABLE");
         await pool.query("INSERT INTO " + tableProducts +
                 " (itemname,price,itemimgpath,stock) VALUES (?,?,?,?);", [name, price, img, stock]);
         
@@ -889,7 +1457,6 @@ exports.dbEditProductImage = async function(productId, filename) {
 };
 
 exports.dbEditProduct = async function(values) {
-    console.log("DB EDIT PRODUCT");
     let productId = values[0];
     let newName = values[1];
     let newPrice = values[2];
@@ -902,7 +1469,6 @@ exports.dbEditProduct = async function(values) {
                 " SET itemname = ? ,price = ? ,itemimgpath = ? ,stock = ? ,itemorder = ? WHERE itemid = ?;",
                 [newName, newPrice, newImage, newStock, newOrder, productId]);
         
-        console.log(editProductRes);
         return (productId);
     } catch (err) {
         console.error("Error editing product:", err);
@@ -913,7 +1479,6 @@ exports.dbEditProduct = async function(values) {
 //--------------------DELETE PRODUCT BY ID----------------//
 exports.dbDeleteProduct = async function(productId) {
     try {
-        console.log("NAME DONT EXIST");
         await pool.query(`DELETE FROM ${tableProducts} WHERE itemid = ?;`, [productId]);
         return ("REMOVED FROM DATABASE -- NO PROOF YET");
     } catch (err) {
@@ -925,7 +1490,6 @@ exports.dbDeleteProduct = async function(productId) {
 //----------------------GET ITEMS BOUGHT IN CURRENT REPORT---------------------//
 exports.dbGetItemsBought = async function() {
     try {
-        console.log("GET ITEMS: ");
         let item1Bought = await pool.query("SELECT SUM(item1) FROM " + tableClients + " WHERE account > 50;");
         let item2Bought = await pool.query("SELECT SUM(item2) FROM " + tableClients + " WHERE account > 50;");
         
@@ -976,9 +1540,10 @@ exports.dbGetPindPosts = async function() {
     return await pool.query(sql);
 };
 
-exports.dbGetDisplayPosts = async function() {
+exports.dbGetDisplayPosts = async function(excludeSystem = false) {
     let sql = (`SELECT postid, post, display_priority FROM ${tablePosts}
         WHERE pin = 1
+          ${excludeSystem ? 'AND COALESCE(user, 0) <> 77' : ''}
           AND display_enabled = 1
           AND (display_expires_at IS NULL OR display_expires_at > NOW())
         ORDER BY display_order ASC, postid ASC;`);

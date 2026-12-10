@@ -29,7 +29,6 @@ async function requestOrderPage(req, res, next) {
             if (orderData[i][1] < 0 ||
                 orderData[i][1] > 99 ||
                 !Number.isInteger(orderData[i][1])) {
-                console.log("ERROR WITH ITEMS QUANTITY");
                 return res.send(JSON.stringify({ 'errorClient': messageError.orderQuantity }));
             }
         }

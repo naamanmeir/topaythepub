@@ -36,7 +36,6 @@ async function getDataByScope(req, res, next) {
 async function getArchiveReport(req, res, next) {
     try {
         const tableName = req.params.data;
-        console.log("GETTING ARCHIVE DATA FROM: " + tableName);
         
         const dbData = await db.dbGetDataFromArchiveByDate(tableName);
         res.send(dbData);
@@ -79,7 +78,6 @@ async function getUserOrders(req, res, next) {
     try {
         // Validate client ID
         if (req.params.data == null || isNaN(req.params.data)) {
-            console.log("ID IS NOT A NUMBER");
             return res.status(400).send('Invalid client ID');
         }
         
@@ -97,9 +95,7 @@ async function getUserOrders(req, res, next) {
  */
 async function getItemsBought(req, res, next) {
     try {
-        console.log("GET ITEMS BOUGHT AT APP: ");
         const itemsBought = await db.dbGetItemsBought();
-        console.log(itemsBought);
         res.send(itemsBought);
     } catch (error) {
         next(error);

@@ -1,6 +1,5 @@
 //------------------------ PARAMETERS ------------------------//
 const maxAutoCompleteResults = 5;
-const messageTimeoutTime = 3000;
 
 //------------------------ UI ELEMENTS DECLATE ------------------------//
 
@@ -16,7 +15,6 @@ const userPage = document.getElementById("userPage");
 const userIndic = document.getElementById("userIndic");
 
 let userWindow;
-let messageWindow;
 let deleteOrderWindow;
 let orderConfirmWindow;
 let userPageButton = document.getElementById("userPageButton");
@@ -124,48 +122,6 @@ function interactSearchbox1(){
     },500);
 };
 
-//-------------------------MESSAGE FLOATING WINDOW-------------------------//
-let messageCloseTimer;
-// options.text shows the message as plain text; options.sticky keeps it until dismissed.
-function openMessageWindow(message,className,options){
-    options = options || {};
-    clearTimeout(messageCloseTimer);
-    if(messageWindow != undefined) {messageWindow.remove();};
-    messageWindow = document.createElement('div');
-    messageWindow.className = ("messageWindow");
-    messageWindow.setAttribute('role','alert');
-    let p = document.createElement('p');
-    let close;
-    p.className = (className || '');
-    if(options.text){ p.textContent = message; p.classList.add('plain'); } else { p.innerHTML = (message); }
-    messageWindow.appendChild(p);
-    if(options.sticky){
-        messageWindow.classList.add('sticky');
-        close = document.createElement('button');
-        close.type = 'button';
-        close.className = 'messageWindowClose';
-        close.textContent = (messageUi && messageUi.close) || '✕';
-        close.setAttribute('aria-label','Close');
-        close.onclick = closeMessageWindow;
-        messageWindow.appendChild(close);
-    }
-    document.body.appendChild(messageWindow);
-    if(options.sticky){ close.focus(); }
-    else { messageCloseTimer = setTimeout(closeMessageWindow,messageTimeoutTime); }
-    return;
-};
-function closeMessageWindow(){
-    clearTimeout(messageCloseTimer);
-    let closing = messageWindow;
-    if(!closing){ return; }
-    closing.style.transition = "opacity 0.5s ease";
-    closing.style.opacity = "0";
-    setTimeout(function() {
-        closing.remove();
-        if(messageWindow === closing){ messageWindow = undefined; }
-    },600);
-    return;
-};
 
 //-------------------------NAME SEARCH FUNCTIONS-------------------------//
 
@@ -177,9 +133,8 @@ async function sendNameSearchQuery(query) {
 };
 function parseNameSearchResponse(data) {    
     if (!data.errorLog && !data.errorClient) { autoComplete(data); return; }
-    if (data.errorLog) { console.log(data); return; }
+    if (data.errorLog) { console.error(data.errorLog); return; }
     if (data.errorClient) {
-        console.log(data);
         userIndicMessage(data.errorClient);
         clearAutoComplete(autoCompleteDiv);
         return;
@@ -254,7 +209,7 @@ function userLogin(id) {
     postRequest('./client/userLogin/', window.parent.userLogged, id);
 };
 function userLogged(data) {
-    if (data == null || data == '') { console.log("ERROR WITH DB"); return; }
+    if (data == null || data == '') {  return; }
     currentUserLogged = data;
     // console.log(`CURRENT USER LOGGED: 
     // ${currentUserLogged.nick} , 
@@ -302,7 +257,7 @@ function userIndicMessage(message) {
 //---------------------- ORDER MANGE FUNCTIONS ----------------------//
 
 function addItem(item) {
-    if(orderData[item]==99){console.log("Max is 99");return;};
+    if(orderData[item]==99){return;};
     orderData[item] = (orderData[item] || 0) + 1;
     const count = document.getElementById(`itemCount${item}`)
     if (count.innerText < (parseInt(1) )) {
@@ -314,9 +269,9 @@ function addItem(item) {
     return;
 };
 function orderManage(data) {
-    if (data === "abort") { console.log("abort"); return; }
+    if (data === "abort") {  return; }
     if (data === "placeOrder") {
-        if (orderData.length == 0) { console.log("no order yet"); return; }
+        if (orderData.length == 0) {  return; }
         orderData = JSON.stringify({ "order": orderData, "userId": parseInt(currentUserLogged.id) });
         // console.log("request order confirm:");
         // console.log(orderData);
@@ -362,7 +317,7 @@ function openOrderConfirm(content) {
         closeWindows();
     });
     orderConfirmButtonYes.addEventListener('click', function () {
-        if (!validateOrder(orderDataReturn)) { console.log("error with order validation"); return; }
+        if (!validateOrder(orderDataReturn)) {  return; }
         orderConfirmWindow.remove();
         placeOrder(orderDataReturn);        
     });
@@ -575,7 +530,6 @@ function resetAutoLogout(){
 //---------------------- UI INTERACTIONS ----------------------//
 
 function errorMessageShow() {
-    console.log("errorMEssage");
 };
 function generateRandomColor() {
     let maxVal = 0xFFFFFF; // 16777215

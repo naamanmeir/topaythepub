@@ -53,7 +53,7 @@ test('local image checks reject paths outside their directories and missing back
 });
 
 test('background URLs encode filenames so special characters do not change the requested file', () => {
-    const script = fs.readFileSync(require.resolve('../public/js/script_main.js'), 'utf8');
+    const script = fs.readFileSync(require.resolve('../public/js/shop-appearance.js'), 'utf8');
     const context = {};
     vm.runInNewContext(script.slice(script.indexOf('function normalizeImagePath('), script.indexOf('function normalizeOpacityValue(')), context);
     assert.equal(context.normalizeImagePath("img/photobot/a # dog's.png"), '/img/photobot/a%20%23%20dog%27s.png');

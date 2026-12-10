@@ -95,6 +95,7 @@ async function loadBotConfig() {
         document.getElementById('botErrorsSection').hidden = false;
         document.getElementById('botTestSection').hidden = false;
         document.getElementById('botFactsSection').hidden = false;
+        if (window.buildManageTabs) window.buildManageTabs(document.getElementById('chatbot'));
         await requestBotFacts('GET');
         await loadBotErrors(true);
         log.textContent = '';
@@ -374,6 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             botConfigData = await response.json();
             renderBotConfig();
+            if (window.buildManageTabs) window.buildManageTabs(document.getElementById('chatbot'));
             log.textContent = '';
             setBotSaveState(false, 'ההגדרות נשמרו וחלות מיד על בקשות חדשות.');
         } catch (error) {

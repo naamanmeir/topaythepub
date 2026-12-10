@@ -10,6 +10,7 @@ const sessionClass = () => (req, res, next) => next();
 sessionClass.hasValidSession = session => Boolean(session && session.userid && Number.isInteger(session.userclass));
 mock('../module/session/sessionClass', sessionClass);
 mock('../module/database/db', {
+    dbRecordKioskLogin: async () => {},
     dbGetClientDetailsById: async id => id === 1 ? [{
         id: 1, name: 'Customer One', nick: 'C1', account: 10
     }] : []
@@ -139,6 +140,7 @@ test('messages reach selected and all authenticated shop streams, not management
             const recipientsResponse = await fetch(`${origin}/manage/status/message/recipients`);
             const recipients = (await recipientsResponse.json()).recipients;
             assert.equal(recipients.length, 3);
+            assert.ok(recipients.every(recipient => recipient.personal === false));
             assert.equal('sessionId' in recipients[0], false);
 
             const post = (body, requestOrigin = origin) => fetch(`${origin}/manage/status/message`, {

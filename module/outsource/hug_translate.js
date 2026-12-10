@@ -10,10 +10,8 @@ const { HfInference } = require('@huggingface/inference');
 
 const hf = new HfInference(HUG_CIRCULUS)
 
-console.log(hf);
 
 async function requestTranslate(data) {
-    console.log("start translating");
 	const response = await fetch(
         "https://api-inference.huggingface.co/models/t5-base",
 		{
@@ -27,8 +25,6 @@ async function requestTranslate(data) {
 }
 
 exports.askForTranslation = async function(userInput){
-    console.log("------------------------------");
-    console.log(userInput);
     return userInput;
     
 

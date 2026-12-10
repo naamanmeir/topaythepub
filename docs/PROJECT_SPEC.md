@@ -32,6 +32,66 @@ bcrypt, and successful logins use an Express session stored in MariaDB. The
 customer ordering screen is a separate flow: it selects a customer record and
 does not ask that customer for a staff password.
 
+Personal phone mode at `/personal/` uses a separate long-lived session and
+installable app shell. A visitor signs in using a manager-generated, customer-bound
+single-use link. Anyone holding that link can impersonate its customer.
+Personal orders use the session's customer ID and cannot access staff or kiosk
+routes. Personal users can view that customer's history, change their nickname,
+delete their last order, and use the shared forum including pinning and deletion.
+Staff system posts and staff-login QR commands remain inaccessible to personal sessions.
+These permissions are not identity verified. Language is device-local. Order retries use a database
+request table and the order and balance update are transactional.
+The personal app shares the main shop layout, selected theme and background;
+managers can enable separate personal colors. Its
+customer field is read-only and language, installation and logout are in the side menu.
+Personal-session SSE connections count as terminals and can receive manager
+terminal broadcasts, subject to personal-session validity. Personal streams
+receive the applicable shared notifications without obtaining staff access.
+The management connections section shows storefront and personal connection
+counts separately and labels both types in the live event connection list.
+Reconnection refreshes the product list, and price or
+availability changes require reviewing the cart again.
+Managers can configure availability, ordering, appearance,
+announcements and idle-session duration. They can revoke personal sessions,
+restrict existing products per customer, send targeted messages and create
+single-use registration links with a lifetime of 1–720 hours (default 24).
+The recipient confirms the name without a password. Links cannot be used while
+personal mode is disabled; older links retain their original expiry. Link expiry
+does not end existing sessions. Links are bearer credentials and must be sent
+privately; they do not verify identity.
+The registration welcome, title and introduction are configurable in Hebrew
+and English and empty by default. The registration page does not display an
+identity warning.
+Managers can list registered customers, see signed-in sessions and approximate
+visible-app presence within two minutes, block personal access, add private
+manager notes and edit shared kiosk/accounting customer details. Existing valid
+sessions are recovered without an original registration date; old logged-out
+registrations cannot be recovered. Blocking revokes personal sessions and is
+also checked within new order transactions.
+Managers can create, edit, enable and delete private-message automation rules
+under Messages. Triggers are first personal registration, exact login count,
+every order, order-count multiples, and recurring selected weekdays and times.
+Counters start with this version, counting personal sign-ins and kiosk
+selections, and personal, kiosk and WhatsApp orders. Unregistered and blocked
+customers are counted but do not receive event messages. Orders and messages
+are committed transactionally; a repeated personal-order request is not counted
+twice. Variable availability is listed per trigger in the editor.
+Stored personal messages, including messages created before read tracking, appear
+one at a time in the same popup as terminal broadcasts. Closing one marks it read
+for the account; unread messages are retained across sessions and devices.
+Terminal broadcasts are live-only and are not stored.
+
+Schedules use `Asia/Jerusalem`; every missed occurrence is processed after
+downtime for the currently registered, unblocked audience, in batches of 50
+per scheduler run. Updating schedule parameters or re-enabling a rule starts
+from the change. A local time skipped by the spring clock change is skipped,
+and a repeated local time is sent once. Scheduled delivery and its next due
+time are transactional, and background actions use the shared audit log.
+The default welcome rule is seeded once; deleting it does not recreate it.
+Historical registrations that could not be recovered may be considered new.
+The personal session-status endpoint returns `{ "client": null }` when no
+customer is registered; protected personal endpoints still require a session.
+
 ## 3. Main user flows
 
 ### Staff login
@@ -135,6 +195,8 @@ prefix. `:data` is a path parameter.
 | `/app` | `GET /`, `/messages`, `/theme`, `/ui-config` | App shell, language data and appearance config |
 | `/app` | `GET /header`, `/topMenu`, `/sideMenu`, `/floatMenu`, `/content`, `/contentScript`, `/about`, `/footer` | App interface fragments |
 | `/app` | `GET /getProducts/`, `/getProductsJson/` | Product list for the ordering UI |
+| `/personal` | Personal registration, session, products, ordering, account, forum and image endpoints | Personal app with a separate session |
+| `/manage/personal` | Settings, registered users, customer details and policies, product restrictions, messages, invitations and session revocation | Manager-only personal app configuration |
 
 ### Customer ordering (`/client`)
 
@@ -165,6 +227,7 @@ prefix. `:data` is a path parameter.
 | `POST /product-image/:id` | Update a product's image from the existing image pool |
 | `POST /backupTable/`; `GET /removeOldBackups/`, `/resetClientsDataAfterRead/` | Backup and accounting maintenance |
 | `GET /infotables`, `/retable/` | Information tables and table recreation |
+| `GET /status/audit?before=<offset>` | Manager-only action-log page; newest first, `no-store` |
 
 ### Accounting (`/accountant`)
 
@@ -216,6 +279,62 @@ these tables at startup if they do not exist.
 Customer records are linked to orders by customer ID. Reports can be saved as
 CSV files. Customer-table snapshots are created as additional MariaDB tables.
 Board uploads are stored under `public/img/posts/`.
+
+### Action auditing
+
+The global action audit API is `module/tools/auditLog.js`. `app.js` mounts its
+`middleware` after sessions and before the app routers. It records POST, PUT,
+PATCH and DELETE requests except the explicitly listed read-only and presence
+paths. It also records the legacy mutation GETs listed in `getActions` and the
+language switch. A new endpoint should use a mutation method for an action;
+do not add a separate `recordAction` call for that same HTTP request. If a
+legacy GET must change state, add its normalized path to `getActions` and test
+it. Do not exclude a new write endpoint as a read or presence update. Normal
+reads and polling are intentionally not logged.
+
+The middleware records an HTTP status, not proof of a successful database
+change. For flows such as redirecting login, handlers can set
+`req.auditOutcome` to `authenticated`, `denied`, `succeeded`, or `failed`;
+an interrupted response is recorded as `connection_closed`. Customer identity
+is derived from the session or safe numeric request identifiers. Personal
+sessions are not verified identity.
+
+For an auditable action outside an HTTP request (for example a scheduled job),
+use the same singleton and await it:
+
+```js
+const auditLog = require('../module/tools/auditLog'); // path relative to the caller
+await auditLog.recordAction({
+    action: '/jobs/cleanup',
+    outcome: 'succeeded',
+    subjectId: 123
+});
+```
+
+Use fixed, developer-defined action names, not request data. `recordAction`
+accepts only `action` (a `/`-prefixed path of up to 200 ASCII letters, digits,
+`_`, `:`, `/`, `.`, and `-` after the leading slash), `method` (`GET`, `POST`,
+`PUT`, `PATCH`, `DELETE`, or `SYSTEM`; default `SYSTEM`), `status` (HTTP
+100–599 or `null`; default `null`), `actor` (`{ staff: username }`,
+`{ customerId: positiveInteger }`, or `null`), `attemptedUser` (1–100 ASCII
+letters/digits), positive integer `subjectId` and `orderId`, `items` (up to 30
+`{ id, quantity }` pairs, positive integer IDs and quantities 1–99), and
+`outcome` (`authenticated`, `denied`, `connection_closed`, `succeeded`, or
+`failed`). The API supplies the timestamp and rejects unknown or invalid fields.
+Use only necessary identifiers; never log passwords, tokens, cookies, session
+IDs, message text, arbitrary user input, request bodies, or query strings.
+Await the promise and surface failures; the HTTP middleware reports write
+failures to the server console. Do not create another action logger or use the
+older `actionsLogger`/`ordersLogger` for new actions.
+
+Entries are appended to `log/audit.jsonl` and shown under the Management status
+tab. Historical files such as `log/orders.log` remain on disk but are not part
+of the viewer; mounted kiosk orders and nickname changes no longer append to
+the older order/action logs. Error and connection-diagnostic loggers remain separate.
+The inactive refactored routers, controllers and services still contain legacy
+action-log examples; migrate those to the shared audit API before mounting them.
+Logging is queued and is not a transaction with the action: process crashes or
+storage failures can leave gaps. Protect and retain the log appropriately.
 
 ## 6. Appearance and language
 

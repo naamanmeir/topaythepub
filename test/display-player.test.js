@@ -21,7 +21,9 @@ function createPlayer() {
             return lastAnimation;
         }
     };
-    const display = { hidden: true, clientWidth: 320 };
+    const display = { hidden: true, clientWidth: 320, dataset: {} };
+    const guard = { hidden: true };
+    const requests = [];
     const document = {
         body: { classList: { toggle() {} } },
         documentElement: { style: { setProperty() {} } },
@@ -31,7 +33,8 @@ function createPlayer() {
                 displayMessage: track,
                 divFullPage: { insertBefore() {} },
                 divTopMenu: {},
-                divFooter: {}
+                divFooter: {},
+                personalShop: guard
             }[id];
         },
         createElement() { return {}; }
@@ -42,7 +45,8 @@ function createPlayer() {
     };
     const context = {
         window, document,
-        fetch: async () => {
+        fetch: async (url, options) => {
+            requests.push({ url, options });
             if (fail) throw new Error('offline');
             return { ok: true, json: async () => response };
         },
@@ -51,7 +55,7 @@ function createPlayer() {
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/display-messages.js'), 'utf8'), context);
     return {
-        window, display, track, media, errors,
+        window, display, track, media, errors, guard, requests,
         setMessages(value) { response = value; },
         setFailure(value) { fail = value; },
         getAnimationCount() { return animationCount; },
@@ -70,6 +74,26 @@ test('plays ordered text at the configured speed without restarting for unchange
     assert.equal(player.getAnimationCount(), 1);
     await player.window.requestDisplayInfoRefresh();
     assert.equal(player.getAnimationCount(), 1);
+});
+
+test('personal display waits for a session and hides again after logout', async () => {
+    const player = createPlayer();
+    player.display.dataset = { sessionGuard: 'personalShop', endpoint: '/personal/api/display', method: 'GET' };
+    player.window.applyScrollConfig({ scrollEnabled: true });
+    player.setMessages([{ post: 'Private session notice' }]);
+    await player.window.requestDisplayInfoRefresh();
+    assert.equal(player.requests.length, 0);
+    player.guard.hidden = false;
+    await player.window.requestDisplayInfoRefresh();
+    assert.equal(player.requests[0].url, '/personal/api/display');
+    assert.equal(player.requests[0].options.method, 'GET');
+    assert.equal(player.display.hidden, false);
+    player.guard.hidden = true;
+    player.window.applyScrollConfig({ scrollEnabled: true });
+    assert.equal(player.display.hidden, true);
+    player.guard.hidden = false;
+    await player.window.requestDisplayInfoRefresh();
+    assert.equal(player.display.hidden, false);
 });
 
 test('handles empty, disabled, reduced-motion and failed refresh states', async () => {

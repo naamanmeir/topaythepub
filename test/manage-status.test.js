@@ -57,6 +57,17 @@ test('management access is required and usage is not cached', async () => {
     assert.deepEqual((await response.json()).statistics, { clients: 3, ordersToday: 2, balance: 12 });
 });
 
+test('audit log is restricted to managers and validates pagination', async () => {
+    const denied = await fetch(`${base}/audit`, { headers: { 'x-class': '75' }, redirect: 'manual' });
+    assert.equal(denied.status, 302);
+    const invalid = await fetch(`${base}/audit?before=-1`, { headers: { 'x-class': '50' } });
+    assert.equal(invalid.status, 400);
+    const response = await fetch(`${base}/audit`, { headers: { 'x-class': '50' } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.ok(Array.isArray((await response.json()).entries));
+});
+
 test('usage failures are reported without exposing database errors', async () => {
     failUsage = true;
     const response = await fetch(`${base}/usage`, { headers: { 'x-class': '50' } });

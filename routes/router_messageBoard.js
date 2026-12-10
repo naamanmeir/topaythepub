@@ -17,6 +17,10 @@ function getMessages(req) {
     return localizationService.getMessages(lang);
 }
 
+function visiblePosts(req, posts) {
+    return req.personalClient ? posts.filter(post => Number(post.user) !== 77) : posts;
+}
+
 const clientEvents = require('./router_client_events');
 
 const MaxPostLength = 400;
@@ -48,7 +52,7 @@ routerMessageBoard.get('/openBoard', async function(req, res) {
     let posts = await db.dbGetAllPosts();
     const messages = getMessages(req);
     let renderMessageBoard = require("../module/html/messageBoard/boardWindow");
-    let html = renderMessageBoard.buildHtml(messages.ui[0], posts);
+    let html = renderMessageBoard.buildHtml(messages.ui[0], visiblePosts(req, posts));
     res.send(html);
     var funcTime = new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
     // messageBoardLogger.clientMessageBoard(`
@@ -74,6 +78,10 @@ routerMessageBoard.post('/insertPost/', async(req, res) => {
         return res.status(500).send('Unable to load bot settings');
     }
     const messageUi = botSettings.ui;
+    if (req.personalClient && (findReferences(post, messageUi.createQrToRemoteBoard) ||
+        findReferences(post, messageUi.createQrToRemoteApp))) {
+        return res.status(403).json({ error: 'staff_only' });
+    }
     const chatBusyAtArrival = chatbot.chatbotIsBusy == 1;
     const chatGeneration = busyNotice.current('chatbot');
     const painterBusyAtArrival = photobot.photobotIsBusy == 1;
@@ -113,7 +121,7 @@ routerMessageBoard.post('/insertPost/', async(req, res) => {
     // `); 
     let posts = await db.dbGetAllPosts();
     let renderMessageBoard = require("../module/html/messageBoard/boardWindow");
-    let html = renderMessageBoard.buildHtml(messageUi, posts);
+    let html = renderMessageBoard.buildHtml(messageUi, visiblePosts(req, posts));
     res.json(html);
     res.end();
     sendRefreshPostsEventToAllClients();
@@ -147,7 +155,7 @@ routerMessageBoard.post('/deletePost/', async(req, res) => {
     if (!req.body.postid || req.body.postid == null) { res.end(); return; };
     let postid = JSON.parse(req.body.postid);
     if (!Number.isInteger(postid)) { res.end(); return; };
-    if (req.body.postContent) { console.log("call method deleteByContent"); return; };
+    if (req.body.postContent) {  return; };
     let dbResponse = await db.dbDeletePostById(postid);
     var funcTime = getTime();
     // messageBoardLogger.clientMessageBoard(`
@@ -157,7 +165,7 @@ routerMessageBoard.post('/deletePost/', async(req, res) => {
     let posts = await db.dbGetAllPosts();
     const messages = getMessages(req);
     let renderMessageBoard = require("../module/html/messageBoard/postsDiv");
-    let html = renderMessageBoard.buildHtml(messages.ui[0], posts);
+    let html = renderMessageBoard.buildHtml(messages.ui[0], visiblePosts(req, posts));
     res.json(html);
     res.end();
     sendRefreshPostsNoScrollEventToAllClients();
@@ -412,7 +420,6 @@ async function createQrToRemoteBoard(messageUi) {
 };
 
 async function createQrToRemoteApp(messageUi) {
-    console.log("CREATED QR CODE TO REMOTE MASOF");
     let qrData = await qrTools.createQrToRemoteApp();    
     let link = qrData.link;
     let qrImg = qrData.filename;
@@ -476,7 +483,7 @@ routerMessageBoard.get('/reloadPosts/', async(req, res) => {
     // `); 
     const messages = getMessages(req);
     let renderMessageBoard = require("../module/html/messageBoard/postsDiv");
-    let html = renderMessageBoard.buildHtml(messages.ui[0], posts);
+    let html = renderMessageBoard.buildHtml(messages.ui[0], visiblePosts(req, posts));
     res.json(html);
     res.end();
     return;

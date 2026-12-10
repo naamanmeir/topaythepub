@@ -18,7 +18,6 @@ const maintenanceController = require('../controllers/accounting/maintenanceCont
 //------------------------ MAIN ACCOUNTANT PAGE ---------------------//
 
 routerAccountant.get('/', sessionClassMW(75), (req, res) => {
-    console.log("LOGGED IN TO ACCOUNTANT ON: " + Date());
     res.render('accountant', {});
 });
 

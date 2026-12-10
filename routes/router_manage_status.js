@@ -7,6 +7,7 @@ const appPackage = require('../package.json');
 const clientEvents = require('./router_client_events');
 const routerClient = require('./router_client');
 const sessionClass = require('../module/session/sessionClass');
+const auditLog = require('../module/tools/auditLog');
 
 const router = express.Router();
 const appDir = path.join(__dirname, '..');
@@ -22,6 +23,19 @@ router.get('/usage', async (req, res) => {
     } catch (error) {
         console.error('Unable to load usage statistics:', error.message);
         res.status(503).json({ error: 'Unable to load usage statistics' });
+    }
+});
+
+router.get('/audit', async (req, res) => {
+    const before = req.query.before;
+    if (before !== undefined && (typeof before !== 'string' || !/^\d+$/.test(before) || !Number.isSafeInteger(Number(before)))) {
+        return res.status(400).json({ error: 'Invalid log position' });
+    }
+    try {
+        return res.json(await auditLog.list(before === undefined ? undefined : Number(before)));
+    } catch (error) {
+        console.error('Unable to load audit log:', error);
+        return res.status(500).json({ error: 'Unable to load audit log' });
     }
 });
 
@@ -100,9 +114,10 @@ router.get('/current', async (req, res) => {
             capturedAt: new Date().toISOString(),
             staff: staff.filter(Boolean),
             customers: customers.filter(Boolean),
-            apps: clientEvents.getConnectedClients().map(({ sessionId, ...app }) => {
+            apps: clientEvents.getConnectedClients().map(({ sessionId, customerId, ...app }) => {
                 const login = clientLogins.find(item => item.sessionId === sessionId);
-                return { ...app, loggedIn: Boolean(login), customer: login ? (login.nick || login.name || null) : null };
+                return { ...app, user: app.personal ? app.customer : app.user,
+                    loggedIn: Boolean(login || app.personal), customer: app.personal ? app.customer : login ? (login.nick || login.name || null) : null };
             })
         });
     } catch (error) {
@@ -121,16 +136,33 @@ async function getMessageRecipients(req) {
         [...new Set(connections.map(client => client.sessionId))].map(async id => [id, await getStoredSession(store, id)])
     ));
     const logins = new Map(routerClient.getCurrentLogins().map(login => [login.sessionId, login]));
+    const personal = connections.filter(client => client.personal);
+    const personalSettings = personal.length ? await db.dbPersonalSettings() : null;
+    const personalProfiles = new Map(await Promise.all([...new Set(personal.map(client => client.customerId))].map(async id => {
+        const [profile, directory, customer] = await Promise.all([
+            db.dbPersonalProfile(id), db.dbPersonalDirectoryEntry(id), db.dbPersonalClient(id)
+        ]);
+        return [id, { profile, directory, customer }];
+    })));
     return connections.filter(client => {
         const session = sessions.get(client.sessionId);
+        if (client.personal) {
+            const { profile, directory, customer } = personalProfiles.get(client.customerId);
+            return Boolean(session && customer && personalSettings.settings.enabled && !session.personalPendingRegistration &&
+                Number(session.personalClientId) === client.customerId && !directory.blocked &&
+                (session.personalGlobalVersion || 0) === personalSettings.sessionVersion &&
+                (session.personalUserVersion || 0) === profile.sessionVersion &&
+                Date.now() - (session.personalLastActivity || 0) < personalSettings.settings.sessionDays * 86400000);
+        }
         return sessionClass.hasValidSession(session) && session.userid === client.user &&
             Number(session.userclass) <= 100;
     }).map(client => {
         const login = logins.get(client.sessionId);
         return {
             id: client.id,
-            user: client.user,
-            customer: login ? (login.nick || login.name || null) : null,
+            user: client.personal ? 'Personal' : client.user,
+            customer: client.personal ? client.customer : login ? (login.nick || login.name || null) : null,
+            personal: Boolean(client.personal),
             connectedAt: client.connectedAt
         };
     });

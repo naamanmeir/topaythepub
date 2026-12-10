@@ -34,10 +34,8 @@ async function searchClients(req, res, next) {
 async function insertClient(req, res, next) {
     try {
         const newClient = JSON.parse(req.params.data);
-        console.log("APP: ADD NEW NAME: " + newClient);
         
         const insertClientResponse = await db.dbInsertClient(newClient);
-        console.log(insertClientResponse);
         
         res.send(insertClientResponse);
     } catch (error) {
@@ -52,7 +50,6 @@ async function insertClient(req, res, next) {
 async function deleteClient(req, res, next) {
     try {
         const clientId = JSON.parse(req.params.data);
-        console.log("APP: DELETE CLIENT: " + clientId);
         
         const response = await db.dbDeleteClient(clientId);
         res.send(response);
@@ -68,7 +65,6 @@ async function deleteClient(req, res, next) {
 async function editClientFields(req, res, next) {
     try {
         const newFields = req.params.data.split(",");
-        console.log("APP: EDIT FIELD : " + newFields);
         
         let clientId = newFields[0].replace(/\'/g, "''");
         let field = newFields[1].replace(/\'/g, "''");
@@ -93,10 +89,8 @@ async function editClientFields(req, res, next) {
 async function getClientDetails(req, res, next) {
     try {
         const clientId = req.params.data;
-        console.log("APP: GET DETAILS BY ID: " + clientId);
         
         const clientFields = await db.dbGetClientDetailsById(clientId);
-        console.log(JSON.stringify(clientFields));
         
         res.send(clientFields);
     } catch (error) {
@@ -111,10 +105,8 @@ async function getClientDetails(req, res, next) {
 async function deleteLastOrder(req, res, next) {
     try {
         const clientID = JSON.parse(req.params.data);
-        console.log("APP: DELETE LAST ORDER FROM ID: " + clientID);
         
         const deleteLastOrderResponse = await db.dbDeleteLastOrderById(clientID);
-        console.log(deleteLastOrderResponse);
         
         res.send(deleteLastOrderResponse);
     } catch (error) {
@@ -139,12 +131,9 @@ async function bulkImportClients(req, res, next) {
             const name = line.split('\t')[1];
             const nick = name;
             
-            console.log(number);
-            console.log(name);
             
             const newClient = [name, nick, number];
             const insertClientResponse = await db.dbInsertClient(newClient);
-            console.log(insertClientResponse);
         }
         
         res.send("Import complete");

@@ -3,7 +3,6 @@ var xhttp = new XMLHttpRequest();
 var limit = 0; // throttle limiter for db
 
 function editLog(text) {
-    console.log(text);
     document.getElementById("editLog").innerText = text;
     document.getElementById("editName").value = '';
     document.getElementById("editNick").value = '';
@@ -202,7 +201,6 @@ function backupTable() {
     };
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             getReportArchiveList();
             return;
         }
@@ -211,13 +209,11 @@ function backupTable() {
 
 function requestReportArchive() {
     let selectBar = document.getElementById("reportArchive");
-    console.log(selectBar.value);
     data = selectBar.value;
     xhttp.open("POST", "/accountant/requestReportArchive/" + data, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             showAccountTable(JSON.parse(this.response));
             return;
         }

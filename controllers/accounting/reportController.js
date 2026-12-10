@@ -13,7 +13,6 @@ const db = require('../../module/database/db');
  */
 async function createOrdersReport(req, res, next) {
     try {
-        console.log("REPORT FILE CREATE ON " + Date());
         
         // Generate filename with timestamp
         const filename = generateReportFilename('orders');

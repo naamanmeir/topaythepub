@@ -209,7 +209,8 @@ html.shop-shell, body.shop-page {
 .shop-page .searchBox:focus { transform: none; border-color: var(--text04); box-shadow: 0 0 0 3px var(--border01); }
 .shop-page .autoCompleteSuggestions { background: var(--bg01); border-color: var(--border01); border-radius: 0 0 16px 16px; }
 .shop-page .autocomplete-items { display: block; width: 100%; color: var(--text01); direction: inherit; text-align: start; font: inherit; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border01); }
-.shop-page #divContent > #productsDiv {
+.shop-page #divContent > #productsDiv,
+.personal-page .personal-products {
     order: 2;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -235,7 +236,8 @@ html.shop-shell, body.shop-page {
 .shop-page #productsDiv::-webkit-scrollbar-track { background: transparent; }
 .shop-page #productsDiv::-webkit-scrollbar-thumb { background: var(--text04, #8aa); border-radius: 8px; }
 .shop-page #productsDiv::-webkit-scrollbar-thumb:hover { background: var(--text01, #567); }
-.shop-page #productsDiv .item {
+.shop-page #productsDiv .item,
+.personal-page .personal-products .item {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -255,8 +257,10 @@ html.shop-shell, body.shop-page {
     cursor: pointer;
     animation: none;
 }
-.shop-page #productsDiv .item:hover { transform: translateY(-2px); }
-.shop-page #productsDiv .item img {
+.shop-page #productsDiv .item:hover,
+.personal-page .personal-products .item:hover { transform: translateY(-2px); }
+.shop-page #productsDiv .item img,
+.personal-page .personal-products .item img {
     order: -1;
     position: static;
     display: block;
@@ -273,7 +277,9 @@ html.shop-shell, body.shop-page {
     background: rgba(136, 180, 145, 0.12);
 }
 .shop-page #productsDiv .item itemName,
-.shop-page #productsDiv .item itemPrice {
+.shop-page #productsDiv .item itemPrice,
+.personal-page .personal-products .item itemName,
+.personal-page .personal-products .item itemPrice {
     position: static;
     display: block;
     padding: 0;
@@ -281,8 +287,10 @@ html.shop-shell, body.shop-page {
     text-shadow: none;
     overflow-wrap: anywhere;
 }
-.shop-page #productsDiv .item itemName { color: var(--itemName); font-size: 1.05rem; font-weight: 700; }
-.shop-page #productsDiv .item itemPrice { color: var(--itemPrice); font-size: 1rem; font-weight: 700; margin-top: 6px; }
+.shop-page #productsDiv .item itemName,
+.personal-page .personal-products .item itemName { color: var(--itemName); font-size: 1.05rem; font-weight: 700; }
+.shop-page #productsDiv .item itemPrice,
+.personal-page .personal-products .item itemPrice { color: var(--itemPrice); font-size: 1rem; font-weight: 700; margin-top: 6px; }
 .shop-page #productsDiv .itemCount {
     position: absolute;
     top: 8px;
@@ -344,12 +352,15 @@ html.shop-shell, body.shop-page {
     .shop-page #divHeader .animElement { display: none; }
     .shop-page .floatMenuDiv { max-width: 76px; }
     .shop-page .floatMenuDiv button { padding: 7px; font-size: 0.75rem; line-height: 1.2; }
-    .shop-page #divContent > #productsDiv { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .shop-page #productsDiv .item { padding: 9px; border-radius: 16px; }
+    .shop-page #divContent > #productsDiv,
+    .personal-page .personal-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .shop-page #productsDiv .item,
+    .personal-page .personal-products .item { padding: 9px; border-radius: 16px; }
 }
 
 @media (max-width: 320px) {
-    .shop-page #divContent > #productsDiv { grid-template-columns: 1fr; }
+    .shop-page #divContent > #productsDiv,
+    .personal-page .personal-products { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

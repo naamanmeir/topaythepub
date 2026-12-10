@@ -131,7 +131,6 @@ async function changeNickname(req, res, next) {
         // Update nickname
         await db.dbChangeNickById(newNick, id);
         
-        console.log(messageClient.clientChangeNickOk + '' + newNick);
         
         // Log the change
         actionsLogger.userAction(`

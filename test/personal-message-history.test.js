@@ -1,0 +1,69 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+test('unread personal messages use the shared popup in order and remain until dismissal succeeds', async () => {
+    const script = fs.readFileSync(require.resolve('../public/personal/personal.js'), 'utf8');
+    let rows = Array.from({ length: 101 }, (_, index) => ({ id: index + 1, message: `Message ${index + 1}` }));
+    let popup;
+    let fail = true;
+    const context = {
+        client: { id: 1 }, personalMessages: [], broadcastMessages: [], activePersonalMessage: null,
+        personalMessagesLoading: false, personalMessagesRefreshPending: false, personalMessageDismissing: false,
+        personalMessagesGeneration: 0, personalMessagesRevision: 0,
+        openMessageWindow: (message, className, options) => { popup = { message, className, options }; },
+        closeMessageWindow() {},
+        t: key => key, showNotice() {}, console: { error() {} },
+        setTimeout: callback => setImmediate(callback),
+        api: async (path, options) => {
+            if (!options) return rows.slice(0, 100);
+            if (fail) throw new Error('offline');
+            rows = rows.filter(row => row.id !== Number(path.split('/')[1]));
+            return { ok: true };
+        }
+    };
+    vm.runInNewContext(script.slice(script.indexOf('function showNextPersonalMessage()'),
+        script.indexOf('async function api(')), context);
+    await context.loadPersonalMessages();
+    assert.equal(popup.message, 'Message 1');
+    assert.equal(popup.className, 'serverMessage');
+    assert.equal(popup.options.text, true);
+    assert.equal(popup.options.sticky, true);
+    assert.equal(await popup.options.onDismiss(), false);
+    assert.equal(rows.length, 101);
+    fail = false;
+    assert.equal(await popup.options.onDismiss(), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(popup.message, 'Message 2');
+    assert.equal(rows.length, 100);
+    assert.equal(context.personalMessages.length, 100);
+});
+
+test('personal SSE shows manager broadcasts and keeps shared product updates', () => {
+    const script = fs.readFileSync(require.resolve('../public/personal/personal.js'), 'utf8');
+    let source;
+    let shown = 0;
+    let refreshes = 0;
+    class EventSource {
+        constructor(url) { this.url = url; source = this; }
+        close() {}
+    }
+    const context = {
+        personalEvents: null, personalEventsConnected: false, broadcastMessages: [],
+        EventSource, window: { EventSource }, console,
+        showNextPersonalMessage: () => { shown++; },
+        queueProductRefresh: () => { refreshes++; },
+        loadPersonalMessages: async () => {},
+        refreshPersonalStatus() {}, showNotice() {}, t: key => key
+    };
+    vm.runInNewContext(script.slice(script.indexOf('function connectPersonalEvents()'),
+        script.indexOf('async function loadShop()')), context);
+    context.connectPersonalEvents();
+    assert.equal(source.url, '/personal/api/events');
+    source.onmessage({ data: JSON.stringify({ type: 'message', text: '<b>hello</b>' }) });
+    assert.equal(context.broadcastMessages[0].message, '<b>hello</b>');
+    assert.equal(shown, 1);
+    source.onmessage({ data: JSON.stringify('reloadItems') });
+    assert.equal(refreshes, 1);
+});

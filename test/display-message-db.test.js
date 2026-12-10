@@ -20,6 +20,9 @@ test('display query filters pinned, enabled and unexpired messages in manual ord
     assert.match(sql, /display_enabled = 1/);
     assert.match(sql, /display_expires_at IS NULL OR display_expires_at > NOW\(\)/);
     assert.match(sql, /ORDER BY display_order ASC, postid ASC/);
+    assert.doesNotMatch(sql, /COALESCE\(user, 0\) <> 77/);
+    await db.dbGetDisplayPosts(true);
+    assert.match(queries.at(-1).sql, /COALESCE\(user, 0\) <> 77/);
 });
 
 test('message text and settings are persisted with parameterized queries', async () => {

@@ -113,13 +113,20 @@ test('current activity renders staff, customer and connected app details', async
             capturedAt: '2026-12-09T10:00:00Z',
             staff: [{ username: 'manager', userClass: 50, loggedInAt: '2026-12-09T09:00:00Z' }],
             customers: [{ id: 12, name: 'Customer', nick: 'C' }],
-            apps: [{ user: 'manager', page: '/app', connectedAt: '2026-12-09T09:30:00Z' }]
+            apps: [
+                { user: 'manager', shop: true, page: '/app', connectedAt: '2026-12-09T09:30:00Z' },
+                { user: 'Alice', personal: true, shop: true, page: '/personal/' },
+                { user: 'manager', shop: false, page: '/manage' }
+            ]
         }
     });
     await context.loadCurrentStatus();
     assert.match(elements.currentStaff.children[0].textContent, /manager/);
     assert.match(elements.currentCustomers.children[0].textContent, /Customer/);
     assert.match(elements.currentApps.children[0].textContent, /\/app/);
+    assert.match(elements.currentApps.children[0].textContent, /חנות/);
+    assert.match(elements.currentApps.children[1].textContent, /אישי.*Alice/);
+    assert.match(elements.currentApps.children[2].textContent, /אחר/);
     assert.equal(elements.currentRefresh.disabled, false);
 });
 
@@ -140,7 +147,7 @@ test('management connection details work without the admin-only staff and custom
 test('terminal counts update on management and messages tabs and report failures independently', async () => {
     const responses = {
         '/events/status': { clients: 4 },
-        '/manage/status/message/recipients': { recipients: [{}, {}] }
+        '/manage/status/message/recipients': { recipients: [{ personal: false }, { personal: true }, { personal: true }] }
     };
     const { context, elements } = setup(responses);
     let detailLoads = 0;
@@ -152,8 +159,8 @@ test('terminal counts update on management and messages tabs and report failures
     context.setManageStatusActive(true);
     await new Promise(resolve => setImmediate(resolve));
     assert.match(elements.connectedTerminals.textContent, /4/);
-    assert.match(elements.connectedShopTerminals.textContent, /2/);
-    assert.match(elements.messageTerminals.textContent, /2/);
+    assert.match(elements.connectedShopTerminals.textContent, /חנות מחוברת: 1 \| אישי מחובר: 2/);
+    assert.equal(elements.messageTerminals.textContent, elements.connectedShopTerminals.textContent);
     assert.equal(detailLoads, 1);
     responses['/events/status'] = new Error('offline');
     responses['/manage/status/message/recipients'] = { recipients: [{}] };
@@ -161,6 +168,7 @@ test('terminal counts update on management and messages tabs and report failures
     await new Promise(resolve => setImmediate(resolve));
     assert.match(elements.connectedTerminals.textContent, /לא ניתן/);
     assert.match(elements.messageTerminals.textContent, /1/);
+    assert.match(elements.messageTerminals.textContent, /אישי מחובר: 0/);
     assert.equal(detailLoads, 2);
     context.setManageStatusActive(false);
     assert.equal(cleared, true);

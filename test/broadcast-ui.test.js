@@ -22,19 +22,17 @@ test('a received message opens a persistent plain-text popup and leaves existing
     const timers = [];
     let refreshes = 0;
     const context = {
-        document: { createElement: element },
-        divFullPage: root,
+        document: { createElement: element, body: root },
         messageUi: {},
         messageTimeoutTime: 3000,
         setTimeout: (callback, delay) => { timers.push({ callback, delay }); return timers.length; },
         clearTimeout() {},
         refreshPage: () => { refreshes++; }
     };
-    const content = fs.readFileSync(require.resolve('../public/js/script_content.js'), 'utf8');
+    const content = fs.readFileSync(require.resolve('../public/js/message-window.js'), 'utf8');
     const main = fs.readFileSync(require.resolve('../public/js/script_main.js'), 'utf8');
     vm.runInNewContext(
-        'let messageWindow;\n' +
-        content.slice(content.indexOf('let messageCloseTimer;'), content.indexOf('//-------------------------NAME SEARCH')) +
+        content +
         main.slice(main.indexOf('function showServerMessage')),
         context
     );
@@ -73,7 +71,10 @@ test('management form loads recipients and submits selected targets', async () =
         fetch: async (url, options) => {
             requests.push({ url, options });
             return { ok: true, json: async () => url.endsWith('/recipients')
-                ? { recipients: [{ id: 'terminal-1', user: 'shop', customer: null }] }
+                ? { recipients: [
+                    { id: 'terminal-1', user: 'shop', customer: null, personal: false },
+                    { id: 'terminal-2', user: 'Personal', customer: 'Alice', personal: true }
+                ] }
                 : { sent: 1 } };
         },
         console
@@ -82,7 +83,9 @@ test('management form loads recipients and submits selected targets', async () =
     radios[1].listeners.change();
     await new Promise(resolve => setImmediate(resolve));
     const boxes = elements.broadcastTargets.querySelectorAll();
-    assert.equal(boxes.length, 1);
+    assert.equal(boxes.length, 2);
+    assert.match(elements.broadcastTargets.children[0].children[0].children[1], /חנות/);
+    assert.match(elements.broadcastTargets.children[1].children[0].children[1], /אישי.*Alice/);
     boxes[0].checked = true;
     elements.broadcastText.value = 'hello';
     await elements.broadcastForm.listeners.submit({ preventDefault() {} });

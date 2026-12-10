@@ -35,7 +35,8 @@
 
     function play() {
         stop();
-        display.hidden = !config.scrollEnabled || !messages.length;
+        const sessionHidden = display.dataset.sessionGuard && document.getElementById(display.dataset.sessionGuard).hidden;
+        display.hidden = sessionHidden || !config.scrollEnabled || !messages.length;
         if (display.hidden) {
             track.replaceChildren();
             return;
@@ -61,16 +62,20 @@
     }
 
     async function refresh() {
+        if (display.dataset.sessionGuard && document.getElementById(display.dataset.sessionGuard).hidden) return;
         if (requestInFlight) {
             refreshPending = true;
             return;
         }
         requestInFlight = true;
         try {
-            const response = await fetch('/client/getDisplayInfo/', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: 1 }),
+            const method = display.dataset.method || 'POST';
+            const response = await fetch(display.dataset.endpoint || '/client/getDisplayInfo/', {
+                method,
+                ...(method === 'POST' ? {
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: 1 })
+                } : {}),
                 cache: 'no-store'
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -81,6 +86,8 @@
             if (nextSignature !== signature) {
                 messages = next;
                 signature = nextSignature;
+                play();
+            } else if (display.hidden) {
                 play();
             }
         } catch (error) {

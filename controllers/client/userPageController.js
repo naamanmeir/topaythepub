@@ -26,7 +26,6 @@ async function getUserPage(req, res, next) {
         let loggedUserDetails = await db.dbGetClientDetailsById(req.body.id);
         
         if (loggedUserDetails.length < 1) {
-            console.log("ATTEMPTED INFO FOR INVALID USER ID");
             return res.end();
         }
         

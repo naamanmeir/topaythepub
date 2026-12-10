@@ -12,7 +12,6 @@ const functions = require('../../functions');
  */
 async function getManagePage(req, res, next) {
     try {
-        console.log("MANAGE : " + Date());
         const itemImgArray = functions.itemImgArray();
         
         res.render('manage', {
@@ -29,7 +28,6 @@ async function getManagePage(req, res, next) {
  */
 async function getInfoTablesPage(req, res, next) {
     try {
-        console.log("LOGIN TO MANAGE REPORT PAGE ON: " + Date());
         res.render('infotables', {});
     } catch (error) {
         next(error);

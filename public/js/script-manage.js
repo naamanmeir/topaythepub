@@ -93,12 +93,58 @@ function navtab(select, buttonEl) {
         targetBtn.setAttribute('aria-pressed', 'true');
     }
     if (select === 'chatbot') loadBotConfig();
+    if (select === 'personalSettings') loadPersonalSettings();
     setManageStatusActive(select === 'manage' || select === 'messages', select !== 'messages');
     if (select === 'manage') {
         loadUsageStatus();
         loadSystemStatus();
     }
 };
+
+let auditBefore = null;
+let auditLoading = false;
+async function loadAuditLog(more = false) {
+    if (auditLoading) return;
+    auditLoading = true;
+    const list = document.getElementById('auditEntries');
+    const status = document.getElementById('auditStatus');
+    const refreshButton = document.getElementById('auditRefresh');
+    const moreButton = document.getElementById('auditMore');
+    status.textContent = 'טוען יומן פעולות...';
+    refreshButton.disabled = true;
+    moreButton.disabled = true;
+    try {
+        const response = await fetch('/manage/status/audit' + (more ? '?before=' + auditBefore : ''), { cache: 'no-store' });
+        if (!response.ok) throw new Error('Unable to load audit log');
+        const data = await response.json();
+        if (!more) list.replaceChildren();
+        data.entries.forEach(entry => {
+            const row = document.createElement('li');
+            const who = entry.actor && (entry.actor.staff || (entry.actor.customerId && 'לקוח #' + entry.actor.customerId)) || 'לא מזוהה';
+            const attemptedUser = entry.attemptedUser && !entry.actor ? ' | שם משתמש: ' + entry.attemptedUser : '';
+            const subject = entry.subjectId ? ' | לקוח/פריט #' + entry.subjectId : '';
+            const order = entry.orderId ? ' | הזמנה #' + entry.orderId : '';
+            const items = entry.items && entry.items.length ? ' | ' + entry.items.map(item => `#${item.id} × ${item.quantity}`).join(', ') : '';
+            row.textContent = `${entry.time} | ${who}${attemptedUser} | ${entry.method} ${entry.action}${subject}${order}${items} | ${entry.status ?? '-'}${entry.outcome ? ' | ' + entry.outcome : ''}`;
+            list.appendChild(row);
+        });
+        auditBefore = data.nextBefore;
+        moreButton.hidden = auditBefore === null;
+        status.textContent = data.entries.length ? '' : 'אין פעולות נוספות';
+    } catch (error) {
+        status.textContent = 'לא ניתן לטעון את יומן הפעולות. נסו שוב.';
+    } finally {
+        auditLoading = false;
+        refreshButton.disabled = false;
+        moreButton.disabled = false;
+    }
+}
+
+document.getElementById('auditRefresh')?.addEventListener?.('click', () => loadAuditLog());
+document.getElementById('auditMore')?.addEventListener?.('click', () => loadAuditLog(true));
+document.getElementById('auditSection')?.addEventListener?.('toggle', event => {
+    if (event.currentTarget.open) loadAuditLog();
+});
 
 function initBackToTop() {
     const btn = document.getElementById("manageBackToTop");
@@ -226,7 +272,6 @@ function searchQuery(query, dest) {
 
 function foundNames(query, clients, dest) {
     names = [];
-    console.log(clients);
     for (i = 0; i < clients.length; i++) {
         names.push(clients[i].name);
     };
@@ -319,12 +364,10 @@ function userSearchMessage(select) {
 };
 
 function getUserDetailsById() {
-    console.log(clientId);
     xhttp.open("POST", "/manage/getUserDetails/" + clientId, true);
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             displayClientFields(this.response);
             return;
         }
@@ -336,13 +379,10 @@ function displayClientFields(data, destNick, destNumber, destSmallName) {
     destNick = document.getElementById("editNumber");
     destNumber = document.getElementById("editName");
     data = JSON.parse(data);
-    console.log("Test")
     if (data == null || data[0] == null) { return ("DATA NULL") };
-    console.log(data);
     let gotName = data[0].name;
     let gotNick = data[0].nick;
     let gotNumber = data[0].account;
-    console.log("here : " + gotName, gotNick, gotNumber);
     destName.value = gotName;
     destNick.value = gotNick;
     destNumber.value = gotNumber;
@@ -350,8 +390,8 @@ function displayClientFields(data, destNick, destNumber, destSmallName) {
 };
 
 function editClient(field, value) {
-    if (clientId == null || clientId == "") { console.log("this is stupid"); return };
-    if (value == null || value == '') { console.log("this is stupid"); return };
+    if (clientId == null || clientId == "") {  return };
+    if (value == null || value == '') {  return };
     if (window.confirm("לערוך נתונים של משתמש?")) {
         value = document.getElementById(value).value;
         // console.log(field,value);
@@ -439,7 +479,6 @@ function importNameListFile() {
     };
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             document.getElementById("addLog").innerText = this.response;
             return;
         }
@@ -462,7 +501,6 @@ function insertName() {
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             document.getElementById("addLog").innerText = this.response;
             return;
         }
@@ -485,7 +523,6 @@ function deleteClient() {
     }
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             userSearchMessage(0);
             return;
         }
@@ -504,7 +541,6 @@ async function createTable() {
 
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             return;
         }
     };
@@ -1011,7 +1047,6 @@ function deleteProductById(id, name) {
 }
 
 async function getAllData(scope) {
-    console.log("GET ALL DATA FUNC: ");
     let itemsBought;
     // itemsBought = await this.getItemsBought().then((buys) => {return (buys)});   
     // console.log(itemsBought);
@@ -1039,7 +1074,6 @@ async function getAllData(scope) {
 };
 
 async function getItemImagesAsHtml(){
-    console.log('GET IMAGES');
     getRequest('/manage/getItemImgs/', window.parent.displayItemImagesInDiv,null);
     return;
 };
@@ -1063,7 +1097,6 @@ async function getItemsBought() {
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             itemsBought = this.response;
             return itemsBought;
         }
@@ -1138,7 +1171,6 @@ function insertProduct() {
     };
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             document.getElementById("productsLog").innerText = this.response;
             getProducts();
             return;
@@ -1223,7 +1255,6 @@ function imageCancel(){
 function openInfotables() {
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             window.open("/manage/infotables", "_blank");
         }
     };
@@ -1342,7 +1373,6 @@ function backupTable() {
     };
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             getReportArchiveList();
             return;
         }
@@ -1356,7 +1386,6 @@ function requestReportArchive() {
     xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             showAccountTable(JSON.parse(this.response));
             return;
         }
@@ -1444,11 +1473,9 @@ function login(name) {
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
             login = JSON.parse(this.response);
-            console.log("LOGIN FUNCTION: " + login);
             displayClientFields(login);
             clientName = login[0].name;
             id = login[0].id;
-            console.log("id: " + id + " name: " + clientName);
         };
     };
     if (name != "") {
@@ -2510,7 +2537,6 @@ function refreshAllClients() {
     };
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
-            console.log(this.response);
             return;
         }
     };

@@ -1,0 +1,119 @@
+<!doctype html>
+<html class="shop-shell" lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#34231a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="הפאב שלי">
+  <link rel="manifest" href="/personal/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/personal/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/content.css">
+  <link rel="stylesheet" id="themeStylesheet" data-theme-base="/personal/theme/" href="">
+  <link rel="stylesheet" href="/css/shop.css">
+  <link rel="stylesheet" href="/css/board-composer.css">
+  <link rel="stylesheet" href="/personal/personal.css">
+  <title>הפאב שלי</title>
+  <script src="/personal/shared/board-composer.js" defer></script>
+  <script src="/personal/shared/board-tools.js" defer></script>
+  <script src="/personal/shared/board-upload.js" defer></script>
+  <script src="/personal/shared/board-presence.js" defer></script>
+  <script src="/personal/shared/display-messages.js" defer></script>
+  <script src="/personal/shared/shop-appearance.js" defer></script>
+  <script src="/personal/shared/message-window.js" defer></script>
+  <script src="/personal/personal.js" defer></script>
+  <script src="/personal/personal-board.js" defer></script>
+</head>
+<body class="shop-page personal-page">
+  <div class="divFullPage" id="divFullPage">
+    <div id="divHeader" hidden>
+      <div class="header no-border anim1"><p data-text="brand"></p></div>
+    </div>
+    <div id="personalMenuSpacer" aria-hidden="true"></div>
+    <nav class="sideMenu" id="divSideMenu" aria-label="Menu" inert>
+      <div class="sideMenuDiv">
+        <button id="closeSideMenu" class="closeSideMenu" type="button" aria-label="סגירת תפריט">&#10233;</button>
+        <button id="language" type="button">English</button>
+        <button id="install" type="button" data-text="install"></button>
+        <button id="logout" type="button" data-text="logout" hidden></button>
+      </div>
+    </nav>
+    <button type="button" class="openSideMenu" id="openSideMenu" aria-label="Menu" aria-controls="divSideMenu" aria-expanded="false"><span aria-hidden="true">&#9776;</span></button>
+    <div class="floatMenuDiv" id="boardButtonContainer" hidden>
+      <button id="openMessageBoard" type="button" data-text="board"></button>
+    </div>
+    <div class="display" id="display" data-endpoint="/personal/api/display" data-method="GET" data-session-guard="divContent" hidden>
+      <div class="displayMessage" id="displayMessage"></div>
+    </div>
+    <div class="topMenuDiv" id="divTopMenu" hidden>
+      <button id="userPageButton" type="button" data-text="accountPage"></button>
+      <div id="userIndic"><p id="balance"></p></div>
+    </div>
+    <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+    <p id="announcement" class="notice" hidden></p>
+    <section id="registration" hidden>
+      <div class="intro" id="registrationIntro" hidden>
+        <p class="eyebrow" id="registrationHeading" hidden></p>
+        <h1 id="registrationTitle" hidden></h1>
+        <p id="registrationText" hidden></p>
+      </div>
+      <div class="panel">
+        <div id="invitePanel" hidden>
+          <p id="inviteName"></p>
+          <button id="acceptInvite" type="button" data-text="acceptInvite"></button>
+        </div>
+      </div>
+    </section>
+    <main class="content" id="divContent" hidden>
+      <div class="searchBoxDiv" id="searchBoxDiv">
+        <input id="selectedCustomer" class="searchBox" type="text" readonly aria-label="Selected customer">
+      </div>
+      <div id="productsDiv" class="items"></div>
+      <p id="emptyProducts" hidden data-text="emptyProducts"></p>
+      <div id="buttons">
+        <button id="cancelCart" class="cancel" type="button" data-text="cancel"></button>
+        <button id="reviewButton" class="placeOrder" type="button" disabled></button>
+      </div>
+      <span id="cartTotal" class="personal-cart-total" aria-live="polite"></span>
+    </main>
+    <section id="review" class="window" hidden role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+      <h2 id="reviewTitle" data-text="review"></h2>
+      <ul id="reviewItems"></ul>
+      <p id="reviewTotal"></p>
+      <div class="windowbuttons">
+        <button id="confirmOrder" class="windowButton yes" type="button" data-text="confirm"></button>
+        <button id="cancelReview" class="windowButton no" type="button" data-text="back"></button>
+      </div>
+    </section>
+    <section id="accountWindow" class="window" hidden role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <h2 id="accountTitle" data-text="accountPage"></h2>
+      <div class="windowTop userInfoChips">
+        <div class="userInfoChip"><span data-text="accountName"></span><b id="accountName"></b></div>
+        <div class="userInfoChip"><span data-text="accountNumber"></span><b id="accountNumber"></b></div>
+        <div class="userInfoChip"><span data-text="accountId"></span><b id="accountId"></b></div>
+      </div>
+      <form id="nicknameForm" class="userInfoChangeNickDiv">
+        <label for="nickname" data-text="nickname"></label>
+        <div class="userInfoNickRow">
+          <input id="nickname" class="userInfoChangeNickText" maxlength="30" required>
+          <button class="userInfoChangeNickButton" type="submit" data-text="save"></button>
+        </div>
+      </form>
+      <p id="accountStatus" role="status" aria-live="polite"></p>
+      <div class="userInfoTableDiv">
+        <table class="userInfoTable"><thead><tr>
+          <th data-text="orderSign"></th><th data-text="orderAmount"></th><th data-text="orderDetails"></th><th data-text="orderDate"></th><th data-text="orderId"></th>
+        </tr></thead><tbody id="accountOrders"></tbody></table>
+      </div>
+      <div class="windowbuttons">
+        <button id="closeAccount" class="windowButton yes" type="button" data-text="back"></button>
+        <button id="deleteLastOrder" class="windowButton no" type="button" data-text="deleteLastOrder"></button>
+      </div>
+    </section>
+    <div id="divMessageBoard" class="messageBoardWindow" hidden></div>
+    <div class="footerDiv" id="divFooter"></div>
+  </div>
+</body>
+</html>

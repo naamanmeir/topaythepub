@@ -22,7 +22,6 @@ class LocalizationService {
                 try {
                     const content = fs.readFileSync(path.join(this.uiPath, file), 'utf8');
                     this.languages[langCode] = JSON.parse(content);
-                    console.log(`Loaded language: ${langCode}`);
                 } catch (err) {
                     console.error(`Error loading language file ${file}:`, err);
                 }

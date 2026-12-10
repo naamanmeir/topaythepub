@@ -92,7 +92,7 @@ p2 {
     background-color: #f4f8fc;
     color: #1e2a36;
     padding: clamp(0.24rem, 0.2vw, 1.14rem) clamp(0.18rem, 0.55vw, 0.36rem);
-    border-radius: 3px;
+    border-radius: 2px;
     font-size: clamp(0.54rem, 1.5vw, 0.72rem);
     line-height: 0.95;
     white-space: nowrap;
@@ -120,7 +120,7 @@ p2 {
     bottom: 0.7rem;
     width: 32px;
     height: 32px;
-    border-radius: 6px;
+    border-radius: 2px;
     border: 1px solid #b9c8d8;
     background-color: #f4f8fc;
     color: #1e2a36;
@@ -210,7 +210,7 @@ p2 {
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
-    border-radius: 8px;
+    border-radius: 2px;
     padding: 0.35rem 0.5rem;
     border: 1px solid #d7e2f3;
     margin-top: 0.4rem;
@@ -272,7 +272,7 @@ p2 {
     justify-items: start;
     gap: clamp(0.06rem, 0.35vw, 0.18rem);
     background-color: #ffffff;
-    border-radius: 10px;
+    border-radius: 2px;
     padding: 0.2rem 0.35rem;
     box-shadow: 0 4px 12px rgba(10, 20, 30, 0.08);
     min-height: 0;
@@ -344,7 +344,7 @@ p2 {
     font-size: 0.85rem;
     user-select: none;
     padding: 0.08rem 0.22rem;
-    border-radius: 6px;
+    border-radius: 2px;
     background-color: #f0f4fb;
     touch-action: none;
 }
@@ -365,7 +365,7 @@ body.dragging-products {
     width: 30px;
     height: 30px;
     object-fit: cover;
-    border-radius: 6px;
+    border-radius: 2px;
     border: 1px solid #c9d6ea;
 }
 
@@ -429,7 +429,7 @@ body.dragging-products {
     background-color: #1c2a44;
     color: #fff;
     padding: 0.75rem 1rem;
-    border-radius: 12px;
+    border-radius: 2px;
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -450,7 +450,7 @@ body.dragging-products {
 .undoBtn {
     background-color: #f5b82f;
     border: none;
-    border-radius: 6px;
+    border-radius: 2px;
     padding: 0.35rem 0.7rem;
     font-weight: bold;
 }
@@ -609,7 +609,7 @@ body.dragging-products {
 .editorSection {
     background-color: #f5f8ff;
     border: 1px solid #d3e0f4;
-    border-radius: 12px;
+    border-radius: 2px;
     padding: 0.8rem;
 }
 
@@ -649,13 +649,13 @@ body.dragging-products {
     overflow-y: auto;
     padding-right: 0.3rem;
     border: 1px dashed #c7d7f3;
-    border-radius: 12px;
+    border-radius: 2px;
     background-color: #f9fbff;
 }
 
 .backgroundThumb {
     position: relative;
-    border-radius: 10px;
+    border-radius: 2px;
     overflow: hidden;
     border: 2px solid transparent;
     background-color: #e9effa;
@@ -717,7 +717,7 @@ body.dragging-products {
     box-sizing: border-box;
     padding: 0.4rem 0.5rem;
     border: 1px solid #d2dbe7;
-    border-radius: 10px;
+    border-radius: 2px;
     background-color: #f7f9fc;
 }
 
@@ -731,7 +731,7 @@ body.dragging-products {
     height: 32px;
     padding: 0;
     border: 1px solid #b9c8d8;
-    border-radius: 6px;
+    border-radius: 2px;
     background: #fff;
 }
 
@@ -748,7 +748,7 @@ body.dragging-products {
     min-height: 2.1rem;
     padding: 0.3rem 0.45rem;
     border: 1px solid #c9d6ea;
-    border-radius: 8px;
+    border-radius: 2px;
     resize: vertical;
 }
 
@@ -775,7 +775,7 @@ body.dragging-products {
     align-items: center;
     background-color: #f7f9fc;
     border: 1px solid #d2dbe7;
-    border-radius: 10px;
+    border-radius: 2px;
     padding: 0.22rem 0.4rem;
     overflow-x: hidden;
 }
@@ -929,7 +929,7 @@ body.dragging-products {
     align-items: center;
     gap: 0.3rem;
     padding: 0.2rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 2px;
     background-color: #e5eefc;
     border: 1px solid #c7d7f3;
     font-size: 0.8rem;
@@ -1195,14 +1195,14 @@ button {
     gap: 0.4rem;
     padding: 0.4rem;
     background-color: #f7f9fd;
-    border-radius: 10px;
+    border-radius: 2px;
     border: 1px solid #d4dfef;
 }
 
 .imgDropdownDiv {}
 
 .imgSelector {
-    border-radius: 8px;
+    border-radius: 2px;
     border: 2px solid transparent;
     cursor: pointer;
     transition: transform 0.15s ease, border-color 0.15s ease;

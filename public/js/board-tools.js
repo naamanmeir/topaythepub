@@ -175,7 +175,7 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
     });
 }
 
-function addBoardShareAction(menu, board, postid, src) {
+function addBoardShareAction(menu, board, postid, src, shareUrl = '/forum-image-share') {
     const dialog = board.querySelector('.boardImageDialog');
     const button = document.createElement('button');
     button.type = 'button';
@@ -190,7 +190,7 @@ function addBoardShareAction(menu, board, postid, src) {
         const status = dialog.querySelector('.boardImageStatus');
         status.textContent = dialog.dataset.sharePending;
         try {
-            const response = await fetch('/forum-image-share', {
+            const response = await fetch(shareUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ postid: Number(postid) })
