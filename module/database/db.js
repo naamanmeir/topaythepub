@@ -1636,6 +1636,11 @@ exports.dbDeletePostById = async function(postid) {
     return await pool.query(sql, [postid]);
 };
 
+exports.dbDeletePostsByIds = async function(postids) {
+    const placeholders = postids.map(() => '?').join(', ');
+    return await pool.query(`DELETE FROM ${tablePosts} WHERE postid IN (${placeholders});`, postids);
+};
+
 exports.dbRemovePostImage = async function(postid) {
     const sql = `UPDATE ${tablePosts} SET img = '0'
         WHERE postid = ? AND img IS NOT NULL AND img <> '' AND img <> '0';`;

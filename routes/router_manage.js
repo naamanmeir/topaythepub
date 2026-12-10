@@ -354,6 +354,23 @@ routerManage.post('/message-board/delete', async (req, res) => {
     }
 });
 
+routerManage.post('/message-board/delete-many', async (req, res) => {
+    const postids = req.body && req.body.postids;
+    if (!Array.isArray(postids) || postids.length === 0 || postids.length > 10000 ||
+        postids.some(id => !Number.isSafeInteger(id) || id <= 0) ||
+        new Set(postids).size !== postids.length) {
+        return res.status(400).json({ ok: false, error: 'Invalid post ids' });
+    }
+    try {
+        const result = await db.dbDeletePostsByIds(postids);
+        if (result.affectedRows) clientEvents.sendEvents('reloadPosts');
+        res.json({ ok: true, deleted: result.affectedRows });
+    } catch (err) {
+        console.error('Error deleting posts:', err);
+        res.status(500).json({ ok: false, error: 'Unable to delete messages' });
+    }
+});
+
 routerManage.post('/message-board/remove-image', async (req, res) => {
     try {
         const postid = Number(req.body && req.body.postid);

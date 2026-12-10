@@ -169,6 +169,47 @@ test('both boards retain captions without rendering removed images', () => {
     }
 });
 
+test('both boards mark pinned robot and image posts while leaving unpinned posts unmarked', t => {
+    const statSync = fs.statSync;
+    t.mock.method(fs, 'statSync', (file, ...args) =>
+        file.endsWith('/photobot/photo.png') ? { isFile: () => true } : statSync(file, ...args));
+    const posts = [
+        { postid: 1, user: 75, post: 'pinned robot', img: '0', pin: 1 },
+        { postid: 2, user: 75, post: 'robot', img: '0', pin: 0 },
+        { postid: 3, user: 76, post: '', img: JSON.stringify('../photobot/photo.png'), pin: 1 },
+        { postid: 4, user: 0, post: 'pinned user', img: '0', pin: '1' },
+        { postid: 5, user: 77, post: 'pinned system', img: '0', pin: 1 }
+    ];
+    for (const name of ['postsDiv', 'postsDivRemote']) {
+        const html = require(`../module/html/messageBoard/${name}`).buildHtml({}, posts);
+        assert.match(html, /class="postDisplay chatbotPost postPind" id="post1"/);
+        assert.match(html, /class="postDisplay chatbotPost " id="post2"/);
+        assert.match(html, /class="postDisplay postPind" id="postImg3"/);
+        assert.match(html, /class="postDisplay oddPost postPind" id="post4"/);
+        assert.match(html, /class="postDisplay systemPost postPind" id="post5"/);
+    }
+});
+
+test('pinned background takes precedence over robot and system backgrounds on both boards', () => {
+    for (const name of ['style.css', 'remoteMboard.css']) {
+        const css = fs.readFileSync(require.resolve(`../public/css/${name}`), 'utf8');
+        const pinned = css.indexOf('.postPind {');
+        assert.ok(pinned > css.indexOf('.chatbotPost {') && css.includes('.chatbotPost {'));
+        assert.ok(pinned > css.indexOf('.systemPost {') && css.includes('.systemPost {'));
+    }
+});
+
+test('both boards disable post selection without re-enabling it on message text', () => {
+    for (const name of ['style.css', 'remoteMboard.css']) {
+        const css = fs.readFileSync(require.resolve(`../public/css/${name}`), 'utf8');
+        const rule = selector => css.match(new RegExp(`\\${selector} \\{([^}]*)\\}`))?.[1] || '';
+        assert.match(rule('.postDisplay'), /(?:^|;)\s*user-select:\s*none\s*;/);
+        assert.match(rule('.postDisplay'), /-webkit-user-select:\s*none\s*;/);
+        assert.doesNotMatch(rule('.postDisplay p'), /user-select:\s*text/);
+        assert.doesNotMatch(rule('.chatbotPost'), /user-select:\s*text/);
+    }
+});
+
 function helpFixture(fetchResult) {
     const button = element();
     const close = element();

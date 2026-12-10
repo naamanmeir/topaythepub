@@ -8,6 +8,32 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const { createAuditLog } = require('../module/tools/auditLog');
 
+test('bulk forum deletion is audited without request contents', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audit-'));
+    const file = path.join(dir, 'audit.jsonl');
+    const audit = createAuditLog(file);
+    try {
+        const response = new EventEmitter();
+        response.statusCode = 200;
+        audit.middleware({
+            method: 'POST', originalUrl: '/manage/message-board/delete-many',
+            body: { postids: [123, 456], text: 'private message' },
+            session: { userid: 'manager' }
+        }, response, () => {});
+        response.emit('finish');
+        const { entries } = await audit.list();
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].action, '/manage/message-board/delete-many');
+        assert.equal(entries[0].status, 200);
+        assert.equal(entries[0].subjectId, undefined);
+        assert.equal(entries[0].items, undefined);
+        assert.doesNotMatch(JSON.stringify(entries), /private message|postids/);
+    } finally {
+        await fs.rm(file, { force: true });
+        await fs.rmdir(dir);
+    }
+});
+
 test('personal message dismissal is audited without message text or identifiers from the URL', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audit-'));
     const audit = createAuditLog(path.join(dir, 'audit.jsonl'));

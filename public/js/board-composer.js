@@ -13,7 +13,6 @@ function setupBoardKeyboardViewport(input) {
     const container = board.classList.contains('remoteMboardPage') ? document.body : board;
     const send = board.querySelector('#mboardSend');
     let initialHeight;
-    let keyboardWasOpen = false;
 
     function reset() {
         container.classList.remove('boardKeyboardOpen');
@@ -26,9 +25,7 @@ function setupBoardKeyboardViewport(input) {
             reset();
             return;
         }
-        if (viewport.height < initialHeight - 1) {
-            keyboardWasOpen = true;
-        } else if (keyboardWasOpen) {
+        if (viewport.height >= initialHeight - 1) {
             reset();
             return;
         }
@@ -45,7 +42,6 @@ function setupBoardKeyboardViewport(input) {
 
     function focus() {
         initialHeight = viewport.height;
-        keyboardWasOpen = false;
         viewport.addEventListener('resize', update);
         viewport.addEventListener('scroll', update);
         update();

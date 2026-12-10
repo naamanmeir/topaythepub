@@ -99,7 +99,8 @@ for (const remote of [false, true]) {
         const cleanup = context.setupBoardComposer(input);
         const container = remote ? body : board;
         input.listeners.focus();
-        assert.equal(container.properties['--board-viewport-height'], '800px');
+        assert.equal(container.classes.has('boardKeyboardOpen'), false);
+        assert.deepEqual(container.properties, {});
         viewport.height = 480;
         viewport.offsetTop = 24;
         viewport.listeners.resize();

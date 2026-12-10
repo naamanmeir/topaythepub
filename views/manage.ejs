@@ -418,6 +418,12 @@
                 <span class="hintText">תאריך לפי שרת הנתונים; הודעות ללא תאריך אינן נכללות בסינון לפי תאריך. מצב התצוגה מתעדכן ברענון.</span>
                 <span class="hintText">שמירת כל ההודעות ששונו, גם אם הן מוסתרות בסינון.</span>
             </div>
+            <div class="messageControlBar">
+                <label class="toggleGroup"><input type="checkbox" id="messageSelectVisible" onchange="selectVisibleDisplayMessages(this.checked)">בחירת ההודעות המוצגות</label>
+                <button type="button" class="outline" id="messageDeleteSelected" onclick="deleteSelectedDisplayMessages()" disabled>מחיקת הנבחרות</button>
+                <span id="messageSelectedCount" class="hintText" role="status" aria-live="polite"></span>
+                <span class="hintText">הבחירה נשמרת גם כשהודעות מוסתרות בסינון. ניתן למחוק עד 10,000 הודעות בכל פעולה.</span>
+            </div>
             <div class="messageTable" id="displayMessagesTable"></div>
             <dialog class="manageImageDialog" id="manageImageDialog" aria-label="תמונה מוגדלת">
                 <button type="button" class="manageImageDialogClose" aria-label="סגירת התמונה">

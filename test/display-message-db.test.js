@@ -47,6 +47,12 @@ test('management lists image-only posts and removes images without deleting text
     assert.deepEqual(queries.at(-1).values, [42]);
 });
 
+test('bulk deletion uses one parameterized statement', async () => {
+    await db.dbDeletePostsByIds([7, 42]);
+    assert.match(queries.at(-1).sql, /DELETE FROM test_posts WHERE postid IN \(\?, \?\)/);
+    assert.deepEqual(queries.at(-1).values, [7, 42]);
+});
+
 test('new management messages receive the database calendar date', async () => {
     await db.dbInsertManagePost('message', 5, 0, 1, 0);
     assert.match(queries.at(-1).sql, /\(user, post, img, date,/);

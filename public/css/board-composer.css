@@ -16,15 +16,17 @@
     flex: 1 1 auto;
 }
 
+.messageBoardWindow {
+    position: fixed;
+    height: calc(100vh - 1.2rem);
+    height: calc(100dvh - 1.2rem);
+}
+
 html.remote-board-shell {
     background-color: var(--bg01, #121212);
 }
 
 @media (pointer: coarse) {
-    .messageBoardWindow {
-        position: fixed;
-    }
-
     .remote-board-body {
         position: fixed;
         top: 0;

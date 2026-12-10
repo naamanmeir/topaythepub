@@ -2089,7 +2089,34 @@ function hasUnsavedDisplayMessages() {
 }
 
 function canRefreshDisplayMessages() {
-    return !displayMessagesSaving && !hasUnsavedDisplayMessages();
+    return !displayMessagesSaving && !hasUnsavedDisplayMessages() && !selectedDisplayMessageRows().length;
+}
+
+function selectedDisplayMessageRows() {
+    const table = document.getElementById('displayMessagesTable');
+    return table ? Array.from(table.querySelectorAll('.messageRow'))
+        .filter(row => row.querySelector('.messageSelect').checked) : [];
+}
+
+function updateDisplayMessageSelection() {
+    const rows = Array.from(document.getElementById('displayMessagesTable').querySelectorAll('.messageRow'));
+    const selected = rows.filter(row => row.querySelector('.messageSelect').checked);
+    const visible = rows.filter(row => !row.hidden);
+    const selectedVisible = visible.filter(row => row.querySelector('.messageSelect').checked).length;
+    const selectVisible = document.getElementById('messageSelectVisible');
+    selectVisible.checked = visible.length > 0 && selectedVisible === visible.length;
+    selectVisible.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
+    selectVisible.disabled = visible.length === 0;
+    document.getElementById('messageDeleteSelected').disabled = selected.length === 0;
+    document.getElementById('messageSelectedCount').textContent =
+        'נבחרו ' + selected.length + ' הודעות (מהן ' + (selected.length - selectedVisible) + ' מוסתרות)';
+}
+
+function selectVisibleDisplayMessages(checked) {
+    document.getElementById('displayMessagesTable').querySelectorAll('.messageRow').forEach(row => {
+        if (!row.hidden) row.querySelector('.messageSelect').checked = checked;
+    });
+    updateDisplayMessageSelection();
 }
 
 function setDisplayMessagesSaving(saving) {
@@ -2127,6 +2154,7 @@ function applyDisplayMessageFilters() {
         table.appendChild(row);
     });
     count.textContent = visible + ' מתוך ' + displayMessagesList.length + ' הודעות';
+    updateDisplayMessageSelection();
 }
 
 function resetDisplayMessageFilters() {
@@ -2179,9 +2207,10 @@ async function loadDisplayMessages(automatic = false) {
     try {
         const response = await displayMessageRequest("/manage/message-board/posts");
         if (!Array.isArray(response)) throw new Error('Invalid message list');
-        if (automatic && (revision !== displayMessagesRevision || !canRefreshDisplayMessages())) return;
+        if (revision !== displayMessagesRevision || (automatic && !canRefreshDisplayMessages())) return false;
+        const selectedIds = new Set(selectedDisplayMessageRows().map(row => String(row.dataset.postid)));
         displayMessagesList = response;
-        renderDisplayMessages();
+        renderDisplayMessages(selectedIds);
         return true;
     } catch (error) {
         console.error('Unable to render display messages:', error);
@@ -2190,7 +2219,7 @@ async function loadDisplayMessages(automatic = false) {
     }
 }
 
-function renderDisplayMessages() {
+function renderDisplayMessages(selectedIds = new Set()) {
     const table = document.getElementById("displayMessagesTable");
     if (!table) {
         return;
@@ -2198,6 +2227,7 @@ function renderDisplayMessages() {
     if (!displayMessagesList.length) {
         table.innerHTML = '<div class="hintText">אין הודעות זמינות.</div>';
         document.getElementById('messageFilterCount').textContent = '0 מתוך 0 הודעות';
+        updateDisplayMessageSelection();
         return;
     }
     table.replaceChildren();
@@ -2207,6 +2237,7 @@ function renderDisplayMessages() {
         row.dataset.postid = post.postid;
         const imageUrl = managePostImageUrl(post);
         row.innerHTML =
+                '<label class="toggleGroup"><input type="checkbox" class="messageSelect" aria-label="בחירת הודעה ' + Number(post.postid) + '">בחירה</label>' +
                 '<div>' +
                     '<textarea class="messageText" rows="2" maxlength="400" aria-label="תוכן ההודעה"></textarea>' +
                     (imageUrl === null ? '' : '<div class="messageImage"><button type="button" class="messageImagePreview" aria-label="הגדלת התמונה"><img alt=""></button><span class="messageImageError" hidden>לא ניתן להציג את התמונה</span><button type="button" class="outline messageRemoveImageBtn">הסרת תמונה</button></div>') +
@@ -2255,6 +2286,7 @@ function renderDisplayMessages() {
         }
         row.dataset.hasImage = imageUrl === null ? 'false' : 'true';
         row.dataset.hasText = post.post && post.post.trim() ? 'true' : 'false';
+        row.querySelector('.messageSelect').checked = selectedIds.has(String(post.postid));
         row.querySelector('.messageMeta').textContent = 'ID ' + post.postid + ' | תאריך: ' + (post.date || 'לא ידוע') + ' | תפוגה: ' + (post.display_expires_at || '-');
         row.querySelector('[data-field="display_enabled"]').checked = Number(post.display_enabled) === 1;
         row.querySelector('[data-field="display_is_temporary"]').checked = Number(post.display_is_temporary) === 1;
@@ -2276,6 +2308,7 @@ function attachDisplayMessageHandlers() {
     }
     const rows = table.querySelectorAll('.messageRow');
     rows.forEach((row) => {
+        row.querySelector('.messageSelect').addEventListener('change', updateDisplayMessageSelection);
         const saveBtn = row.querySelector('.messageSaveBtn');
         if (saveBtn) {
             saveBtn.addEventListener('click', function () {
@@ -2295,6 +2328,38 @@ function attachDisplayMessageHandlers() {
             });
         }
     });
+}
+
+async function deleteSelectedDisplayMessages() {
+    if (displayMessagesSaving) return;
+    const rows = selectedDisplayMessageRows();
+    if (!rows.length) return;
+    const log = document.getElementById('displayMessagesLog');
+    if (rows.length > 10000) {
+        log.textContent = 'ניתן למחוק עד 10,000 הודעות בכל פעולה';
+        return;
+    }
+    if (!window.confirm('למחוק ' + rows.length + ' הודעות נבחרות גם מלוח ההודעות? שינויים שלא נשמרו בהודעות אלה יאבדו.')) return;
+    const postids = rows.map(row => Number(row.dataset.postid));
+    setDisplayMessagesSaving(true);
+    try {
+        const result = await displayMessageRequest('/manage/message-board/delete-many', { postids });
+        if (!Number.isSafeInteger(result.deleted) || result.deleted < 0 || result.deleted > postids.length) {
+            throw new Error('Invalid delete response');
+        }
+        rows.forEach(row => row.remove());
+        const selectedIds = new Set(postids);
+        displayMessagesList = displayMessagesList.filter(post => !selectedIds.has(Number(post.postid)));
+        if (!displayMessagesList.length) renderDisplayMessages();
+        else applyDisplayMessageFilters();
+        log.textContent = 'נמחקו ' + result.deleted + ' הודעות' +
+            (result.deleted < postids.length ? '; היתר כבר לא היו קיימות' : '');
+    } catch (error) {
+        console.error('Unable to delete selected messages:', error);
+        log.textContent = 'לא ניתן למחוק את ההודעות הנבחרות. נסו שוב או רעננו את הרשימה.';
+    } finally {
+        setDisplayMessagesSaving(false);
+    }
 }
 
 async function removeDisplayMessageImage(row) {

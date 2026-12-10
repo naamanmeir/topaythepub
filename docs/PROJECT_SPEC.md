@@ -141,11 +141,14 @@ message counts are not filtered.
 The in-person board and remote board can show and post messages, upload images,
 pin or delete posts, and refresh content. Board text can trigger chatbot,
 image-generation, and one-time-link features where configured.
+Posts cannot be text-selected; their action menu still offers copying. The
+composer remains selectable and editable.
 The composer grows as text is entered and scrolls when it reaches its height
 limit. On desktop, Enter sends and Shift+Enter adds a line; on touch devices,
 Enter adds a line and the send button posts the message.
-On touch devices, the board fits the visible viewport while the composer is
-focused, including when the on-screen keyboard changes its height. Tapping send
+The forum stays nearly full viewport height, including at small screen sizes.
+On touch devices, it fits the visible viewport while the on-screen keyboard is
+open and returns to its normal height when the keyboard closes. Tapping send
 posts without dismissing the keyboard, so another message can be entered.
 Forum text size can be set to small, medium or large for the current browser
 session. The adjacent help button offers basic guidance on both boards; the
@@ -225,7 +228,7 @@ prefix. `:data` is a path parameter.
 | `GET /` | Management page |
 | `GET /theme`, `POST /theme`, `GET /ui-config`, `POST /ui-config` | Read and save shop appearance settings |
 | `GET /background-images`, `GET /background-folders` | List background assets |
-| `GET /message-board/posts`, `POST /message-board/post`, `/message-board/custom`, `/message-board/delete`, `/message-board/remove-image` | Manage messages and remove conversation images without deleting their text; image files remain on disk |
+| `GET /message-board/posts`, `POST /message-board/post`, `/message-board/custom`, `/message-board/delete`, `/message-board/delete-many`, `/message-board/remove-image` | Manage messages, delete up to 10,000 selected posts per request, and remove conversation images without deleting their text; image files remain on disk |
 | `GET /getItemImgs`, `GET /getProducts/` | Load product/image lists |
 | `POST /searchNameManage/:data`, `/insertClient/:data`, `/deleteClient/:data`, `/editClientFields/:data`, `/getUserDetails/:data`, `/deleteLastOrder/:data`, `/updateNameList/` | Find, maintain and import customer data |
 | `POST /getAllData/:data`, `/requestReportArchive/:data`, `/getUserOrders/:data`; `GET /getItemsBought/`, `/getListOfArchiveReport/` | Query current and archived records |

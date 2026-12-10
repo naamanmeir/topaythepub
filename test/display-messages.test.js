@@ -48,6 +48,16 @@ require.cache[dbPath] = {
             posts.splice(index, 1);
             return { affectedRows: 1 };
         },
+        dbDeletePostsByIds: async ids => {
+            let affectedRows = 0;
+            for (let index = posts.length - 1; index >= 0; index--) {
+                if (ids.includes(posts[index].postid)) {
+                    posts.splice(index, 1);
+                    affectedRows++;
+                }
+            }
+            return { affectedRows };
+        },
         dbRemovePostImage: async id => {
             const post = posts.find(item => item.postid === id && item.img && item.img !== '0');
             if (!post) return { affectedRows: 0 };
@@ -125,6 +135,23 @@ test('reject invalid messages and report missing rows', async () => {
     assert.equal((await post('/manage/message-board/post', { postid: 2, post: '' })).status, 400);
     assert.equal((await post('/manage/message-board/delete', { postid: 999 })).status, 404);
     assert.equal((await post('/client/getDisplayInfo', {})).status, 400);
+});
+
+test('bulk deletion validates all ids, deletes existing posts and notifies once', async () => {
+    posts.push({ postid: 101 }, { postid: 102 }, { postid: 103 });
+    const before = events.length;
+    for (const postids of [[], [101, 0], [101, '102'], [101, 101], [1.5], Array(10001).fill(1)]) {
+        assert.equal((await post('/manage/message-board/delete-many', { postids })).status, 400);
+    }
+    assert.equal(posts.some(item => item.postid === 101), true);
+    assert.equal(events.length, before);
+    const response = await post('/manage/message-board/delete-many', { postids: [101, 102, 99999] });
+    assert.deepEqual(await response.json(), { ok: true, deleted: 2 });
+    assert.equal(posts.some(item => item.postid === 103), true);
+    assert.deepEqual(events.slice(before), ['reloadPosts']);
+    const missing = await post('/manage/message-board/delete-many', { postids: [99999] });
+    assert.deepEqual(await missing.json(), { ok: true, deleted: 0 });
+    assert.deepEqual(events.slice(before), ['reloadPosts']);
 });
 
 test('display settings merge with unrelated appearance settings', async () => {

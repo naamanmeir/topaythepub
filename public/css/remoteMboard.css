@@ -390,6 +390,9 @@ p {
     hyphens: auto;
     white-space: pre-line;
     pointer-events: auto;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
 }
 
 .postDisplay #contextMenu {
@@ -427,7 +430,6 @@ p {
     overflow-wrap: break-word;
     word-wrap: break-word;
     hyphens: auto;
-    user-select: text;
 }
 
 .oddPost {
@@ -438,10 +440,6 @@ p {
     background-color: #103b4fc1;
 }
 
-.postPind {
-    background-color: rgba(167, 255, 4, 0.39);
-}
-
 .chatbotPost {
     font-family: 'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
     color: #8ace88;
@@ -450,7 +448,6 @@ p {
     left: 0px;
     margin-right: 2rem;
     background-color: #051930c1;
-    user-select: text;
 }
 
 .systemPost {
@@ -460,6 +457,10 @@ p {
     align-items: center;
     color: rgb(253, 153, 117);
     width: fit-content;
+}
+
+.postPind {
+    background-color: rgba(167, 255, 4, 0.39);
 }
 
 .progressBarDiv {

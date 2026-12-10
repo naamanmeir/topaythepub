@@ -12,6 +12,9 @@ function setup(posts) {
         messageDateTo: { value: '' },
         messageDateOrder: { value: 'newest' },
         messageFilterCount: { textContent: '' },
+        messageSelectVisible: {},
+        messageDeleteSelected: {},
+        messageSelectedCount: {},
         forumMessagesSection: { inert: false }
     };
     const dialogImage = {};
@@ -23,6 +26,7 @@ function setup(posts) {
     };
     const table = {
         children: [],
+        set innerHTML(value) { this.children = []; },
         replaceChildren() { this.children = []; },
         appendChild(row) {
             const index = this.children.indexOf(row);
@@ -44,7 +48,8 @@ function setup(posts) {
                 };
                 return nodes[selector];
             },
-            getAttribute(name) { return name === 'data-postid' ? this.dataset.postid : null; }
+            getAttribute(name) { return name === 'data-postid' ? this.dataset.postid : null; },
+            remove() { table.children.splice(table.children.indexOf(this), 1); }
         };
     }
     const context = {
@@ -290,4 +295,72 @@ test('live post events do not refresh when message edits are pending', () => {
     allowed = true;
     listener({ data: JSON.stringify('reloadPosts') });
     assert.equal(refreshes, 1);
+});
+
+test('bulk selection respects filters, keeps hidden selections and preserves unrelated edits', async () => {
+    const { context, table, controls, requests, log } = setup([
+        { postid: 1, post: 'one', pin: 1 },
+        { postid: 2, post: 'two', pin: 0 },
+        { postid: 3, post: 'three', pin: 0 }
+    ]);
+    await context.loadDisplayMessages();
+    const row = id => table.children.find(item => Number(item.dataset.postid) === id);
+    controls.messageTypeFilter.value = 'pinned';
+    context.applyDisplayMessageFilters();
+    context.selectVisibleDisplayMessages(true);
+    assert.equal(row(1).querySelector('.messageSelect').checked, true);
+    assert.equal(context.canRefreshDisplayMessages(), false);
+    controls.messageTypeFilter.value = 'all';
+    context.applyDisplayMessageFilters();
+    row(2).querySelector('.messageSelect').checked = true;
+    row(2).querySelector('.messageSelect').change();
+    assert.equal(controls.messageSelectVisible.indeterminate, true);
+    row(3).querySelector('.messageText').value = 'unsaved';
+    controls.messageTypeFilter.value = 'pinned';
+    context.applyDisplayMessageFilters();
+    assert.match(controls.messageSelectedCount.textContent, /1 מוסתרות/);
+    context.window.confirm = () => false;
+    await context.deleteSelectedDisplayMessages();
+    assert.equal(requests.some(request => request.url.endsWith('/delete-many')), false);
+    context.window.confirm = () => true;
+    context.fetch = async (url, options) => {
+        requests.push({ url, options });
+        return { ok: true, json: async () => ({ ok: true, deleted: 2 }) };
+    };
+    await context.deleteSelectedDisplayMessages();
+    assert.deepEqual(JSON.parse(requests.at(-1).options.body).postids.sort(), [1, 2]);
+    assert.equal(table.children.length, 1);
+    assert.equal(row(3).querySelector('.messageText').value, 'unsaved');
+    assert.equal(context.canRefreshDisplayMessages(), false);
+    assert.match(log.textContent, /2/);
+});
+
+test('bulk deletion failure keeps selected rows available for retry', async () => {
+    const { context, table, log, controls } = setup([{ postid: 1, post: 'one' }]);
+    await context.loadDisplayMessages();
+    context.selectVisibleDisplayMessages(true);
+    context.fetch = async () => ({ ok: false, status: 500 });
+    await context.deleteSelectedDisplayMessages();
+    assert.equal(table.children.length, 1);
+    assert.equal(table.children[0].querySelector('.messageSelect').checked, true);
+    assert.match(log.textContent, /לא ניתן למחוק/);
+    assert.equal(controls.forumMessagesSection.inert, false);
+});
+
+test('refresh preserves selection and older refresh cannot undo a deletion', async () => {
+    const { context, table } = setup([{ postid: 1, post: 'one' }, { postid: 2, post: 'two' }]);
+    await context.loadDisplayMessages();
+    table.children.find(row => Number(row.dataset.postid) === 1).querySelector('.messageSelect').checked = true;
+    await context.loadDisplayMessages();
+    assert.equal(table.children.find(row => Number(row.dataset.postid) === 1).querySelector('.messageSelect').checked, true);
+    let finishRefresh;
+    context.fetch = async (url) => {
+        if (url.endsWith('/posts')) return new Promise(resolve => { finishRefresh = resolve; });
+        return { ok: true, json: async () => ({ ok: true, deleted: 1 }) };
+    };
+    const refresh = context.loadDisplayMessages();
+    await context.deleteSelectedDisplayMessages();
+    finishRefresh({ ok: true, json: async () => [{ postid: 1, post: 'one' }, { postid: 2, post: 'two' }] });
+    await refresh;
+    assert.deepEqual(table.children.map(row => Number(row.dataset.postid)), [2]);
 });
