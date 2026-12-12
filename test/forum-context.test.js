@@ -3,9 +3,14 @@ const assert = require('node:assert/strict');
 
 const filename = require.resolve('../module/database/db');
 const queries = [];
+const beforeIds = [];
 let rows = [];
 require.cache[filename] = { id: filename, filename, loaded: true, exports: {
-    dbGetPostsForBots: async (limit, since) => { queries.push([limit, since]); return rows.slice(); }
+    dbGetPostsForBots: async (limit, since, before) => {
+        queries.push([limit, since]);
+        beforeIds.push(before);
+        return rows.filter(row => before == null || row.postid < before).slice(0, limit);
+    }
 } };
 const { buildForumContext } = require('../module/tools/forumContext');
 
@@ -27,6 +32,17 @@ test('forum context is empty when disabled and lists messages oldest first with 
 test('the question being answered is not repeated in the transcript', async () => {
     rows = newestFirst;
     assert.equal((await buildForumContext(base, 'what do you think?')).includes('what do you think?'), false);
+});
+
+test('a post ID limits recent context to earlier posts without dropping identical text', async () => {
+    rows = [
+        { postid: 4, user: 2, post: 'later message' },
+        { postid: 2, user: 1, post: 'same question' },
+        { postid: 1, user: 75, post: 'earlier reply' }
+    ];
+    const text = await buildForumContext(base, 'same question', null, 3);
+    assert.equal(beforeIds.at(-1), 3);
+    assert.equal(text, 'David: earlier reply\nUser 1: same question');
 });
 
 test('day and date scopes query by date and an empty date falls back to latest', async () => {

@@ -30,13 +30,13 @@ function newestThatFit(lines, maxChars) {
 
 // Returns the forum transcript allowed by the settings, or '' when disabled/empty.
 // summarize(text, maxChars) is only called when the transcript exceeds maxChars and summarizing is on.
-exports.buildForumContext = async function(settings, currentPost, summarize) {
+exports.buildForumContext = async function(settings, currentPost, summarize, beforePostId) {
     if (!settings || !settings.enabled) return '';
     // A date range without a date falls back to the latest messages.
     const scope = settings.scope === 'since' && !settings.sinceDate ? 'latest' : settings.scope;
-    const rows = (await db.dbGetPostsForBots(scope === 'latest' ? settings.latestCount : ALL_SCOPE_ROWS, sinceFor({ ...settings, scope }))).reverse();
+    const rows = (await db.dbGetPostsForBots(scope === 'latest' ? settings.latestCount : ALL_SCOPE_ROWS, sinceFor({ ...settings, scope }), beforePostId)).reverse();
     // The question being answered is sent separately, so drop its copy from the transcript.
-    if (currentPost && rows.length && rows[rows.length - 1].post === currentPost && !NAMES[rows[rows.length - 1].user]) rows.pop();
+    if (beforePostId == null && currentPost && rows.length && rows[rows.length - 1].post === currentPost && !NAMES[rows[rows.length - 1].user]) rows.pop();
     const lines = rows.map(formatLine);
     if (!lines.length) return '';
     const text = lines.join('\n');

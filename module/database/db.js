@@ -1521,11 +1521,16 @@ exports.dbInsertPost = async function(post, user, img) {
     return await pool.query(sql, [user, post, img]);
 };
 
+exports.dbGetRecentPostIdsBefore = async function(postId, limit) {
+    return await pool.query(`SELECT postid FROM ${tablePosts} WHERE postid < ? ORDER BY postid DESC LIMIT ?`, [postId, limit]);
+};
+
 // Text posts for the bots, newest first; sinceDate (YYYY-MM-DD) skips undated and older posts.
-exports.dbGetPostsForBots = async function(limit, sinceDate) {
+exports.dbGetPostsForBots = async function(limit, sinceDate, beforePostId) {
     const params = [];
     let sql = `SELECT postid, DATE_FORMAT(date, '%Y-%m-%d') AS date, user, post FROM ${tablePosts} WHERE post IS NOT NULL AND post <> ''`;
     if (sinceDate) { sql += ' AND date >= ?'; params.push(sinceDate); }
+    if (beforePostId != null) { sql += ' AND postid < ?'; params.push(beforePostId); }
     sql += ' ORDER BY postid DESC LIMIT ?;';
     params.push(limit);
     return await pool.query(sql, params);

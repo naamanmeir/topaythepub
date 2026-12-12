@@ -252,6 +252,9 @@ routerManage.get('/background-folders', (req, res) => {
 });
 
 routerManage.post('/ui-config', (req, res) => {
+    if (Object.hasOwn(req.body || {}, 'forumAutoCloseSeconds')) {
+        return res.status(400).json({ error: 'Forum settings must be changed in the admin panel' });
+    }
     const current = uiConfigStore.getConfig();
     const next = {
         ...current,

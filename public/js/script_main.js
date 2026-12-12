@@ -84,6 +84,7 @@ function loadUiConfig() {
                 applyTheme(response.theme || 'default');
                 applyBackgroundMode(response.backgroundMode || 'none');
                 applyUiConfig(response);
+                setForumAutoCloseSeconds(response.forumAutoCloseSeconds);
             } catch (error) {
                 console.error('Unable to apply UI settings:', error);
             }
@@ -331,8 +332,10 @@ function closeWindows(){
     userPageButton.style.pointerEvents = "auto";
     const windows = document.querySelectorAll('.window');
     var seconds = windowFadeTime/1000;
-    divContent.classList.remove("hidden");
-    keyboardFocusMain();
+    if (!isMessageBoardOpen()) {
+        divContent.classList.remove("hidden");
+        keyboardFocusMain();
+    }
     windows.forEach(window => {
         window.style.transition = "opacity "+seconds+"s ease";
         window.style.opacity = 0;
@@ -347,14 +350,16 @@ function closeWindows(){
     return;
 };
 
-function hideWindows(){
+function hideWindows(except){
     userPageButton.setAttribute('userPageButtonEnableListener', 0);
     enableUserPageButton();
     userPageButton.style.pointerEvents = "auto";
-    const windows = document.querySelectorAll('.windowConstant');
+    const windows = Array.from(document.querySelectorAll('.windowConstant')).filter(window => window !== except);
     var seconds = windowFadeTime/1000;
-    divContent.classList.remove("hidden");
-    keyboardFocusMain();
+    if (!except) {
+        divContent.classList.remove("hidden");
+        keyboardFocusMain();
+    }
     windows.forEach(window => {
         window.style.transition = "opacity "+seconds+"s ease";
         window.style.opacity = 0;

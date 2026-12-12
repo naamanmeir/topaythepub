@@ -20,6 +20,7 @@
             <button type="button" class="admin-tab is-active" data-tab="users">Users</button>
             <button type="button" class="admin-tab" data-tab="classes">User Classes</button>
             <button type="button" class="admin-tab" data-tab="stats">Stats</button>
+            <button type="button" class="admin-tab" data-tab="forum">Forum</button>
             <button type="button" class="admin-tab" data-tab="info">Info</button>
             <a class="admin-tab" href="/manage">Management</a>
         </nav>
@@ -112,10 +113,26 @@
                 <div class="row"><button type="button" class="green" id="systemRefresh">Refresh system data</button>
                     <span id="systemStatus" role="status" aria-live="polite"></span></div>
                 <dl class="statusGrid" id="systemMetrics"></dl>
+                <div class="row">
+                    <button type="button" class="green" id="restartApp">Restart application</button>
+                    <span id="restartStatus" role="status" aria-live="polite"></span>
+                </div>
             </details>
         </section>
         <section class="admin-page" id="tab-info" hidden>
             <iframe class="admin-frame" id="infoFrame" title="Info tables" data-src="/manage/infotables"></iframe>
+        </section>
+        <section class="admin-page" id="tab-forum" hidden>
+            <details class="staff-section" open>
+                <summary>In-person forum</summary>
+                <form id="forumSettingsForm" class="staff-form">
+                    <label for="forumAutoCloseSeconds">Close after inactivity (seconds; 0 disables, maximum 7200)</label>
+                    <input type="number" id="forumAutoCloseSeconds" min="0" max="7200" step="1" required>
+                    <button type="submit">Save forum settings</button>
+                    <span id="forumSettingsStatus" role="status" aria-live="polite"></span>
+                </form>
+                <p>Customer logout uses its separate inactivity timer. Remote and personal forums are unaffected.</p>
+            </details>
         </section>
         <script type="application/json" id="classData"><%- JSON.stringify(classes).replace(/</g, '\\u003c') %></script>
         <script src="/js/manage-status.js" defer></script>

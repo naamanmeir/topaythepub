@@ -3,6 +3,11 @@
     const statusEl = document.getElementById('adminStatus');
     const tbody = document.getElementById('userRows');
     const createForm = document.getElementById('createUserForm');
+    const restartButton = document.getElementById('restartApp');
+    const restartStatus = document.getElementById('restartStatus');
+    const forumForm = document.getElementById('forumSettingsForm');
+    const forumSeconds = document.getElementById('forumAutoCloseSeconds');
+    const forumStatus = document.getElementById('forumSettingsStatus');
     const classes = JSON.parse(document.getElementById('classData').textContent);
 
     function show(message, ok) {
@@ -118,6 +123,32 @@
         }
     });
 
+    restartButton.addEventListener('click', async () => {
+        if (!confirm('Restart the application now? Active connections will be interrupted.')) return;
+        restartButton.disabled = true;
+        restartStatus.textContent = 'Requesting restart...';
+        const result = await api('/restart', {});
+        restartStatus.textContent = result.ok ? 'Restart requested. Reload this page after the application restarts.' : result.error;
+        if (!result.ok) restartButton.disabled = false;
+    });
+
+    async function loadForumSettings() {
+        const result = await api('/forum-settings');
+        if (!result.ok) {
+            forumStatus.textContent = result.error;
+            return;
+        }
+        forumSeconds.value = result.autoCloseSeconds;
+        forumStatus.textContent = '';
+    }
+
+    forumForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!forumForm.reportValidity()) return;
+        const result = await api('/forum-settings', { autoCloseSeconds: Number(forumSeconds.value) });
+        forumStatus.textContent = result.ok ? 'Saved.' : result.error;
+    });
+
     const tabs = document.querySelectorAll('button.admin-tab');
     function openTab(name) {
         if (!document.getElementById('tab-' + name)) name = 'users';
@@ -133,6 +164,7 @@
             if (!frame.getAttribute('src')) frame.src = frame.dataset.src;
         }
         if (name === 'users') loadUsers(true);
+        if (name === 'forum') loadForumSettings();
         history.replaceState(null, '', '#' + name);
     }
     tabs.forEach(t => t.addEventListener('click', () => openTab(t.dataset.tab)));

@@ -11,6 +11,7 @@ const adminEvents = require('../module/tools/adminEvents');
 const botErrors = require('../module/tools/botErrors');
 const forumPresence = require('../module/html/messageBoard/presence');
 const busyNotice = require('../module/html/messageBoard/busyNotice');
+const chatFollowUp = require('../module/html/messageBoard/chatFollowUp');
 
 function getMessages(req) {
     const lang = req.session && req.session.lang ? req.session.lang : 'he';
@@ -99,9 +100,22 @@ routerMessageBoard.post('/insertPost/', async(req, res) => {
     var img;
     let user = req.body.user;
     let dbResponse = await db.dbInsertPost(post, user, img);
-    if (botSettings.chatbotEnabled && findReferences(post, messageUi.chatbotName1Variations)) {
+    const painterCommand = [messageUi.photobotCodeActivate, messageUi.photobotCodeActivatePainting, messageUi.photobotCodeActivateItemImage]
+        .some(code => findReferences(post, code));
+    const explicitChat = findReferences(post, messageUi.chatbotName1Variations);
+    let chatRequested = explicitChat;
+    try {
+        if (botSettings.chatbotEnabled && !chatRequested && !painterCommand && !instruction) {
+            chatRequested = await chatFollowUp.shouldReply(req.sessionID, dbResponse?.insertId, botSettings.chatbotFollowUp);
+        }
+    } catch (error) {
+        botErrors.logBotError('chatbot-follow-up', error);
+        sendRefreshPostsEventToAllClients();
+        return res.status(500).send('Unable to check chatbot conversation');
+    }
+    if (botSettings.chatbotEnabled && chatRequested) {
         if (chatBusyAtArrival) busyNotice.notify('chatbot', botSettings.chatbotBusy, messageUi.chatbotBusy, botSettings.lang, chatGeneration);
-        else sendPostToChatbot(post, messageUi, botSettings);
+        else sendPostToChatbot(post, messageUi, botSettings, req.sessionID, !explicitChat, dbResponse?.insertId);
     }
     if (botSettings.painterEnabled) {
         const command = [
@@ -178,17 +192,32 @@ routerMessageBoard.post('/insertImage', async(req, res) => {
     const chatGeneration = busyNotice.current('chatbot');
     let settings;
     let post;
+    let postId;
     try {
         post = await boardImageUpload.receiveImage(req, async (text, image) => {
             settings = botConfigStore.getBoardSettings(messageUi, req.session?.lang || 'he');
-            await db.dbInsertPost(text, null, image);
+            const result = await db.dbInsertPost(text, null, image);
+            postId = result?.insertId;
         });
     } catch (error) {
         return boardImageUpload.respondToError(res, error);
     }
-    if (settings.chatbotEnabled && findReferences(post, settings.ui.chatbotName1Variations)) {
+    const explicitChat = findReferences(post, settings.ui.chatbotName1Variations);
+    let chatRequested = explicitChat;
+    try {
+        const painterCommand = [settings.ui.photobotCodeActivate, settings.ui.photobotCodeActivatePainting, settings.ui.photobotCodeActivateItemImage]
+            .some(code => findReferences(post, code));
+        if (settings.chatbotEnabled && post.trim() && !chatRequested && !painterCommand) {
+            chatRequested = await chatFollowUp.shouldReply(req.sessionID, postId, settings.chatbotFollowUp);
+        }
+    } catch (error) {
+        botErrors.logBotError('chatbot-follow-up', error);
+        sendRefreshPostsEventToAllClients();
+        return res.status(500).send('Unable to check chatbot conversation');
+    }
+    if (settings.chatbotEnabled && chatRequested) {
         if (chatBusyAtArrival) busyNotice.notify('chatbot', settings.chatbotBusy, settings.ui.chatbotBusy, settings.lang, chatGeneration);
-        else sendPostToChatbot(post, settings.ui, settings);
+        else sendPostToChatbot(post, settings.ui, settings, req.sessionID, !explicitChat, postId);
     }
     res.status(201).json({ ok: true });
     sendRefreshPostsEventToAllClients();
@@ -348,7 +377,7 @@ routerMessageBoard.get('/instructions', (req, res) => {
     }
 });
 
-async function sendPostToChatbot(post, messageUi, settings) {
+async function sendPostToChatbot(post, messageUi, settings, sessionId, followUp, postId) {
     if (chatbot.chatbotIsBusy == 1) {
         busyNotice.notify('chatbot', settings.chatbotBusy, messageUi.chatbotBusy, settings.lang);
         return;
@@ -365,8 +394,9 @@ async function sendPostToChatbot(post, messageUi, settings) {
         if (forgetEverything >= 0) await sendRemoveAllFactsToChatbot();
         sendChatBotIsNotTypingToAllClients();
         sendChatBotIsTypingToAllClients();
-        const chatbotPost = await chatbot.talkToDavid(post);
-        await db.dbInsertPost(chatbotPost, 75);
+        const chatbotPost = await chatbot.talkToDavid(post, { followUp, postId });
+        const result = await db.dbInsertPost(chatbotPost, 75);
+        chatFollowUp.recordReply(sessionId, result?.insertId);
         sendRefreshPostsEventToAllClients();
     } catch (error) {
         await reportBotError(error, messageUi.chatbotError, 75);

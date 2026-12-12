@@ -505,6 +505,7 @@ function buttonCancelClick() {
 //---------------------- LOGIN INTERACTIONS ----------------------//
 
 function autoLogout(){
+    const keepBoardOpen = isMessageBoardOpen();
     // console.log("autoLogout");    
     if(currentUserLogged!=null){
         openMessageWindow(messageClient.clientAutoLogout);
@@ -513,13 +514,13 @@ function autoLogout(){
         userLogout();
     };
     closeWindows();
-    hideWindows();
+    hideWindows(keepBoardOpen ? divMessageBoard : undefined);
     clearCounts();
     orderClear();
     searchBox1.value='';
     searchBox1.blur();
     userIndicMessage(messageClient.notUsed);
-    keyboardFocusMain();
+    if (!keepBoardOpen) keyboardFocusMain();
     return;
 };
 function resetAutoLogout(){

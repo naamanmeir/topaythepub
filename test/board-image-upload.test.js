@@ -17,6 +17,14 @@ let failedImage;
 let blockInsert = false;
 let waitingInserts = [];
 let notifyBlocked;
+let followUpEnabled = false;
+let nextPostId = 0;
+let chatCalls = 0;
+const chatInputs = [];
+const chatbot = {
+    chatbotIsBusy: 0,
+    talkToDavid: async (post, options) => { chatCalls++; chatInputs.push({ post, ...options }); return 'chat reply'; }
+};
 mock('../module/logger', {
     errorLogger: { error() {} },
     messageBoardLogger: { clientMessageBoard() {} },
@@ -34,19 +42,23 @@ mock('../module/database/db', {
                 if (waitingInserts.length === 2) notifyBlocked();
             });
         }
-        posts.push({ post, user, image });
-    }
+        const postid = ++nextPostId;
+        posts.push({ post, user, image, postid });
+        return { insertId: postid };
+    },
+    dbGetRecentPostIdsBefore: async (id, limit) => posts.filter(row => row.postid < id).slice(-limit).reverse()
 });
 mock('../module/tools/botConfigStore', {
-    getBoardSettings: ui => ({ ui, chatbotEnabled: false, painterEnabled: false })
+    getBoardSettings: ui => ({ ui, lang: 'he', chatbotEnabled: followUpEnabled, painterEnabled: false,
+        chatbotFollowUp: { enabled: followUpEnabled, scope: 'session', posts: 1, minutes: 1 } })
 });
 mock('../routes/router_client_events', { sendEvents: event => events.push(event) });
-mock('../module/outsource/chatbot', {});
+mock('../module/outsource/chatbot', chatbot);
 mock('../module/outsource/photobot', {});
 
 const app = express();
 app.use(express.json());
-app.use((req, res, next) => { req.session = { lang: 'he' }; next(); });
+app.use((req, res, next) => { req.session = { lang: 'he' }; req.sessionID = 'image-test'; next(); });
 app.use('/local', require('../routes/router_messageBoard'));
 app.use('/remote', require('../routes/router_messageRemote'));
 const outputDir = path.resolve(__dirname, '../public/img/posts');
@@ -59,7 +71,7 @@ test.before(async () => {
     base = `http://127.0.0.1:${server.address().port}`;
 });
 test.after(async () => {
-    await Promise.all(posts.map(post => fs.unlink(path.join(outputDir, JSON.parse(post.image)))));
+    await Promise.all(posts.filter(post => post.image).map(post => fs.unlink(path.join(outputDir, JSON.parse(post.image)))));
     server.close();
 });
 
@@ -74,6 +86,30 @@ async function upload(route, buffer, options = {}) {
         body: form
     });
 }
+
+test('image captions can continue chatbot conversations but image-only posts do not', async () => {
+    const source = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#abc' } }).png().toBuffer();
+    followUpEnabled = true;
+    try {
+        for (const route of ['local', 'remote']) {
+            const before = chatCalls;
+            assert.equal((await upload(route, source, { post: 'דייויד שלום' })).status, 201);
+            while (chatbot.chatbotIsBusy) await new Promise(resolve => setImmediate(resolve));
+            assert.equal(chatCalls, before + 1);
+            assert.equal(chatInputs.at(-1).followUp, false);
+            assert.equal((await upload(route, source, { post: 'continue' })).status, 201);
+            while (chatbot.chatbotIsBusy) await new Promise(resolve => setImmediate(resolve));
+            assert.equal(chatCalls, before + 2);
+            assert.equal(chatInputs.at(-1).followUp, true);
+            assert.equal(chatInputs.at(-1).postId, posts.findLast(row => row.post === 'continue').postid);
+            assert.equal((await upload(route, source, { post: '' })).status, 201);
+            assert.equal(chatCalls, before + 2);
+        }
+    } finally {
+        followUpEnabled = false;
+        events.length = 0;
+    }
+});
 
 test('both upload routes validate, optimize and publish images', async () => {
     const width = 800;

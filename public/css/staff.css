@@ -164,6 +164,15 @@ body.staff-panel {
 .staff-panel .botConfigField input[type="checkbox"] { width: auto; align-self: flex-start; }
 .staff-panel .botConfigField textarea { min-height: 100px; resize: vertical; }
 .staff-panel .botConfigField small { color: #52665a; }
+.staff-panel #chatbot .staff-section { margin-bottom: 8px; padding: 12px; }
+.staff-panel #chatbot .staff-section[open] > summary { margin-bottom: 10px; }
+.staff-panel .botConfigGroups { display: grid; gap: 10px; }
+.staff-panel .botConfigGroup { min-width: 0; margin: 0; padding: 10px; border: 1px solid #dfe8e1; background: #f9fbf9; }
+.staff-panel .botConfigGroup legend { padding: 0 6px; color: #216f5c; font-weight: 700; }
+.staff-panel .botConfigGroup .botConfigGrid { margin-top: 0; }
+.staff-panel #chatbot .botConfigCheck { flex-direction: row; align-items: flex-start; gap: 8px; }
+.staff-panel #chatbot .botConfigCheck input { order: -1; flex: 0 0 auto; align-self: auto; margin-top: 4px; }
+.staff-panel #botFactNew { flex: 1 1 240px; }
 .staff-panel .botSaveBar { position: sticky; bottom: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 12px; border: 1px solid #dfe8e1; border-radius: 2px; background: #fff; box-shadow: 0 -4px 16px rgba(34, 66, 45, 0.08); }
 .staff-panel .botSaveBar.is-dirty { border-color: #c77d00; background: #fff8e8; }
 .staff-panel .botSaveBar.is-dirty #botSaveState { color: #8a5300; font-weight: 700; }
@@ -305,6 +314,9 @@ body.staff-panel {
     .staff-panel .manageNavBtn { font-size: 0.9rem; }
     .staff-panel .staff-section, .staff-panel .productManager { padding: 12px; }
     .staff-panel .staff-actions > button, .staff-panel .staff-actions > select { flex: 1 1 100%; }
+    .staff-panel #chatbot .botPairRow { grid-template-columns: 1fr; }
+    .staff-panel #chatbot .botFactRow input[type="text"] { flex-basis: calc(100% - 40px); }
+    .staff-panel #chatbot .botFactActions { margin-inline-start: 28px; }
 }
 
 .admin-status { min-height: 1.4em; margin: 8px 0; font-weight: 600; }

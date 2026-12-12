@@ -2,6 +2,9 @@ const express = require('express');
 const routerAdmin = express.Router();
 const db = require('../module/database/db');
 const bcrypt = require("bcrypt");
+const { getNodemonParentPid, requestRestartAfterResponse } = require('../module/tools/nodemonRestart');
+const uiConfigStore = require('../module/tools/uiConfigStore');
+const clientEvents = require('./router_client_events');
 
 const USER_CLASSES = [
     { value: 0, name: 'Admin', description: 'Full access, including this admin panel' },
@@ -32,6 +35,58 @@ function fail(res, status, error) {
 
 routerAdmin.get('/', (req, res) => {
     res.render('admin', { username: req.session.userid, classes: USER_CLASSES });
+});
+
+routerAdmin.get('/forum-settings', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ ok: true, autoCloseSeconds: uiConfigStore.getConfig().forumAutoCloseSeconds });
+});
+
+routerAdmin.post('/forum-settings', (req, res) => {
+    let origin;
+    try {
+        origin = new URL(req.get('origin'));
+    } catch (error) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+    if (!['http:', 'https:'].includes(origin.protocol) || origin.host !== req.get('host') || !req.is('application/json')) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+    const seconds = req.body?.autoCloseSeconds;
+    if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds > 7200) {
+        return fail(res, 400, 'Auto-close must be a whole number from 0 to 7200 seconds');
+    }
+    try {
+        uiConfigStore.setConfig({ ...uiConfigStore.getConfig(), forumAutoCloseSeconds: seconds });
+        clientEvents.sendEvents('uiConfig');
+        return res.json({ ok: true, autoCloseSeconds: seconds });
+    } catch (error) {
+        console.error('Unable to save forum settings:', error);
+        return fail(res, 500, 'Could not save forum settings');
+    }
+});
+
+routerAdmin.post('/restart', (req, res) => {
+    let origin;
+    try {
+        origin = new URL(req.get('origin'));
+    } catch (error) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+    if (origin.host !== req.get('host') || !req.is('application/json')) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+
+    let nodemonPid;
+    try {
+        nodemonPid = getNodemonParentPid();
+    } catch (error) {
+        console.error('Unable to verify Nodemon process:', error);
+        return fail(res, 500, 'Could not verify the application process');
+    }
+    if (!nodemonPid) return fail(res, 503, 'Restart is available only when started with npm start under Nodemon');
+
+    requestRestartAfterResponse(res, nodemonPid);
+    return res.status(202).json({ ok: true, message: 'Restart requested' });
 });
 
 routerAdmin.get('/users', async (req, res) => {

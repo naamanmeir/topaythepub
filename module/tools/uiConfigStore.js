@@ -14,6 +14,7 @@ const defaults = {
     backgroundRandomIntervalMin: 10,
     backgroundRandomPool: [],
     backgroundFolderAllowList: [],
+    forumAutoCloseSeconds: 90,
     scrollEnabled: true,
     scrollSpeed: 'medium',
     scrollTextColor: 'default',

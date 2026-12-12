@@ -16,14 +16,17 @@ let chatFails = false;
 let chatGate;
 let photoGate;
 let chatCalls = 0;
+const chatInputs = [];
 let photoCalls = 0;
 let blockedInsert;
 let busySettings = { chatbotBusy: { mode: 'during', delaySeconds: 5 }, painterBusy: { mode: 'during', delaySeconds: 5 } };
 let boardOverrides = {};
 let enabled = { chatbotEnabled: true, painterEnabled: true };
+let followUp = { enabled: false, scope: 'session', posts: 5, minutes: 10 };
+let nextPostId = 0;
 let instructions = { enabled: true, helpTitle: 'Help', items: [{ command: '!wifi', message: 'Wifi is free' }, { command: '!wifi pass', message: 'Password is 1234' }, { command: '!hours', message: 'Open 9-5', send: false }] };
 mock('../module/tools/botConfigStore', {
-    getBoardSettings: ui => ({ ui: { ...ui, ...boardOverrides }, ...enabled, ...busySettings, lang: 'he', instructions }),
+    getBoardSettings: ui => ({ ui: { ...ui, ...boardOverrides }, ...enabled, ...busySettings, chatbotFollowUp: followUp, lang: 'he', instructions }),
     getSettings: () => ({ instructions }),
     redactSecrets: text => String(text)
 });
@@ -38,8 +41,11 @@ mock('../module/database/db', {
             blockedInsert.entered = true;
             await blockedInsert.promise;
         }
-        posts.push({ post, user, img });
+        const postid = ++nextPostId;
+        posts.push({ post, user, img, postid });
+        return { insertId: postid };
     },
+    dbGetRecentPostIdsBefore: async (id, limit) => posts.filter(row => row.postid < id).slice(-limit).reverse(),
     dbGetAllPosts: async () => [],
     dbInsertFact: async fact => { calls.push(['fact', fact]); },
     dbRemoveFact: async () => {},
@@ -53,8 +59,9 @@ const chatbot = {
         calls.push(['rewrite', message]);
         return `David: ${message}`;
     },
-    talkToDavid: async () => {
+    talkToDavid: async (post, options) => {
         chatCalls++;
+        chatInputs.push({ post, ...options });
         if (chatGate) await chatGate.promise;
         if (chatFails) throw new Error('chat failure');
         return 'reply';
@@ -75,7 +82,7 @@ mock('../module/outsource/photobot', photobot);
 
 const app = express();
 app.use(express.json());
-app.use((req, res, next) => { req.session = { lang: 'he' }; next(); });
+app.use((req, res, next) => { req.session = { lang: 'he' }; req.sessionID = req.get('x-session') || 'session-a'; next(); });
 app.use('/local', require('../routes/router_messageBoard'));
 app.use('/remote', require('../routes/router_messageRemote'));
 let server;
@@ -88,9 +95,9 @@ test.before(async () => {
 });
 test.after(() => server.close());
 
-async function submit(route, post) {
+async function submit(route, post, session = 'session-a') {
     const response = await fetch(`${base}/${route}/insertPost/`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session': session },
         body: JSON.stringify({ post, user: 1 })
     });
     assert.equal(response.status, 200);
@@ -100,6 +107,118 @@ async function submit(route, post) {
     assert.equal(chatbot.chatbotIsBusy, 0);
     assert.equal(photobot.photobotIsBusy, 0);
 }
+
+test('follow-up conversations respect scope, rolling time, post limit and painter triggers on both boards', async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    followUp = { enabled: true, scope: 'session', posts: 1, minutes: 1 };
+    try {
+        let count = chatCalls;
+        await submit('local', 'דייויד שלום', 'follow-a');
+        assert.equal(chatCalls, ++count);
+        assert.equal(chatInputs.at(-1).followUp, false);
+        await submit('remote', 'unrelated', 'follow-b');
+        assert.equal(chatCalls, count);
+        // The unrelated post displaced the last bot reply from the one-post window.
+        await submit('local', 'continue', 'follow-a');
+        assert.equal(chatCalls, count);
+
+        await submit('remote', 'דייויד שלום', 'follow-a');
+        assert.equal(chatCalls, ++count);
+        now += 59000;
+        await submit('local', 'continue', 'follow-a');
+        assert.equal(chatCalls, ++count);
+        assert.equal(chatInputs.at(-1).followUp, true);
+        assert.equal(chatInputs.at(-1).postId, posts.findLast(row => row.post === 'continue').postid);
+        now += 59000;
+        await submit('remote', 'continue again', 'follow-a');
+        assert.equal(chatCalls, ++count);
+        assert.equal(chatInputs.at(-1).followUp, true);
+        now += 60001;
+        await submit('local', 'too late', 'follow-a');
+        assert.equal(chatCalls, count);
+
+        followUp = { enabled: true, scope: 'all', posts: 2, minutes: 10 };
+        await submit('local', 'דייויד שלום', 'follow-a');
+        assert.equal(chatCalls, ++count);
+        const images = photoCalls;
+        await submit('remote', 'continue from another session', 'follow-b');
+        assert.equal(chatCalls, ++count);
+        assert.equal(photoCalls, images);
+        await submit('local', 'צייר תמונה של חתול', 'follow-b');
+        assert.equal(photoCalls, images + 1);
+        assert.equal(chatCalls, count);
+        await submit('remote', 'not recent', 'follow-b');
+        assert.equal(chatCalls, count);
+    } finally {
+        Date.now = realNow;
+        followUp = { enabled: false, scope: 'session', posts: 5, minutes: 10 };
+    }
+});
+
+test('follow-up eligibility includes exact maximum time and recent-post boundaries', async () => {
+    const followUps = require('../module/html/messageBoard/chatFollowUp');
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+        const anchor = ++nextPostId;
+        posts.push({ postid: anchor });
+        followUps.recordReply('boundary-session', anchor);
+        for (let i = 0; i < 19; i++) posts.push({ postid: ++nextPostId });
+        const settings = { enabled: true, scope: 'session', posts: 20, minutes: 120 };
+        now += 120 * 60000;
+        assert.equal(await followUps.shouldReply('boundary-session', nextPostId + 1, settings), true);
+        now++;
+        assert.equal(await followUps.shouldReply('boundary-session', nextPostId + 1, settings), false);
+        now--;
+        followUps.recordReply('boundary-session', anchor);
+        posts.push({ postid: ++nextPostId });
+        assert.equal(await followUps.shouldReply('boundary-session', nextPostId + 1, settings), false);
+    } finally {
+        Date.now = realNow;
+    }
+});
+
+test('failed and busy chatbot requests do not renew follow-up windows', async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    followUp = { enabled: true, scope: 'session', posts: 20, minutes: 1 };
+    busySettings = { chatbotBusy: { mode: 'ignore', delaySeconds: 5 }, painterBusy: { mode: 'during', delaySeconds: 5 } };
+    try {
+        await submit('local', 'דייויד שלום', 'failure-session');
+        now += 59000;
+        chatFails = true;
+        await submit('remote', 'דייויד retry', 'failure-session');
+        chatFails = false;
+        const afterFailure = chatCalls;
+        now += 2000;
+        await submit('local', 'late follow-up', 'failure-session');
+        assert.equal(chatCalls, afterFailure);
+
+        await submit('local', 'דייויד שלום', 'busy-session');
+        now += 59000;
+        chatbot.chatbotIsBusy = 1;
+        const response = await fetch(`${base}/remote/insertPost/`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session': 'busy-session' },
+            body: JSON.stringify({ post: 'דייויד retry', user: 1 })
+        });
+        assert.equal(response.status, 200);
+        chatbot.chatbotIsBusy = 0;
+        const afterBusy = chatCalls;
+        now += 2000;
+        await submit('remote', 'late follow-up', 'busy-session');
+        assert.equal(chatCalls, afterBusy);
+    } finally {
+        Date.now = realNow;
+        chatFails = false;
+        chatbot.chatbotIsBusy = 0;
+        followUp = { enabled: false, scope: 'session', posts: 5, minutes: 10 };
+        busySettings = { chatbotBusy: { mode: 'during', delaySeconds: 5 }, painterBusy: { mode: 'during', delaySeconds: 5 } };
+    }
+});
 
 for (const route of ['local', 'remote']) {
     test(`${route} board handles picture, painting and product commands`, async () => {

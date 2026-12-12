@@ -16,6 +16,7 @@ function mock(relativePath, exports) {
     require.cache[filename] = { id: filename, filename, loaded: true, exports };
 }
 const posts = [];
+let nextPostId = 0;
 let factRows = [{ id: 1, fact: 'base' }];
 mock('../module/database/db', {
     dbGetFacts: async () => [{ fact: 'Be nice' }],
@@ -23,7 +24,14 @@ mock('../module/database/db', {
     dbInsertFact: async fact => { factRows.push({ id: factRows.length + 1, fact }); },
     dbUpdateFactById: async (id, fact) => { factRows.find(row => row.id === id).fact = fact; },
     dbRemoveFactById: async id => { factRows = factRows.filter(row => row.id !== id || id === 1); },
-    dbInsertPost: async (post, user, img) => { posts.push({ post, user, img }); },
+    dbInsertPost: async (post, user, img) => {
+        const postid = ++nextPostId;
+        posts.push({ post, user, img, postid });
+        return { insertId: postid };
+    },
+    dbGetRecentPostIdsBefore: async (id, limit) => posts.filter(row => row.postid < id).slice(-limit).reverse(),
+    dbGetPostsForBots: async (limit, since, before) => posts.filter(row => before == null || row.postid < before)
+        .filter(row => row.post).slice(-limit).reverse().map(row => ({ ...row, date: null })),
     dbGetAllPosts: async () => []
 });
 mock('../routes/router_client_events', { sendEvents: () => {} });
@@ -31,6 +39,7 @@ const app = express();
 app.use(express.json());
 app.use((req, res, next) => {
     req.session = { userid: 'test', userclass: req.get('x-user-class') || '0' };
+    req.sessionID = req.get('x-session') || 'test-session';
     next();
 });
 app.use('/manage', require('../routes/router_manage'));
@@ -69,19 +78,31 @@ test('only admins may access settings and writes require a same-origin JSON requ
 test('new configurations default to Google while older saved providers are preserved', () => {
     const defaults = store.getSettings();
     assert.equal(defaults.chatbot.provider, 'google');
+    assert.equal(defaults.webSearch.enabled, false);
+    assert.equal(defaults.webSearch.provider, 'brave');
+    assert.equal(defaults.webSearch.sources, 'links');
     assert.equal(defaults.painter.provider, 'google');
     assert.equal(defaults.painter.translateEnabled, false);
     fs.writeFileSync(path.join(configDir, 'bots.json'), JSON.stringify({
-        settings: { chatbot: { provider: 'anthropic' }, painter: { model: 'old-model' } },
+        settings: { chatbot: { provider: 'anthropic', webSearchEnabled: true }, painter: { model: 'old-model' } },
         secrets: {}
     }), { mode: 0o600 });
     const legacy = store.getSettings();
     assert.equal(legacy.chatbot.provider, 'anthropic');
+    assert.equal(legacy.webSearch.enabled, true);
     assert.equal(legacy.painter.provider, 'huggingface');
     assert.equal(legacy.painter.translateEnabled, false);
     assert.equal(legacy.chatbot.busyNoticeMode, 'during');
+    assert.equal(legacy.chatbot.followUpEnabled, false);
+    assert.equal(legacy.chatbot.followUpFocusEnabled, true);
+    assert.equal(legacy.chatbot.followUpBackgroundPriority, 0);
+    assert.equal(legacy.chatbot.followUpForumPriority, 10);
     assert.equal(legacy.painter.busyNoticeDelaySeconds, 5);
     assert.ok(legacy.commands_he.chatbotBusy);
+    fs.writeFileSync(path.join(configDir, 'bots.json'), JSON.stringify({
+        settings: { chatbot: { webSearchEnabled: true }, webSearch: { enabled: false } }, secrets: {}
+    }), { mode: 0o600 });
+    assert.equal(store.getSettings().webSearch.enabled, false);
     fs.unlinkSync(path.join(configDir, 'bots.json'));
 });
 
@@ -129,6 +150,9 @@ test('settings and write-only credentials persist and are applied immediately', 
     settings.chatbot.openaiModel = 'test-chat-model';
     settings.chatbot.factsLimit = 2000;
     settings.chatbot.systemPrompt = 'Speak briefly';
+    settings.webSearch.enabled = true;
+    settings.webSearch.provider = 'tavily';
+    settings.webSearch.sources = 'names';
     settings.chatbot.openaiMaxTokens = 500;
     settings.painter.model = 'test/image-model';
     settings.painter.paintingStyle = 'watercolor';
@@ -139,21 +163,36 @@ test('settings and write-only credentials persist and are applied immediately', 
     settings.painter.height = 768;
     settings.commands_he.photobotCodeActivate = 'draw [';
     settings.chatbot.busyNoticeMode = 'after';
+    settings.chatbot.followUpEnabled = true;
+    settings.chatbot.followUpScope = 'all';
+    settings.chatbot.followUpPosts = 20;
+    settings.chatbot.followUpMinutes = 120;
     settings.painter.busyNoticeMode = 'delay';
     settings.painter.busyNoticeDelaySeconds = 12;
     settings.commands_he.chatbotBusy = 'Custom busy notice';
-    const response = await save({ settings, credentials: { openai: 'saved-test-key', huggingface: 'image-test-key', google: 'google-test-key' }, clearCredentials: [] });
+    const response = await save({ settings, credentials: { openai: 'saved-test-key', huggingface: 'image-test-key', google: 'google-test-key', brave: 'brave-test-key', tavily: 'tavily-test-key' }, clearCredentials: [] });
     assert.equal(response.status, 200);
     const json = await response.text();
     assert.equal(json.includes('saved-test-key'), false);
     assert.equal(json.includes('environment-test-key'), false);
     assert.equal(json.includes('google-test-key'), false);
+    assert.equal(json.includes('brave-test-key'), false);
+    assert.equal(json.includes('tavily-test-key'), false);
+    assert.equal(JSON.parse(json).credentials.tavily.source, 'saved');
+    assert.equal(store.redactSecrets('tavily-test-key'), '[REDACTED]');
+    assert.equal(JSON.parse(json).credentials.brave.source, 'saved');
+    assert.equal(store.getSecret('brave'), 'brave-test-key');
+    assert.equal(store.redactSecrets('brave-test-key'), '[REDACTED]');
     assert.equal(JSON.parse(json).credentials.google.source, 'saved');
     assert.equal(store.redactSecrets('google-test-key'), '[REDACTED]');
     assert.equal(JSON.parse(json).credentials.openai.source, 'saved');
     assert.equal(store.getSecret('openai'), 'saved-test-key');
+    assert.equal(store.getSettings().webSearch.enabled, true);
+    assert.equal(store.getSettings().webSearch.provider, 'tavily');
+    assert.equal(store.getSettings().webSearch.sources, 'names');
     assert.equal(store.getBoardSettings({}, 'he').ui.photobotCodeActivate, 'draw [');
     assert.deepEqual(store.getBoardSettings({}, 'he').chatbotBusy, { mode: 'after', delaySeconds: 5 });
+    assert.deepEqual(store.getBoardSettings({}, 'he').chatbotFollowUp, { enabled: true, scope: 'all', posts: 20, minutes: 120 });
     assert.deepEqual(store.getBoardSettings({}, 'he').painterBusy, { mode: 'delay', delaySeconds: 12 });
     assert.equal(store.getBoardSettings({}, 'he').ui.chatbotBusy, 'Custom busy notice');
     assert.equal(fs.statSync(path.join(configDir, 'bots.json')).mode & 0o777, 0o600);
@@ -161,6 +200,8 @@ test('settings and write-only credentials persist and are applied immediately', 
 
     const originalFetch = global.fetch;
     try {
+        settings.webSearch.enabled = false;
+        store.save(settings, {}, []);
         let body;
         let authorization;
         global.fetch = async (url, options) => {
@@ -222,6 +263,36 @@ test('invalid input cannot overwrite configuration or expose credentials', async
     assert.equal((await read.text()).includes('environment-test-key'), false);
 });
 
+test('Brave credentials use the environment by default and allow a saved override', async () => {
+    const previous = process.env.BRAVE_SEARCH_API_KEY;
+    process.env.BRAVE_SEARCH_API_KEY = 'brave-environment-key';
+    const settings = store.getSettings();
+    try {
+        let response = await save({ settings, credentials: {}, clearCredentials: ['brave'] });
+        assert.equal((await response.json()).credentials.brave.source, 'environment');
+        assert.equal(store.getSecret('brave'), 'brave-environment-key');
+        response = await save({ settings, credentials: { brave: 'brave-override-key' }, clearCredentials: [] });
+        const body = await response.text();
+        assert.equal(JSON.parse(body).credentials.brave.source, 'saved');
+        assert.doesNotMatch(body, /brave-(environment|override)-key/);
+        assert.equal(store.getSecret('brave'), 'brave-override-key');
+        response = await save({ settings, credentials: {}, clearCredentials: ['brave'] });
+        assert.equal((await response.json()).credentials.brave.source, 'environment');
+        assert.equal(store.getSecret('brave'), 'brave-environment-key');
+    } finally {
+        if (previous === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+        else process.env.BRAVE_SEARCH_API_KEY = previous;
+    }
+});
+
+test('follow-up limits and scope are validated', () => {
+    for (const [field, value] of [['followUpPosts', 0], ['followUpPosts', 21], ['followUpMinutes', 0], ['followUpMinutes', 121], ['followUpScope', 'invalid'], ['followUpBackgroundPriority', -1], ['followUpForumPriority', 11], ['followUpForumCount', 0], ['followUpForumCount', 21], ['followUpFocusPrompt', '']]) {
+        const settings = store.getSettings();
+        settings.chatbot[field] = value;
+        assert.throws(() => store.save(settings, {}, []), /Invalid setting: chatbot/);
+    }
+});
+
 test('configured chatbot posts its reply or a generic failure with detailed admin diagnostics', async () => {
     app.use('/board', require('../routes/router_messageBoard'));
     const originalFetch = global.fetch;
@@ -258,6 +329,97 @@ test('configured chatbot posts its reply or a generic failure with detailed admi
     } finally {
         global.fetch = originalFetch;
         logger.error = originalError;
+    }
+});
+
+test('saved follow-up settings take effect on the next post without restarting', async () => {
+    app.use('/remote-board', require('../routes/router_messageRemote'));
+    const originalSettings = store.getSettings();
+    const originalFetch = global.fetch;
+    const realNow = Date.now;
+    let now = realNow();
+    let calls = 0;
+    const requests = [];
+    const settings = store.getSettings();
+    settings.chatbot.provider = 'openai';
+    settings.chatbot.followUpEnabled = false;
+    settings.chatbot.followUpScope = 'session';
+    settings.chatbot.followUpPosts = 10;
+    settings.chatbot.followUpMinutes = 2;
+    settings.chatbot.followUpFocusEnabled = true;
+    settings.forum.enabled = false;
+    Date.now = () => now;
+    global.fetch = async (url, options) => {
+        if (String(url).startsWith(base)) return originalFetch(url, options);
+        calls++;
+        requests.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'Test reply' } }] }));
+    };
+    async function update() {
+        assert.equal((await save({ settings, credentials: {}, clearCredentials: [] })).status, 200);
+    }
+    async function send(route, post, session) {
+        const response = await originalFetch(`${base}/${route}/insertPost/`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session': session },
+            body: JSON.stringify({ post, user: 1 })
+        });
+        assert.equal(response.status, 200);
+        for (let i = 0; i < 50 && require('../module/outsource/chatbot').chatbotIsBusy; i++) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+        assert.equal(require('../module/outsource/chatbot').chatbotIsBusy, 0);
+    }
+    try {
+        posts.length = 0;
+        await update();
+        await send('board', 'דייויד שלום', 'live-a');
+        assert.equal(calls, 1);
+        assert.doesNotMatch(JSON.stringify(requests.at(-1)), /relevance priority/);
+        settings.chatbot.followUpEnabled = true;
+        await update();
+        await send('remote-board', 'continue', 'live-a');
+        assert.equal(calls, 2);
+        assert.match(JSON.stringify(requests.at(-1)), /relevance priority 10 out of 10/);
+        assert.match(JSON.stringify(requests.at(-1)), /Test reply/);
+
+        settings.chatbot.followUpScope = 'all';
+        settings.chatbot.followUpFocusPrompt = 'Reply in a concise style unless asked otherwise.';
+        settings.chatbot.followUpForumPriority = 3;
+        settings.chatbot.followUpBackgroundPriority = 2;
+        await update();
+        await send('board', 'another user', 'live-b');
+        assert.equal(calls, 3);
+        assert.match(JSON.stringify(requests.at(-1)), /Reply in a concise style/);
+        assert.match(JSON.stringify(requests.at(-1)), /relevance priority 3 out of 10/);
+        assert.match(JSON.stringify(requests.at(-1)), /background with priority 2 out of 10/);
+
+        settings.chatbot.followUpEnabled = false;
+        await update();
+        await send('remote-board', 'disabled', 'live-b');
+        assert.equal(calls, 3);
+        settings.chatbot.followUpEnabled = true;
+        settings.chatbot.followUpPosts = 1;
+        await update();
+        await send('board', 'outside one-post limit', 'live-b');
+        assert.equal(calls, 3);
+        settings.chatbot.followUpPosts = 3;
+        await update();
+        await send('remote-board', 'inside three-post limit', 'live-b');
+        assert.equal(calls, 4);
+
+        now += 61000;
+        settings.chatbot.followUpMinutes = 1;
+        await update();
+        await send('board', 'outside one minute', 'live-b');
+        assert.equal(calls, 4);
+        settings.chatbot.followUpMinutes = 2;
+        await update();
+        await send('remote-board', 'inside two minutes', 'live-b');
+        assert.equal(calls, 5);
+    } finally {
+        Date.now = realNow;
+        global.fetch = originalFetch;
+        store.save(originalSettings, {}, []);
     }
 });
 

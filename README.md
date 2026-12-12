@@ -229,6 +229,39 @@ translation uses `OPENAI_API_KEY` and the configured OpenAI chat model.
 
 Users up to class 50 can change bot settings, commands, and API keys
 under **אוטומטים** in the management panel. Changes apply to new requests.
+The chatbot's **מידע עדכני מהאינטרנט** section is off by default. Select
+[Brave LLM Context](https://api-dashboard.search.brave.com/documentation/services/llm-context)
+or [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search)
+and set `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY` in `.env` or the panel.
+The panel's saved key overrides the environment key; deleting the saved key
+restores the environment key as the default. Never commit API keys.
+It works with Google, OpenAI and Anthropic chat models: the model first decides
+whether to search, then can send one query to the chosen service for a reply. This
+adds model calls, latency and potentially search charges. Queries may be derived
+from the conversation and sent to the search service; do not enable it for sensitive
+conversations without reviewing the service's data policies. The model is instructed
+not to include sensitive information, but this is not guaranteed. Search results
+may be incomplete or wrong, and unsupported models or search failures produce
+an error rather than silently pretending to have live information. The setting
+does not apply to the painter, translations, summaries or instruction rewrites.
+For search-backed replies, managers can request shorter text, suppress
+search-process commentary, and choose links, source names without links, or
+neither. Links and common citation markers are removed from the latter two
+choices. The model controls wording and source-name suppression, so those
+preferences are not guaranteed and sources are less verifiable without links.
+The chatbot can optionally accept follow-ups without its name from the same
+browser session or everyone. Managers set the recent-post limit (1–20) and
+timeout (1–120 minutes); successful chatbot replies renew the window. The
+window is process-local and clears on restart. Image generation still requires
+its trigger. Settings apply to new posts immediately after saving, without a
+restart. Recent successful replies are tracked in memory even while follow-ups
+are disabled, so enabling them can affect an existing conversation.
+For triggerless follow-ups, the configurable focus rule defaults to a neutral,
+message-focused response, with saved background facts used only when requested.
+Facts are still sent to the AI at priority 0, so they are available on request.
+The rule sends recent forum posts to the AI even when general forum knowledge is off.
+Set the follow-up forum priority to 0 to prevent this, or disable the rule to
+use normal chatbot behavior.
 Keys are never returned to the browser. Settings and saved keys are stored in
 plaintext in a private `bots.json` file under
 `~/.config/topaythepub/<installation-id>/` (directory mode 0700, file mode

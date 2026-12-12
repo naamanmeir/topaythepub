@@ -7,7 +7,7 @@
 
     // Safe to call again after a page renders its sections dynamically.
     function buildTabs(page) {
-        if (page.querySelector('[data-personal-tab]')) return;
+        if (page.hasAttribute('data-no-subnav') || page.querySelector('[data-personal-tab]')) return;
         const previous = page.querySelector(':scope > .pageSubnav .is-active');
         const previousLabel = previous && previous.textContent;
         page.querySelectorAll(':scope > .pageSubnav').forEach(nav => nav.remove());

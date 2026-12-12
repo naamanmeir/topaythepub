@@ -49,7 +49,7 @@ html.shop-shell, body.shop-page {
     gap: 12px;
     min-height: 58px;
     margin: 0;
-    padding: 8px 90px;
+    padding: 8px 60px 8px calc(min(124px, 30vw) + 10px);
     background: transparent;
     animation: none;
 }
@@ -82,28 +82,32 @@ html.shop-shell, body.shop-page {
     position: absolute;
     top: 24px;
     left: clamp(16px, 4vw, 36px);
+    width: min(124px, 30vw);
     min-width: 0;
-    max-width: 160px;
+    max-width: none;
     padding: 0;
-    border: 1px solid var(--border01);
+    border: 1px solid var(--text04);
     border-radius: 14px;
-    background: var(--bg03);
-    box-shadow: none;
+    background: var(--listItemEven);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
 }
 .shop-page .floatMenuDiv button {
     display: block;
     width: 100%;
-    padding: 12px;
+    min-height: 52px;
+    padding: 9px 10px;
     border: 0;
     border-radius: inherit;
     background: transparent;
     color: var(--text01);
     font: inherit;
-    font-size: 0.85rem;
+    font-size: 0.95rem;
     font-weight: 700;
-    line-height: 20px;
+    line-height: 1.25;
     cursor: pointer;
 }
+.shop-page .floatMenuDiv:active { background: var(--listItemEven); }
+.shop-page .floatMenuDiv button:hover { background: rgba(127, 127, 127, 0.08); }
 .shop-page .sideMenu .sideMenuDiv button {
     display: block;
     width: 100%;
@@ -347,11 +351,16 @@ html.shop-shell, body.shop-page {
 @media (max-width: 600px) {
     .shop-page .divFullPage { padding-top: 12px; }
     .shop-page .openSideMenu, .shop-page .floatMenuDiv { top: 12px; }
-    .shop-page #divHeader .header { min-height: 52px; padding-inline: 56px; gap: 5px; }
-    .shop-page #divHeader .header p { font-size: 1.2rem; }
+    .shop-page #divHeader .header { min-height: 54px; padding: 4px 54px 4px 96px; gap: 5px; }
+    .shop-page #divHeader .header p {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        text-align: center;
+        font-size: 1rem;
+    }
     .shop-page #divHeader .animElement { display: none; }
-    .shop-page .floatMenuDiv { max-width: 76px; }
-    .shop-page .floatMenuDiv button { padding: 7px; font-size: 0.75rem; line-height: 1.2; }
+    .shop-page .floatMenuDiv { width: 88px; border-radius: 999px; }
+    .shop-page .floatMenuDiv button { min-height: 46px; padding: 5px 8px; font-size: 0.875rem; }
     .shop-page #divContent > #productsDiv,
     .personal-page .personal-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .shop-page #productsDiv .item,

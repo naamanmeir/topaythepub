@@ -40,6 +40,7 @@ routerApp.get('/theme', async function (req, res) {
 
 routerApp.get('/ui-config', async function (req, res) {
     const config = uiConfigStore.getConfig();
+    res.set('Cache-Control', 'no-store');
     res.json({
         ...config,
         backgroundImage: localImages.backgroundImage(config.backgroundImage) ? config.backgroundImage : '',

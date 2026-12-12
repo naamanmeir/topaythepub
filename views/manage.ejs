@@ -834,9 +834,9 @@
             </div>
         </div>
 
-        <div class="content column manage page" id="chatbot">
+        <div class="content column manage page" id="chatbot" data-no-subnav>
             <p2>הגדרות אוטומטים</p2>
-            <p class="hintText">השינויים יחולו על בקשות חדשות. מפתחות קיימים אינם מוצגים.</p>
+            <p class="hintText">פתחו סעיף לעריכה או לבדיקה. שינויים בהגדרות דורשים שמירה וחלים על בקשות חדשות; עובדות נשמרות בנפרד.</p>
             <form id="botConfigForm" hidden>
                 <div id="botConfigSections"></div>
                 <details class="staff-section">
@@ -851,27 +851,27 @@
             </form>
             <p id="botConfigLog" class="logText" role="status" aria-live="polite"></p>
             <details class="staff-section" id="botTestSection" hidden>
-                    <summary>בדיקת צ׳אטבוט</summary>
+                <summary>בדיקת צ׳אטבוט</summary>
                 <p class="hintText">שיחה ישירה עם הצ׳אטבוט לפי ההגדרות השמורות (שמרו שינויים לפני הבדיקה). השיחה אינה נשמרת ואינה מתפרסמת בלוח.</p>
                 <div id="botTestMessages" class="botTestMessages" aria-live="polite"></div>
                 <form id="botTestForm" class="row">
-                    <input id="botTestInput" type="text" maxlength="2000" autocomplete="off" placeholder="כתבו הודעה לבדיקה" required>
+                    <input id="botTestInput" type="text" maxlength="2000" autocomplete="off" placeholder="כתבו הודעה לבדיקה" aria-label="הודעה לבדיקה" required>
                     <button type="submit" id="botTestSend">שליחה</button>
                     <button type="button" id="botTestClear">ניקוי שיחה</button>
                 </form>
             </details>
             <details class="staff-section" id="botFactsSection" hidden>
-                    <summary>עובדות שהצ׳אטבוט זוכר</summary>
+                <summary>עובדות שהצ׳אטבוט זוכר</summary>
                 <p class="hintText">לחצו על ״עריכה״ ואז ״שמירה״ (Enter לשמירה, Esc לביטול). התיבה בצד ימין מפעילה/מכבה עובדה: עובדה כבויה נשמרת אך אינה נשלחת לרובוטים. העובדה הראשונה (בסיס) ניתנת לעריכה אך לא למחיקה.</p>
                 <div id="botFactsList"></div>
                 <div id="botFactAddForm" class="row">
-                    <input id="botFactNew" type="text" maxlength="1000" autocomplete="off" placeholder="עובדה חדשה">
+                    <input id="botFactNew" type="text" maxlength="1000" autocomplete="off" placeholder="עובדה חדשה" aria-label="עובדה חדשה">
                     <button type="button" id="botFactAdd">הוספה</button>
                 </div>
                 <p id="botFactsLog" class="logText" role="status" aria-live="polite"></p>
             </details>
             <details class="staff-section" id="botErrorsSection" hidden>
-                    <summary>שגיאות אוטומטים</summary>
+                <summary>שגיאות אוטומטים</summary>
                 <p class="hintText">פרטי התקלות נשמרים ביומן השגיאות של השרת וזמינים למנהל בלבד.</p>
                 <button type="button" id="botErrorsRefresh">רענון שגיאות</button>
                 <div id="botErrorsList"></div>

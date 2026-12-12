@@ -64,3 +64,12 @@ test('forum image sharing looks up a post using a scalar parameter', async () =>
     assert.match(queries.at(-1).sql, /WHERE postid = \?/);
     assert.deepEqual(queries.at(-1).values, [42]);
 });
+
+test('forum bot context can be limited to posts before the current message', async () => {
+    await db.dbGetPostsForBots(5, '', 42n);
+    assert.match(queries.at(-1).sql, /postid < \? ORDER BY postid DESC LIMIT \?/);
+    assert.deepEqual(queries.at(-1).values, [42n, 5]);
+    await db.dbGetPostsForBots(3, '2026-01-01');
+    assert.doesNotMatch(queries.at(-1).sql, /postid < \?/);
+    assert.deepEqual(queries.at(-1).values, ['2026-01-01', 3]);
+});

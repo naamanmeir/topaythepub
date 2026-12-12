@@ -141,6 +141,11 @@ message counts are not filtered.
 The in-person board and remote board can show and post messages, upload images,
 pin or delete posts, and refresh content. Board text can trigger chatbot,
 image-generation, and one-time-link features where configured.
+In the admin panel, the in-person forum's inactivity close timer can be set
+from 1 to 7200 seconds or disabled with 0; it defaults to 90 seconds. Pointer,
+keyboard, typing and wheel activity renew the timer. Customer logout retains
+its separate inactivity timer and does not close an open forum. Changes are
+sent to connected shop terminals. Remote and personal forums are unaffected.
 Posts cannot be text-selected; their action menu still offers copying. The
 composer remains selectable and editable.
 The composer grows as text is entered and scrolls when it reaches its height
@@ -178,6 +183,42 @@ queued or processed later. Pending delayed or after-response notices are
 coalesced per bot and language. Presence, bot activity and pending notices are
 in memory and shared by clients of one Node process; multiple processes or
 hosts require a shared transport before they can exchange these updates.
+Managers can optionally allow chatbot follow-ups without its name, either for
+the same browser session or anyone. A successful chatbot reply must be among
+the preceding 1–20 board posts and within 1–120 minutes, as configured; each
+successful reply renews the window. Failed or busy requests do not renew it.
+The window is held in one Node process and is lost on restart. Painter commands
+still require their configured trigger, and do not implicitly call the chatbot.
+Changes apply to new posts immediately after saving; recent successful replies
+are tracked in memory even while follow-ups are disabled, so enabling them can
+apply to an existing conversation.
+Managers can opt in to on-demand Brave LLM Context or Tavily search in a
+separate live-information section for replies from any chat provider. The model decides whether a search is
+needed and generates at most one query from recent conversation; the query
+goes to the chosen search service and results are untrusted context for the answer. Queries may
+contain conversation data despite instructions to omit sensitive information.
+This needs the selected service's API key (and a plan supporting LLM Context
+for Brave) and can incur
+additional model and search charges. Search is off by default and is not used
+for summaries, instruction rewrites, translations or image generation. Search
+errors are surfaced; an empty result is communicated as unverified. Managers can
+request concise replies and suppress search-process commentary, and select
+source links, source names without links, or neither. When links are disabled,
+common URLs and citation markers are stripped only from search-backed replies.
+Other formatting and source-name suppression are model guidance, not guarantees.
+The old chatbot search switch migrates to the new section when no new switch
+has been saved; existing enabled configurations stay enabled.
+For replies without a name trigger, managers can configure a focus rule, its
+prompt, background priority and recent-forum priority (0–10), and the number of
+recent posts (1–20). By default the rule requests a neutral, message-focused
+reply, uses saved facts only when explicitly requested, and prioritizes recent
+forum posts. Saved facts are still sent to the AI at priority 0 so explicit
+requests can use them. The recent-post selection excludes posts made after the
+message being answered. It sends recent text posts to the AI even when the general
+forum-knowledge switch is off; set the follow-up forum priority to 0 to prevent
+this, or disable the focus rule to retain normal chatbot behavior. Explicit
+name triggers and the painter are unaffected. Provider instructions are
+guidance, not a guarantee of generated tone or content.
 Managers can create, edit, pin, enable or delete text posts in the messages
 section. These posts are shared with the message board, so editing or deleting
 one also changes the board. Only pinned, enabled, unexpired posts appear in the
@@ -268,6 +309,8 @@ live events, avoiding a second long-lived connection for each open forum tab.
 
 - `GET /` opens the admin page.
 - `POST /createUser` creates a staff account.
+- `POST /restart` requests a Nodemon restart; it is available only when the app
+  was started with `npm start` under Nodemon.
 
 ## 5. Data stored
 

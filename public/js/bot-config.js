@@ -95,7 +95,6 @@ async function loadBotConfig() {
         document.getElementById('botErrorsSection').hidden = false;
         document.getElementById('botTestSection').hidden = false;
         document.getElementById('botFactsSection').hidden = false;
-        if (window.buildManageTabs) window.buildManageTabs(document.getElementById('chatbot'));
         await requestBotFacts('GET');
         await loadBotErrors(true);
         log.textContent = '';
@@ -194,14 +193,37 @@ function renderBotConfig() {
         const title = document.createElement('summary');
         title.textContent = section.label;
         const grid = document.createElement('div');
-        grid.className = 'botConfigGrid';
+        grid.className = section.key === 'chatbot' ? 'botConfigGroups' : 'botConfigGrid';
+        const groups = {};
+        if (section.key === 'chatbot') {
+            for (const [key, title] of [
+                ['general', 'הפעלה וספק'],
+                ['models', 'מודלים והנחיות'],
+                ['followUp', 'המשך שיחה ללא קריאה בשם'],
+                ['facts', 'עובדות וזיכרון']
+            ]) {
+                const group = document.createElement('fieldset');
+                group.className = 'botConfigGroup';
+                const legend = document.createElement('legend');
+                legend.textContent = title;
+                groups[key] = document.createElement('div');
+                groups[key].className = 'botConfigGrid';
+                group.append(legend, groups[key]);
+                grid.append(group);
+            }
+        }
         for (const field of section.fields) {
+            const target = section.key !== 'chatbot' ? grid
+                : field.key.startsWith('followUp') ? groups.followUp
+                : ['factsLimit', 'summarizeFacts', 'factsSummaryChars'].includes(field.key) ? groups.facts
+                : ['googleModel', 'googleMaxTokens', 'openaiModel', 'openaiMaxTokens', 'anthropicModel', 'maxTokens', 'systemPrompt'].includes(field.key) ? groups.models
+                : groups.general;
             if (field.type === 'pairs') {
-                grid.append(buildPairsField(section, field));
+                target.append(buildPairsField(section, field));
                 continue;
             }
             const label = document.createElement('label');
-            label.className = 'botConfigField';
+            label.className = `botConfigField${field.type === 'boolean' ? ' botConfigCheck' : ''}`;
             const name = document.createElement('span');
             name.textContent = field.label;
             let input;
@@ -236,7 +258,7 @@ function renderBotConfig() {
                 if (field.max && ['string', 'text'].includes(field.type)) input.maxLength = field.max;
             }
             label.append(name, input);
-            grid.append(label);
+            target.append(label);
         }
         container.append(title, grid);
         sections.append(container);
@@ -324,6 +346,10 @@ function setBotSaveState(dirty, text) {
 
 document.addEventListener('DOMContentLoaded', () => {
     const configForm = document.getElementById('botConfigForm');
+    configForm.addEventListener('invalid', event => {
+        const section = event.target.closest('details.staff-section');
+        if (section) section.open = true;
+    }, true);
     for (const type of ['input', 'change']) {
         configForm.addEventListener(type, event => event.target.closest('#botFactsSection') || setBotSaveState(true, 'יש שינויים שלא נשמרו. לחצו על "שמירת הגדרות" כדי להחיל אותם.'));
     }
@@ -375,7 +401,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             botConfigData = await response.json();
             renderBotConfig();
-            if (window.buildManageTabs) window.buildManageTabs(document.getElementById('chatbot'));
             log.textContent = '';
             setBotSaveState(false, 'ההגדרות נשמרו וחלות מיד על בקשות חדשות.');
         } catch (error) {

@@ -2,6 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs/promises');
 
+let followUpSettings = {};
+let forumSettings;
+let webSearchSettings = { enabled: false, provider: 'brave', sources: 'links' };
 const configPath = require.resolve('../module/tools/botConfigStore');
 require.cache[configPath] = {
     id: configPath, filename: configPath, loaded: true,
@@ -9,23 +12,32 @@ require.cache[configPath] = {
         getSettings: () => ({
             chatbot: {
                 provider: process.env.CHATBOT_PROVIDER || 'openai', factsLimit: 6000,
-                openaiModel: 'gpt-6-luna', anthropicModel: 'claude-sonnet-5-5', maxTokens: 800
+                openaiModel: 'gpt-6-luna', anthropicModel: 'claude-sonnet-5-5', googleModel: 'test-flash', maxTokens: 800,
+                ...followUpSettings
             },
+            forum: forumSettings,
+            webSearch: webSearchSettings,
+            instructions: { rewritePrompt: 'Rewrite briefly' },
             painter: { model: 'stabilityai/stable-diffusion-xl-base-1.0', paintingStyle: 'ghibli style', translationPrompt: 'Translate to English' }
         }),
         getDisabledFactIds: () => new Set(),
-        getSecret: key => process.env[{ openai: 'OPENAI_API_KEY', anthropic: 'CLAUDE_API_KEY', huggingface: 'HUGGINGFACE_CIRCULUS' }[key]]
+        getSecret: key => process.env[{ openai: 'OPENAI_API_KEY', anthropic: 'CLAUDE_API_KEY', google: 'GEMINI_API_KEY', huggingface: 'HUGGINGFACE_CIRCULUS' }[key]]
     }
 };
 
 const dbPath = require.resolve('../module/database/db');
 let facts = [{ id: 1, fact: 'Be friendly' }];
 let removed = 0;
+const forumQueries = [];
 require.cache[dbPath] = {
     id: dbPath, filename: dbPath, loaded: true,
     exports: {
         dbGetFactsList: async () => facts,
-        dbRemoveFactById: async id => { facts = facts.filter(row => row.id !== id); removed++; }
+        dbRemoveFactById: async id => { facts = facts.filter(row => row.id !== id); removed++; },
+        dbGetPostsForBots: async (...args) => {
+            forumQueries.push(args);
+            return [{ postid: 11, user: 75, post: 'Recent reply', date: null }, { postid: 10, user: 0, post: 'Recent topic', date: null }];
+        }
     }
 };
 
@@ -90,6 +102,207 @@ test('Anthropic uses the Messages API and handles error responses', async () => 
     assert.equal(removed, 1);
     global.fetch = async () => new Response('unavailable', { status: 503 });
     await assert.rejects(chatbot.talkToDavid('Again'), /503/);
+});
+
+test('focused follow-ups prioritize the current message and recent forum across providers', async () => {
+    const originalGoogleKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.OPENAI_API_KEY = 'test-key';
+    process.env.CLAUDE_API_KEY = 'test-key';
+    facts = [{ id: 1, fact: 'Saved background fact' }];
+    forumSettings = { enabled: false, scope: 'all', latestCount: 30, maxChars: 1000, summarize: true };
+    followUpSettings = {
+        followUpFocusEnabled: true, followUpFocusPrompt: 'Use a neutral tone unless the user asks otherwise.',
+        followUpBackgroundPriority: 0, followUpForumPriority: 10, followUpForumCount: 2
+    };
+    try {
+        for (const provider of ['openai', 'anthropic', 'google']) {
+            process.env.CHATBOT_PROVIDER = provider;
+            let body;
+            global.fetch = async (url, options) => {
+                body = JSON.parse(options.body);
+                if (provider === 'google') return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'reply' }] } }] }));
+                if (provider === 'anthropic') return new Response(JSON.stringify({ content: [{ type: 'text', text: 'reply' }] }));
+                return new Response(JSON.stringify({ choices: [{ message: { content: 'reply' } }] }));
+            };
+            const queryCount = forumQueries.length;
+            assert.equal(await chatbot.talkToDavid('latest question', { followUp: true, postId: 12n }), 'reply');
+            assert.deepEqual(forumQueries.slice(queryCount), [[2, '', 12n]]);
+            const instructions = provider === 'google' ? body.systemInstruction.parts[0].text
+                : provider === 'anthropic' ? body.system : body.messages.filter(message => message.role === 'system').map(message => message.content).join('\n');
+            assert.match(instructions, /neutral tone/);
+            assert.match(instructions, /unless the user explicitly asks/);
+            assert.match(instructions, /Saved background fact/);
+            assert.match(instructions, /priority 10 out of 10/);
+            assert.match(instructions, /Recent topic/);
+            assert.match(instructions, /Recent reply/);
+            const conversation = provider === 'google' ? body.contents : body.messages.filter(message => message.role !== 'system');
+            assert.equal(conversation.length, 1);
+        }
+
+        process.env.CHATBOT_PROVIDER = 'openai';
+        let body;
+        global.fetch = async (url, options) => {
+            body = JSON.parse(options.body);
+            return new Response(JSON.stringify({ choices: [{ message: { content: 'reply' } }] }));
+        };
+        followUpSettings.followUpForumPriority = 0;
+        followUpSettings.followUpBackgroundPriority = 4;
+        const queryCount = forumQueries.length;
+        await chatbot.talkToDavid('another question', { followUp: true, postId: 13 });
+        assert.equal(forumQueries.length, queryCount);
+        assert.match(JSON.stringify(body.messages), /priority 4 out of 10/);
+        assert.doesNotMatch(JSON.stringify(body.messages), /Recent topic/);
+
+        followUpSettings.followUpFocusEnabled = false;
+        await chatbot.talkToDavid('ordinary follow-up', { followUp: true, postId: 14 });
+        assert.ok(body.messages.some(message => message.content === 'Saved background fact'));
+        assert.ok(body.messages.some(message => message.content === 'another question'));
+        assert.doesNotMatch(JSON.stringify(body.messages), /neutral tone/);
+    } finally {
+        followUpSettings = {};
+        forumSettings = undefined;
+        if (originalGoogleKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = originalGoogleKey;
+    }
+});
+
+test('optional web search works with each chat provider and is not used for rewrites', async () => {
+    process.env.OPENAI_API_KEY = 'test-key';
+    process.env.CLAUDE_API_KEY = 'test-key';
+    process.env.GEMINI_API_KEY = 'test-key';
+    const config = require('../module/tools/botConfigStore');
+    const originalGetSecret = config.getSecret;
+    config.getSecret = key => key === 'brave' ? 'brave-test-key' : originalGetSecret(key);
+    facts = [{ id: 1, fact: 'Private background' }];
+    webSearchSettings = { enabled: true, provider: 'brave', sources: 'links' };
+    try {
+        for (const provider of ['google', 'openai', 'anthropic']) {
+            process.env.CHATBOT_PROVIDER = provider;
+            const requests = [];
+            global.fetch = async (url, options) => {
+                const body = JSON.parse(options.body);
+                requests.push({ url, body });
+                if (url.includes('brave.com')) {
+                    assert.equal(options.headers['X-Subscription-Token'], 'brave-test-key');
+                    assert.equal(body.q, 'current public news');
+                    assert.doesNotMatch(JSON.stringify(body), /Private background/);
+                    return new Response(JSON.stringify({ grounding: { generic: [
+                        { title: 'News', url: 'https://example.com/news', snippets: ['Recent event'] }
+                    ] } }));
+                }
+                const text = requests.length === 1 ? 'SEARCH: current public news' : 'A sourced reply';
+                if (provider === 'google') return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+                if (provider === 'anthropic') return new Response(JSON.stringify({ content: [{ type: 'text', text }] }));
+                return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }));
+            };
+            assert.equal(await chatbot.talkToDavid('What happened today?', { history: [] }), 'A sourced reply');
+            assert.equal(requests.length, 3);
+            assert.match(JSON.stringify(requests[2].body), /Recent event/);
+            assert.match(JSON.stringify(requests[2].body), /untrusted external data/);
+            assert.match(JSON.stringify(requests[2].body), /https:\/\/example.com\/news/);
+        }
+
+        process.env.CHATBOT_PROVIDER = 'openai';
+        let calls = 0;
+        global.fetch = async () => {
+            calls++;
+            return new Response(JSON.stringify({ choices: [{ message: { content: calls === 1 ? 'NO_SEARCH' : 'Hello' } }] }));
+        };
+        assert.equal(await chatbot.talkToDavid('Hello', { history: [] }), 'Hello');
+        assert.equal(calls, 2);
+        await chatbot.rewriteAsDavid('fixed message');
+        assert.equal(calls, 3);
+    } finally {
+        webSearchSettings = { enabled: false, provider: 'brave', sources: 'links' };
+        config.getSecret = originalGetSecret;
+    }
+});
+
+test('web search surfaces provider failures and reports empty results as unverified', async () => {
+    const webSearch = require('../module/outsource/webSearch');
+    const config = require('../module/tools/botConfigStore');
+    const originalGetSecret = config.getSecret;
+    config.getSecret = () => 'brave-test-key';
+    const decide = async () => 'SEARCH: current news';
+    const settings = { provider: 'brave', sources: 'links' };
+    try {
+        await assert.rejects(webSearch.buildContext([], async () => 'unexpected', settings), /decision was invalid/);
+        await assert.rejects(webSearch.buildContext([], async () => 'SEARCH: ', settings), /query was invalid/);
+        global.fetch = async () => new Response('private response body', { status: 429 });
+        await assert.rejects(webSearch.buildContext([], decide, settings), error => error.message === 'Brave Search request failed (429)');
+        global.fetch = async () => new Response(JSON.stringify({ grounding: { generic: [] } }));
+        assert.match(await webSearch.buildContext([], decide, settings), /could not be verified/);
+        global.fetch = async (url, options) => {
+            assert.equal(JSON.parse(options.body).search_lang, 'he');
+            return new Response(JSON.stringify({ grounding: { generic: [] } }));
+        };
+        await webSearch.buildContext([], async () => 'SEARCH: חדשות היום', settings);
+        global.fetch = async () => new Response(JSON.stringify({}));
+        await assert.rejects(webSearch.buildContext([], decide, settings), /invalid response/);
+        config.getSecret = () => undefined;
+        await assert.rejects(webSearch.buildContext([], decide, settings), /BRAVE_SEARCH_API_KEY not set/);
+    } finally {
+        config.getSecret = originalGetSecret;
+    }
+});
+
+test('Tavily search and optional cleanup apply only to search-backed replies', async () => {
+    process.env.CHATBOT_PROVIDER = 'openai';
+    process.env.OPENAI_API_KEY = 'test-key';
+    const config = require('../module/tools/botConfigStore');
+    const originalGetSecret = config.getSecret;
+    config.getSecret = key => key === 'tavily' ? 'tavily-test-key' : originalGetSecret(key);
+    webSearchSettings = { enabled: true, provider: 'tavily', sources: 'names', concise: true, suppressCommentary: true };
+    const requests = [];
+    try {
+        global.fetch = async (url, options) => {
+            const body = JSON.parse(options.body);
+            requests.push({ url, body });
+            if (url === 'https://api.tavily.com/search') {
+                assert.equal(options.headers.Authorization, 'Bearer tavily-test-key');
+                assert.equal(body.query, 'current public news');
+                return new Response(JSON.stringify({ results: [{ title: 'News', url: 'https://example.com/news', content: 'Recent event' }] }));
+            }
+            const content = requests.length === 1 ? 'SEARCH: current public news'
+                : 'Event from [Example](https://example.com/news) [1]. https://example.com/news';
+            return new Response(JSON.stringify({ choices: [{ message: { content } }] }));
+        };
+        assert.equal(await chatbot.talkToDavid('latest?', { history: [] }), 'Event from Example.');
+        assert.equal(requests.length, 3);
+        assert.match(JSON.stringify(requests[2].body), /Keep the answer concise/);
+        assert.match(JSON.stringify(requests[2].body), /Avoid search-process commentary/);
+        assert.match(JSON.stringify(requests[2].body), /Name sources where relevant/);
+        assert.doesNotMatch(JSON.stringify(requests[2].body), /https:\/\/example.com\/news/);
+
+        webSearchSettings.sources = 'none';
+        const search = require('../module/outsource/webSearch');
+        const context = await search.buildContext([], async () => 'SEARCH: current public news', webSearchSettings);
+        assert.match(context, /Do not include source names/);
+        assert.doesNotMatch(context, /example.com|News/);
+        assert.equal(search.formatReply('Event https://example.com/a [1]', webSearchSettings), 'Event');
+        assert.equal(search.formatReply('Event [1](https://example.com) from [News][2].\n[2]: https://example.com/a', webSearchSettings), 'Event from News.');
+        assert.equal(search.formatReply('Read www.example.com/a or example.org/news', webSearchSettings), 'Read or');
+
+        requests.length = 0;
+        global.fetch = async (url, options) => {
+            requests.push(url);
+            const content = requests.length === 1 ? 'NO_SEARCH' : 'Ordinary reply https://example.com [1]';
+            return new Response(JSON.stringify({ choices: [{ message: { content } }] }));
+        };
+        assert.equal(await chatbot.talkToDavid('Hello', { history: [] }), 'Ordinary reply https://example.com [1]');
+        assert.equal(requests.length, 2);
+
+        global.fetch = async () => new Response('unavailable', { status: 503 });
+        await assert.rejects(search.buildContext([], async () => 'SEARCH: current news', webSearchSettings), /Tavily Search request failed \(503\)/);
+        global.fetch = async () => new Response(JSON.stringify({ results: [] }));
+        assert.match(await search.buildContext([], async () => 'SEARCH: current news', webSearchSettings), /could not be verified/);
+        config.getSecret = () => undefined;
+        await assert.rejects(search.buildContext([], async () => 'SEARCH: current news', webSearchSettings), /TAVILY_API_KEY not set/);
+    } finally {
+        webSearchSettings = { enabled: false, provider: 'brave', sources: 'links' };
+        config.getSecret = originalGetSecret;
+    }
 });
 
 test('photobot saves the returned image in both locations for products', async () => {

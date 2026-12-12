@@ -122,6 +122,16 @@ test('login, protected routes, temporary links, and logout use the current valid
         }
         const numericStringCookie = await seedSession('numeric-class', { userid: 'admin', userclass: '0' });
         assert.equal((await request('/secretadminpanel', { headers: { cookie: numericStringCookie } })).status, 200);
+        const restartUnavailable = await request('/secretadminpanel/restart', {
+            method: 'POST',
+            headers: { cookie: numericStringCookie, origin: base, 'content-type': 'application/json' },
+            body: '{}'
+        });
+        assert.equal(restartUnavailable.status, 503);
+        assert.deepEqual(await restartUnavailable.json(), {
+            ok: false,
+            error: 'Restart is available only when started with npm start under Nodemon'
+        });
         redirect(await postLogin({}), '/login');
         redirect(await postLogin({ username: ['staff'], password: 'valid' }), '/login');
         redirect(await postLogin({ username: 'bad!', password: 'valid' }), '/login?message=username%20invalid');
@@ -209,6 +219,7 @@ test('login, protected routes, temporary links, and logout use the current valid
         redirect(await request('/tempLogin?token=valid-token'), '/login');
         assert.equal(removedTokens, 2);
         const { entries } = await audit.list();
+        assert.ok(entries.some(entry => entry.action === '/secretadminpanel/restart' && entry.status === 503 && entry.actor.staff === 'admin'));
         assert.ok(entries.some(entry => entry.action === '/login' && entry.outcome === 'authenticated' && entry.actor.staff === 'staff'));
         assert.ok(entries.some(entry => entry.action === '/login' && entry.outcome === 'denied'));
         assert.ok(entries.some(entry => entry.action === '/personal/api/invite-register' && entry.actor && entry.actor.customerId === 1));

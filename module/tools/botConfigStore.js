@@ -16,6 +16,15 @@ const busyNoticeFields = [
 const sections = [
     { key: 'chatbot', label: "דייויד - צ'אטבוט", fields: [
         { key: 'enabled', label: 'הפעל צ׳אטבוט', type: 'boolean', default: true },
+        { key: 'followUpEnabled', label: 'אפשר להמשיך שיחה עם הצ׳אטבוט ללא קריאה בשמו', type: 'boolean', default: false },
+        { key: 'followUpScope', label: 'מי יכול להמשיך שיחה ללא קריאה בשם', type: 'select', options: ['session', 'all'], optionLabels: { session: 'אותו חיבור לדפדפן בלבד', all: 'כל המשתמשים' }, default: 'session' },
+        { key: 'followUpPosts', label: 'תשובת הצ׳אטבוט חייבת להיות בין מספר ההודעות האחרונות', type: 'number', min: 1, max: 20, default: 5 },
+        { key: 'followUpMinutes', label: 'משך הזמן המרבי להמשך שיחה בדקות', type: 'number', min: 1, max: 120, default: 10 },
+        { key: 'followUpFocusEnabled', label: 'הפעל כללי מיקוד לתשובות ללא קריאה בשם (שולח הודעות פורום אחרונות לספק גם כשידע הפורום כבוי)', type: 'boolean', default: true },
+        { key: 'followUpBackgroundPriority', label: 'עדיפות מידע רקע בתשובות ללא קריאה בשם (0 = רק לבקשה מפורשת, 10 = גבוהה)', type: 'number', min: 0, max: 10, default: 0 },
+        { key: 'followUpForumPriority', label: 'עדיפות הודעות הפורום האחרונות בתשובות ללא קריאה בשם (0 = ללא שליחה, 10 = גבוהה)', type: 'number', min: 0, max: 10, default: 10 },
+        { key: 'followUpForumCount', label: 'מספר הודעות פורום אחרונות למיקוד בתשובות ללא קריאה בשם', type: 'number', min: 1, max: 20, default: 5 },
+        { key: 'followUpFocusPrompt', label: 'הנחיה לתשובות ללא קריאה בשם', type: 'text', max: 2000, default: 'Reply neutrally and focus primarily on the user’s latest message and its subject. Use recent forum messages to understand the immediate conversation. Follow the user’s explicit request if they ask for a different style or broader context.' },
         ...busyNoticeFields,
         { key: 'provider', label: 'ספק', type: 'select', options: ['google', 'openai', 'anthropic'], default: () => (process.env.CHATBOT_PROVIDER || 'google').toLowerCase() },
         { key: 'googleModel', label: 'מודל Gemini לצ׳אט', type: 'string', max: 150, default: () => process.env.GEMINI_CHAT_MODEL || 'gemini-3.8-flash' },
@@ -28,6 +37,13 @@ const sections = [
         { key: 'factsLimit', label: 'סף תווים לעובדות שמורות', type: 'number', min: 1, max: 100000, default: 6000 },
         { key: 'summarizeFacts', label: 'סכם את העובדות והמידע הכללי כשהם ארוכים (במקום למחוק עובדות ישנות)', type: 'boolean', default: false },
         { key: 'factsSummaryChars', label: 'אורך מקסימלי בתווים לסיכום העובדות', type: 'number', min: 100, max: 20000, default: 1500 }
+    ] },
+    { key: 'webSearch', label: 'מידע עדכני מהאינטרנט', fields: [
+        { key: 'enabled', label: 'אפשר לצ׳אט לחפש מידע עדכני (שאילתות נשלחות לספק החיפוש ועשויות להיות בתשלום)', type: 'boolean', default: false },
+        { key: 'provider', label: 'ספק חיפוש', type: 'select', options: ['brave', 'tavily'], optionLabels: { brave: 'Brave Search (LLM Context)', tavily: 'Tavily Search' }, default: 'brave' },
+        { key: 'concise', label: 'בקש תשובה קצרה וממוקדת כשבוצע חיפוש', type: 'boolean', default: false },
+        { key: 'suppressCommentary', label: 'בקש להסיר הערות מיותרות על החיפוש ולעצב תשובה נקייה', type: 'boolean', default: false },
+        { key: 'sources', label: 'הצגת מקורות בתשובות מחיפוש', type: 'select', options: ['links', 'names', 'none'], optionLabels: { links: 'שמות וקישורים', names: 'שמות ללא קישורים', none: 'ללא שמות וקישורים' }, default: 'links' }
     ] },
     { key: 'forum', label: 'ידע מהפורום (הודעות אחרונות לצ׳אטבוט)', fields: [
         { key: 'enabled', label: 'תן לצ׳אטבוט לראות הודעות מהפורום כדי שיוכל להגיב ולענות על שאלות לגביהן', type: 'boolean', default: false },
@@ -84,6 +100,8 @@ const secrets = {
     google: { label: 'מפתח Google Gemini API', env: 'GEMINI_API_KEY' },
     openai: { label: 'מפתח OpenAI', env: 'OPENAI_API_KEY' },
     anthropic: { label: 'מפתח Anthropic', env: 'CLAUDE_API_KEY' },
+    brave: { label: 'מפתח Brave Search API (LLM Context)', env: 'BRAVE_SEARCH_API_KEY' },
+    tavily: { label: 'מפתח Tavily Search API', env: 'TAVILY_API_KEY' },
     huggingface: { label: 'מפתח Hugging Face', env: 'HUGGINGFACE_CIRCULUS' }
 };
 
@@ -118,6 +136,9 @@ function getSettings() {
     const stored = readStored().settings;
     const result = defaults();
     if (stored.painter && !Object.hasOwn(stored.painter, 'provider')) result.painter.provider = 'huggingface';
+    if (!Object.hasOwn(stored.webSearch || {}, 'enabled') && Object.hasOwn(stored.chatbot || {}, 'webSearchEnabled')) {
+        result.webSearch.enabled = stored.chatbot.webSearchEnabled;
+    }
     for (const section of sections) {
         const values = stored[section.key] || {};
         for (const field of section.fields) {
@@ -236,6 +257,8 @@ function getBoardSettings(ui, lang) {
     return {
         ui: { ...ui, ...settings[`commands_${lang}`] }, lang,
         chatbotEnabled: settings.chatbot.enabled, painterEnabled: settings.painter.enabled,
+        chatbotFollowUp: { enabled: settings.chatbot.followUpEnabled, scope: settings.chatbot.followUpScope,
+            posts: settings.chatbot.followUpPosts, minutes: settings.chatbot.followUpMinutes },
         chatbotBusy: { mode: settings.chatbot.busyNoticeMode, delaySeconds: settings.chatbot.busyNoticeDelaySeconds },
         painterBusy: { mode: settings.painter.busyNoticeMode, delaySeconds: settings.painter.busyNoticeDelaySeconds },
         instructions: settings.instructions

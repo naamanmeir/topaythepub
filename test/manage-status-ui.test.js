@@ -100,6 +100,7 @@ test('data is the first management subtab without changing the default or rebuil
     });
     const page = {
         nav: null,
+        hasAttribute: () => false,
         querySelector(selector) {
             if (selector === '[data-personal-tab]') return null;
             return this.nav?.children.find(button => button.classList.values.has('is-active')) || null;

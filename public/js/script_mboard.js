@@ -10,6 +10,30 @@ let imageSelector;
 let boardImageUpload;
 let boardPresence;
 let cleanupBoardKeyboard;
+let boardAutoCloseTimer;
+let forumAutoCloseSeconds = 90;
+let messageBoardOpen = false;
+
+function isMessageBoardOpen() {
+    return messageBoardOpen && divMessageBoard.classList.contains('windowConstant');
+}
+
+function resetBoardAutoClose() {
+    clearTimeout(boardAutoCloseTimer);
+    if (isMessageBoardOpen() && forumAutoCloseSeconds > 0) {
+        boardAutoCloseTimer = setTimeout(closeMessageBoard, forumAutoCloseSeconds * 1000);
+    }
+}
+
+function setForumAutoCloseSeconds(seconds) {
+    if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds > 7200) {
+        console.error('Invalid forum auto-close setting');
+        return;
+    }
+    if (seconds === forumAutoCloseSeconds) return;
+    forumAutoCloseSeconds = seconds;
+    resetBoardAutoClose();
+}
 
 function callMessageBoard(){
     getRequest("./mboard/openBoard", displayMessageBoard);
@@ -23,6 +47,14 @@ function displayMessageBoard(content){
     divMessageBoard.innerHTML = null;
     divMessageBoard.innerHTML = content;
     openWindows(divMessageBoard);
+    messageBoardOpen = true;
+    divMessageBoard.removeEventListener('pointerdown', resetBoardAutoClose);
+    divMessageBoard.addEventListener('pointerdown', resetBoardAutoClose);
+    divMessageBoard.removeEventListener('keydown', resetBoardAutoClose);
+    divMessageBoard.addEventListener('keydown', resetBoardAutoClose);
+    divMessageBoard.removeEventListener('wheel', resetBoardAutoClose);
+    divMessageBoard.addEventListener('wheel', resetBoardAutoClose);
+    resetBoardAutoClose();
     let closeButtonLeft = document.getElementById("messageBoardCloseButtonLeft");
     closeButtonLeft.addEventListener('click',() =>{
         divMessageBoard.innerHTML = null;
@@ -35,7 +67,7 @@ function displayMessageBoard(content){
     });
     mBoardUtilities();
     postsDiv = document.getElementById("messageBoardDivPosts");
-    postsDiv.addEventListener("scroll",resetAutoLogoutMboard);
+    postsDiv.addEventListener("scroll",resetAutoLogout);
     postsDiv.scrollTop = postsDiv.scrollHeight;
     setTimeout(() => {
         postsDiv.scrollTop = postsDiv.scrollHeight;
@@ -44,6 +76,11 @@ function displayMessageBoard(content){
 };
 
 function closeMessageBoard(){
+    messageBoardOpen = false;
+    clearTimeout(boardAutoCloseTimer);
+    divMessageBoard.removeEventListener('pointerdown', resetBoardAutoClose);
+    divMessageBoard.removeEventListener('keydown', resetBoardAutoClose);
+    divMessageBoard.removeEventListener('wheel', resetBoardAutoClose);
     if (boardImageUpload) {
         boardImageUpload.close();
         boardImageUpload = null;
@@ -193,6 +230,7 @@ function preventAutoCloseOnTyping(){
 }
 
 function resetAutoLogoutMboard(){    
+    resetBoardAutoClose();
     resetAutoLogout();
 };
 
