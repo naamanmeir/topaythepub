@@ -3,6 +3,34 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+test('instruction rows can move up and down while preserving their order', () => {
+    const rows = {
+        children: [],
+        insertBefore(node, reference) {
+            this.children.splice(this.children.indexOf(node), 1);
+            this.children.splice(this.children.indexOf(reference), 0, node);
+        }
+    };
+    const items = ['first', 'second', 'third'].map(value => {
+        const row = { value };
+        Object.defineProperties(row, {
+            previousElementSibling: { get: () => rows.children[rows.children.indexOf(row) - 1] || null },
+            nextElementSibling: { get: () => rows.children[rows.children.indexOf(row) + 1] || null }
+        });
+        rows.children.push(row);
+        return row;
+    });
+    const context = { document: { addEventListener() {} } };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/bot-config.js'), 'utf8'), context);
+
+    assert.equal(context.movePairRow(rows, items[0], 'up'), false);
+    assert.equal(context.movePairRow(rows, items[1], 'down'), true);
+    assert.deepEqual(rows.children.map(row => row.value), ['first', 'third', 'second']);
+    assert.equal(context.movePairRow(rows, items[2], 'up'), true);
+    assert.deepEqual(rows.children.map(row => row.value), ['third', 'first', 'second']);
+    assert.equal(context.movePairRow(rows, items[1], 'down'), false);
+});
+
 test('chatbot settings are grouped without dropping fields or their values', () => {
     function element(tag) {
         return {

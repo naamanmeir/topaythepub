@@ -131,6 +131,13 @@ async function loadBotErrors(refresh) {
     }
 }
 
+function movePairRow(rows, row, direction) {
+    const neighbor = direction === 'up' ? row.previousElementSibling : row.nextElementSibling;
+    if (!neighbor) return false;
+    rows.insertBefore(direction === 'up' ? row : neighbor, direction === 'up' ? neighbor : row);
+    return true;
+}
+
 function buildPairsField(section, field) {
     const wrapper = document.createElement('div');
     wrapper.className = 'botPairs';
@@ -157,17 +164,43 @@ function buildPairsField(section, field) {
         remove.textContent = 'הסרה';
         remove.addEventListener('click', () => {
             row.remove();
+            updateMoveButtons();
             document.getElementById('botConfigForm').dispatchEvent(new Event('input', { bubbles: true }));
         });
+        const order = document.createElement('span');
+        order.className = 'botPairOrder';
+        const moveButton = (direction, text) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = text;
+            button.setAttribute('aria-label', `${text} הוראה`);
+            button.addEventListener('click', () => {
+                if (!movePairRow(rows, row, direction)) return;
+                updateMoveButtons();
+                document.getElementById('botConfigForm').dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            return button;
+        };
+        const moveUp = moveButton('up', 'למעלה');
+        const moveDown = moveButton('down', 'למטה');
+        order.append(moveUp, moveDown);
         const sendLabel = document.createElement('label');
         sendLabel.className = 'botPairSend';
         const send = document.createElement('input');
         send.type = 'checkbox';
         send.checked = item.send !== false;
         sendLabel.append(send, ' שליחה לדייויד (ניסוח מחדש)');
-        row.append(command, message, sendLabel, remove);
+        row.append(command, message, sendLabel, order, remove);
         rows.append(row);
+        updateMoveButtons();
     };
+    function updateMoveButtons() {
+        Array.from(rows.children).forEach((row, index, list) => {
+            const buttons = row.querySelectorAll('.botPairOrder button');
+            buttons[0].disabled = index === 0;
+            buttons[1].disabled = index === list.length - 1;
+        });
+    }
     botConfigData.settings[section.key][field.key].forEach(addRow);
     const add = document.createElement('button');
     add.type = 'button';

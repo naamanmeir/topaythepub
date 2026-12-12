@@ -177,8 +177,9 @@ body.staff-panel {
 .staff-panel .botSaveBar.is-dirty { border-color: #c77d00; background: #fff8e8; }
 .staff-panel .botSaveBar.is-dirty #botSaveState { color: #8a5300; font-weight: 700; }
 .staff-panel .botPairs { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
-.staff-panel .botPairRow { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) auto auto; gap: 8px; margin-bottom: 8px; align-items: start; }
+.staff-panel .botPairRow { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) auto auto auto; gap: 8px; margin-bottom: 8px; align-items: start; }
 .staff-panel .botPairRow textarea { min-height: 60px; }
+.staff-panel .botPairOrder { display: flex; flex-direction: column; gap: 4px; }
 .staff-panel .botFactRow { gap: 8px; margin-bottom: 6px; }
 .staff-panel .botFactRow input[type="text"] { flex: 1; min-width: 0; }
 .staff-panel .botFactRow.is-off input[type="text"] { opacity: 0.5; text-decoration: line-through; }
