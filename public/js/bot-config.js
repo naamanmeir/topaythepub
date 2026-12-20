@@ -12,7 +12,9 @@ async function requestBotFacts(method, id, fact) {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || response.status);
         renderBotFacts(result.facts);
-        log.textContent = method === 'GET' ? '' : 'נשמר.';
+        log.textContent = method === 'GET' ? ''
+            : id === 'cleanup-empty' ? 'עובדות ריקות הוסרו.'
+                : id === 'order' ? 'הסדר נשמר.' : 'נשמר.';
         return true;
     } catch (error) {
         log.textContent = `לא ניתן לעדכן את העובדות: ${error.message}`;
@@ -31,9 +33,16 @@ function renderBotFacts(facts) {
         item.addEventListener('click', onClick);
         return item;
     };
-    for (const { id, fact, enabled } of facts) {
+    for (const [index, item] of facts.entries()) {
+        const { id, enabled } = item;
+        const fact = typeof item.fact === 'string' ? item.fact : '';
+        const level = Number.isSafeInteger(item.level) && item.level >= 0 && item.level <= 100 ? item.level : 50;
         const row = document.createElement('div');
-        row.className = `row botFactRow${enabled ? '' : ' is-off'}`;
+        row.className = `row botFactRow${enabled ? '' : ' is-off'}${fact.trim() ? '' : ' is-empty'}`;
+        row.dataset.factId = id;
+        const number = document.createElement('span');
+        number.className = 'botFactNumber';
+        number.textContent = String(index + 1);
         const toggle = document.createElement('input');
         toggle.type = 'checkbox';
         toggle.className = 'botFactToggle';
@@ -51,18 +60,61 @@ function renderBotFacts(facts) {
         input.type = 'text';
         input.maxLength = 1000;
         input.value = fact;
+        input.placeholder = 'עובדה ריקה — ניתן למלא או להסיר';
         input.readOnly = true;
+        const priorityLabel = document.createElement('span');
+        priorityLabel.className = 'botFactPriorityLabel';
+        priorityLabel.textContent = `עדיפות ${level}/100`;
+        const priorityInput = document.createElement('input');
+        priorityInput.type = 'number';
+        priorityInput.className = 'botFactPriorityInput';
+        priorityInput.min = 0;
+        priorityInput.max = 100;
+        priorityInput.step = 1;
+        priorityInput.required = true;
+        priorityInput.value = String(level);
+        priorityInput.title = 'עדיפות בצ׳אטבוט: 0 מתעלם, 50 ניטרלי, 100 בלעדי בין העובדות';
+        priorityInput.setAttribute('aria-label', priorityInput.title);
+        priorityInput.hidden = true;
         const actions = document.createElement('span');
         actions.className = 'botFactActions';
+        const move = (direction, text, label, disabled) => {
+            const moveButton = button(text, async () => {
+                const ids = facts.map(item => item.id);
+                const targetIndex = index + direction;
+                [ids[index], ids[targetIndex]] = [ids[targetIndex], ids[index]];
+                moveButton.disabled = true;
+                if (!(await requestBotFacts('PUT', 'order', { ids }))) moveButton.disabled = false;
+            }, 'botFactMove');
+            moveButton.title = label;
+            moveButton.setAttribute('aria-label', label);
+            moveButton.disabled = disabled;
+            return moveButton;
+        };
+        const moveUp = move(-1, '↑', 'העברת העובדה למעלה', index === 0);
+        const moveDown = move(1, '↓', 'העברת העובדה למטה', index === facts.length - 1);
         const showActions = editing => {
             input.readOnly = !editing;
+            priorityInput.hidden = !editing;
+            priorityLabel.hidden = editing;
+            if (!editing) {
+                input.value = fact;
+                priorityInput.value = String(level);
+            }
             actions.replaceChildren();
+            actions.append(moveUp, moveDown);
             if (editing) {
                 const save = button('שמירה', async () => {
                     const text = input.value.trim();
+                    const updatedLevel = Number(priorityInput.value);
                     if (!text) return input.focus();
+                    if (!priorityInput.value || !Number.isSafeInteger(updatedLevel) || updatedLevel < 0 || updatedLevel > 100) {
+                        document.getElementById('botFactsLog').textContent = 'העדיפות חייבת להיות מספר שלם בין 0 ל-100.';
+                        return priorityInput.focus();
+                    }
+                    if (text === fact && updatedLevel === level) return showActions(false);
                     save.disabled = true;
-                    if (text === fact || !(await requestBotFacts('PUT', id, text))) showActions(text !== fact);
+                    if (!(await requestBotFacts('PUT', id, { fact: text, level: updatedLevel }))) showActions(true);
                 }, 'green');
                 actions.append(save, button('ביטול', () => { input.value = fact; showActions(false); }));
                 input.focus();
@@ -76,10 +128,15 @@ function renderBotFacts(facts) {
             if (event.key === 'Enter' && !input.readOnly) actions.querySelector('.green').click();
             if (event.key === 'Escape' && !input.readOnly) { input.value = fact; showActions(false); }
         });
+        priorityInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter') { event.preventDefault(); actions.querySelector('.green').click(); }
+            if (event.key === 'Escape') showActions(false);
+        });
         showActions(false);
-        row.append(toggle, input, actions);
+        row.append(number, toggle, input, priorityLabel, priorityInput, actions);
         list.append(row);
     }
+    document.getElementById('botFactCleanup').disabled = !facts.some(({ fact }) => typeof fact !== 'string' || !fact.trim());
 }
 
 async function loadBotConfig() {
@@ -388,8 +445,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const addFact = async () => {
         const input = document.getElementById('botFactNew');
-        if (input.value.trim() && await requestBotFacts('POST', null, input.value.trim())) input.value = '';
+        const priority = document.getElementById('botFactNewPriority');
+        const level = Number(priority.value);
+        if (!input.value.trim()) return;
+        if (!priority.value || !Number.isSafeInteger(level) || level < 0 || level > 100) {
+            document.getElementById('botFactsLog').textContent = 'העדיפות חייבת להיות מספר שלם בין 0 ל-100.';
+            return priority.focus();
+        }
+        if (await requestBotFacts('POST', null, { fact: input.value.trim(), level })) {
+            input.value = '';
+            priority.value = '50';
+        }
     };
+    document.getElementById('botFactCleanup').addEventListener('click', async event => {
+        if (!confirm('למחוק את כל העובדות הריקות, כולל העובדה הראשונה אם היא ריקה?')) return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        if (!(await requestBotFacts('POST', 'cleanup-empty', {}))) button.disabled = false;
+    });
     document.getElementById('botFactAdd').addEventListener('click', addFact);
     document.getElementById('botFactNew').addEventListener('keydown', event => {
         if (event.key === 'Enter') { event.preventDefault(); addFact(); }

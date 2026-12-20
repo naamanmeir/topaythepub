@@ -96,6 +96,61 @@ test('robot panel keeps its sections on one page instead of building a submenu',
     assert.match(template, /id="chatbot" data-no-subnav/);
 });
 
+test('fact editor can reorder all rows and edit the first fact', async () => {
+    function element(tag) {
+        return {
+            tagName: tag.toUpperCase(), children: [], dataset: {}, listeners: {},
+            append(...items) { this.children.push(...items); },
+            replaceChildren(...items) { this.children = items; },
+            addEventListener(type, handler) { this.listeners[type] = handler; },
+            setAttribute(name, value) { this[name] = value; },
+            focus() {},
+            click() { return this.listeners.click?.({ currentTarget: this }); }
+        };
+    }
+    const elements = {
+        botFactsList: element('div'),
+        botFactCleanup: element('button'),
+        botFactsLog: element('p')
+    };
+    let facts = [
+        { id: 1, fact: 'Base fact', level: 50, enabled: true },
+        { id: 2, fact: '', level: 50, enabled: true }
+    ];
+    const requests = [];
+    const context = {
+        document: {
+            createElement: element,
+            getElementById: id => elements[id],
+            addEventListener() {}
+        },
+        fetch: async (url, options) => {
+            const body = JSON.parse(options.body);
+            requests.push({ url, method: options.method, body });
+            if (url.endsWith('/order')) facts = body.ids.map(id => facts.find(item => item.id === id));
+            else if (url.endsWith('/1')) Object.assign(facts.find(item => item.id === 1), body);
+            return { ok: true, json: async () => ({ facts: facts.map(item => ({ ...item })) }) };
+        },
+        confirm: () => true
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/bot-config.js'), 'utf8'), context);
+
+    context.renderBotFacts(facts);
+    assert.equal(elements.botFactsList.children[1].className.includes('is-empty'), true);
+    await elements.botFactsList.children[0].children[5].children.find(button => button.textContent === '↓').click();
+    assert.deepEqual(Array.from(facts, item => item.id), [2, 1]);
+    assert.deepEqual(requests[0], { url: '/manage/bot-facts/order', method: 'PUT', body: { ids: [2, 1] } });
+
+    const baseRow = elements.botFactsList.children.find(row => row.dataset.factId === 1);
+    baseRow.children[5].children.find(button => button.textContent === 'עריכה').click();
+    baseRow.children[2].value = 'Updated base fact';
+    baseRow.children[4].value = '100';
+    await baseRow.children[5].children.find(button => button.textContent === 'שמירה').click();
+    assert.equal(facts.find(item => item.id === 1).fact, 'Updated base fact');
+    assert.equal(facts.find(item => item.id === 1).level, 100);
+    assert.deepEqual(requests[1], { url: '/manage/bot-facts/1', method: 'PUT', body: { fact: 'Updated base fact', level: 100 } });
+});
+
 test('invalid configuration fields open their section for correction', () => {
     const handlers = {};
     const form = {

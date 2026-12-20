@@ -154,6 +154,9 @@ routerManage.post('/bot-test', requireBotAdmin, async (req, res) => {
 
 const validFactId = value => /^\d{1,9}$/.test(value) && Number(value) > 0;
 const validFactText = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 1000;
+const validFactLevel = value => Number.isSafeInteger(value) && value >= 0 && value <= 100;
+const validFactOrder = value => Array.isArray(value) && value.every(id => Number.isSafeInteger(id) && id > 0)
+    && new Set(value).size === value.length;
 const writeGuard = (req, res, next) => (isSameOrigin(req) && (req.method === 'DELETE' || req.is('application/json')) ? next() : res.status(403).json({ error: 'Invalid request origin' }));
 
 async function respondFacts(res, action) {
@@ -171,14 +174,44 @@ routerManage.get('/bot-facts', requireBotAdmin, (req, res) => respondFacts(res, 
 
 routerManage.post('/bot-facts', requireBotAdmin, writeGuard, (req, res) => {
     const fact = req.body && req.body.fact;
-    if (!validFactText(fact)) return res.status(400).json({ error: 'Invalid fact' });
-    respondFacts(res, () => db.dbInsertFact(fact.trim()));
+    const level = req.body && req.body.level;
+    if (!validFactText(fact) || (level !== undefined && !validFactLevel(level))) return res.status(400).json({ error: 'Invalid fact' });
+    respondFacts(res, () => db.dbInsertFact(fact.trim(), level ?? 50));
+});
+
+routerManage.post('/bot-facts/cleanup-empty', requireBotAdmin, writeGuard, (req, res) => {
+    respondFacts(res, async () => {
+        const emptyIds = (await db.dbGetFactsList())
+            .filter(row => typeof row.fact !== 'string' || !row.fact.trim())
+            .map(row => Number(row.id));
+        await db.dbRemoveEmptyFacts();
+        botConfigStore.removeDisabledFactIds(emptyIds);
+    });
+});
+
+routerManage.put('/bot-facts/order', requireBotAdmin, writeGuard, async (req, res) => {
+    const ids = req.body && req.body.ids;
+    if (!validFactOrder(ids)) return res.status(400).json({ error: 'Invalid fact order' });
+    try {
+        const currentIds = new Set((await db.dbGetFactsList()).map(row => Number(row.id)));
+        if (ids.length !== currentIds.size || ids.some(id => !currentIds.has(id))) {
+            return res.status(400).json({ error: 'Invalid fact order' });
+        }
+    } catch (error) {
+        console.error('Unable to validate bot fact order:', error.message);
+        return res.status(500).json({ error: 'Unable to update facts' });
+    }
+    respondFacts(res, () => db.dbReorderFacts(ids));
 });
 
 routerManage.put('/bot-facts/:id', requireBotAdmin, writeGuard, (req, res) => {
     const fact = req.body && req.body.fact;
-    if (!validFactId(req.params.id) || !validFactText(fact)) return res.status(400).json({ error: 'Invalid fact' });
-    respondFacts(res, () => db.dbUpdateFactById(Number(req.params.id), fact.trim()));
+    const level = req.body && req.body.level;
+    const hasLevel = req.body && Object.hasOwn(req.body, 'level');
+    if (!validFactId(req.params.id) || !validFactText(fact) || (hasLevel && !validFactLevel(level))) {
+        return res.status(400).json({ error: 'Invalid fact' });
+    }
+    respondFacts(res, () => db.dbUpdateFactById(Number(req.params.id), fact.trim(), hasLevel ? level : undefined));
 });
 
 routerManage.patch('/bot-facts/:id/enabled', requireBotAdmin, writeGuard, (req, res) => {

@@ -26,7 +26,7 @@ require.cache[configPath] = {
 };
 
 const dbPath = require.resolve('../module/database/db');
-let facts = [{ id: 1, fact: 'Be friendly' }];
+let facts = [{ id: 1, fact: 'Be friendly', level: 50 }];
 let removed = 0;
 const forumQueries = [];
 require.cache[dbPath] = {
@@ -77,8 +77,8 @@ test('OpenAI chat uses fresh facts and preserves the previous exchange', async (
     facts = [{ id: 1, fact: 'New fact' }];
     await chatbot.talkToDavid('Second');
     assert.equal(calls[0].url, 'https://api.openai.com/v1/chat/completions');
-    assert.deepEqual(calls[1].body.messages, [
-        { role: 'system', content: 'New fact' },
+    assert.match(calls[1].body.messages[0].content, /\[priority 50\/100\] New fact/);
+    assert.deepEqual(calls[1].body.messages.slice(1), [
         { role: 'user', content: 'First' },
         { role: 'assistant', content: 'Hello!' },
         { role: 'user', content: 'Second' }
@@ -91,17 +91,52 @@ test('OpenAI chat uses fresh facts and preserves the previous exchange', async (
 test('Anthropic uses the Messages API and handles error responses', async () => {
     process.env.CHATBOT_PROVIDER = 'anthropic';
     process.env.CLAUDE_API_KEY = 'test-key';
-    facts = [{ id: 2, fact: 'x'.repeat(6001) }, { id: 3, fact: 'Keep this' }];
+    facts = [{ id: 2, fact: 'x'.repeat(6001), level: 50 }, { id: 3, fact: 'Keep this', level: 50 }];
     global.fetch = async (url, options) => {
         assert.equal(url, 'https://api.anthropic.com/v1/messages');
         assert.equal(options.headers['anthropic-version'], '2023-06-01');
-        assert.equal(JSON.parse(options.body).system, 'Keep this');
+        assert.match(JSON.parse(options.body).system, /\[priority 50\/100\] Keep this/);
         return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Hi' }] }));
     };
     assert.equal(await chatbot.talkToDavid('Hello'), 'Hi');
-    assert.equal(removed, 1);
+    assert.equal(removed, 0);
     global.fetch = async () => new Response('unavailable', { status: 503 });
     await assert.rejects(chatbot.talkToDavid('Again'), /503/);
+});
+
+test('fact priorities omit zero, make 100 exclusive, and keep lower priorities first to drop', async () => {
+    process.env.CHATBOT_PROVIDER = 'openai';
+    process.env.OPENAI_API_KEY = 'test-key';
+    followUpSettings = { factsLimit: 6000 };
+    facts = [
+        { id: 1, fact: 'Ignore this fact', level: 0 },
+        { id: 2, fact: 'Dominant fact', level: 100 },
+        { id: 3, fact: 'Lower priority fact', level: 75 }
+    ];
+    let body;
+    global.fetch = async (url, options) => {
+        body = JSON.parse(options.body);
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'reply' } }] }));
+    };
+    await chatbot.talkToDavid('Current request', { history: [] });
+    let system = body.messages.filter(message => message.role === 'system').map(message => message.content).join('\n');
+    assert.match(system, /priority-100 facts are exclusive/i);
+    assert.match(system, /\[priority 100\/100\] Dominant fact/);
+    assert.doesNotMatch(system, /Ignore this fact|Lower priority fact/);
+    assert.match(system, /current user request/i);
+
+    followUpSettings = { factsLimit: 60 };
+    facts = [
+        { id: 4, fact: 'Low value '.repeat(15), level: 25 },
+        { id: 5, fact: 'Keep this high fact', level: 80 }
+    ];
+    await chatbot.talkToDavid('Another request', { history: [] });
+    system = body.messages.filter(message => message.role === 'system').map(message => message.content).join('\n');
+    assert.match(system, /\[priority 80\/100\] Keep this high fact/);
+    assert.doesNotMatch(system, /Low value/);
+    assert.equal(removed, 0);
+    assert.equal(facts.length, 2);
+    followUpSettings = {};
 });
 
 test('focused follow-ups prioritize the current message and recent forum across providers', async () => {
@@ -109,7 +144,7 @@ test('focused follow-ups prioritize the current message and recent forum across 
     process.env.GEMINI_API_KEY = 'test-key';
     process.env.OPENAI_API_KEY = 'test-key';
     process.env.CLAUDE_API_KEY = 'test-key';
-    facts = [{ id: 1, fact: 'Saved background fact' }];
+    facts = [{ id: 1, fact: 'Saved background fact', level: 50 }];
     forumSettings = { enabled: false, scope: 'all', latestCount: 30, maxChars: 1000, summarize: true };
     followUpSettings = {
         followUpFocusEnabled: true, followUpFocusPrompt: 'Use a neutral tone unless the user asks otherwise.',
@@ -156,7 +191,7 @@ test('focused follow-ups prioritize the current message and recent forum across 
 
         followUpSettings.followUpFocusEnabled = false;
         await chatbot.talkToDavid('ordinary follow-up', { followUp: true, postId: 14 });
-        assert.ok(body.messages.some(message => message.content === 'Saved background fact'));
+        assert.ok(body.messages.some(message => message.content.includes('[priority 50/100] Saved background fact')));
         assert.ok(body.messages.some(message => message.content === 'another question'));
         assert.doesNotMatch(JSON.stringify(body.messages), /neutral tone/);
     } finally {

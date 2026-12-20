@@ -230,8 +230,9 @@ exports.dbCreateTableFacts = async function() {
         return await pool.query("CREATE TABLE IF NOT EXISTS `" + tableFacts + "`(" +
             "`factid` INT NOT NULL AUTO_INCREMENT," +
             "`date` DATE," +
-            "`level` INT," +
+            "`level` INT NOT NULL DEFAULT 50," +
             "`fact` TEXT(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin," +
+            "`sort_order` INT NOT NULL DEFAULT 0," +
             "PRIMARY KEY (`factid`)" +
             ");"
         );
@@ -239,6 +240,34 @@ exports.dbCreateTableFacts = async function() {
         console.error("Error creating facts table:", err);
         throw err;
     }
+};
+
+exports.dbEnsureFactPriority = async function() {
+    const table = quoteTable(tableFacts);
+    const columns = await pool.query(
+        "SELECT COLUMN_DEFAULT AS columnDefault, IS_NULLABLE AS nullable FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'level'",
+        [tableFacts]
+    );
+    if (!columns.length) {
+        await pool.query(`ALTER TABLE ${table} ADD COLUMN level INT NOT NULL DEFAULT 50`);
+        return;
+    }
+
+    if (columns[0].nullable === 'YES' || Number(columns[0].columnDefault) !== 50) {
+        await pool.query(`UPDATE ${table} SET level = CASE WHEN level IS NULL OR level = 0 THEN 50 ELSE LEAST(100, GREATEST(0, level)) END`);
+        await pool.query(`ALTER TABLE ${table} MODIFY COLUMN level INT NOT NULL DEFAULT 50`);
+    } else {
+        await pool.query(`UPDATE ${table} SET level = LEAST(100, GREATEST(0, level)) WHERE level < 0 OR level > 100`);
+    }
+};
+
+exports.dbEnsureFactOrder = async function() {
+    const table = quoteTable(tableFacts);
+    if (!(await columnExists(tableFacts, 'sort_order'))) {
+        await pool.query(`ALTER TABLE ${table} ADD COLUMN sort_order INT NULL`);
+    }
+    await pool.query(`UPDATE ${table} SET sort_order = factid WHERE sort_order IS NULL`);
+    await pool.query(`ALTER TABLE ${table} MODIFY COLUMN sort_order INT NOT NULL DEFAULT 0`);
 };
 
 // Create the database itself if it is missing (needs CREATE privilege).
@@ -270,6 +299,8 @@ const schemaSteps = [
     { name: "posts table", run: () => exports.dbCreateTablePosts() },
     { name: "posts columns", run: () => exports.dbEnsurePostColumns() },
     { name: "facts table", run: () => exports.dbCreateTableFacts() },
+    { name: "fact priority", run: () => exports.dbEnsureFactPriority() },
+    { name: "fact order", run: () => exports.dbEnsureFactOrder() },
     { name: "default admin user", run: ensureDefaultAdmin },
     { name: "personal order requests", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tablePersonalOrders)} (
         request_id CHAR(36) NOT NULL PRIMARY KEY,
@@ -1678,10 +1709,13 @@ exports.dbDeletePostByUsername = async function(user) {
 
 //-------------------------CHATBOT FACTS----------------------//
 exports.dbInsertFact = async function(fact, level) {
-    if (level == null) { level = 0 };
-    let sql = ('INSERT INTO ' + tableFacts + ' (fact, level) VALUES (?, ?);');
-    let values = [fact, level];
-    return await pool.query(sql, values);
+    if (level == null) { level = 50 };
+    if (!Number.isSafeInteger(level) || level < 0 || level > 100) throw new Error('Invalid fact priority');
+    const rows = await pool.query(`SELECT COALESCE(MAX(sort_order), 0) + 1 AS nextOrder FROM ${quoteTable(tableFacts)}`);
+    return await pool.query(
+        `INSERT INTO ${quoteTable(tableFacts)} (fact, level, sort_order) VALUES (?, ?, ?)`,
+        [fact, level, Number(rows[0].nextOrder)]
+    );
 };
 
 exports.dbRemoveFact = async function(fact, level) {
@@ -1701,12 +1735,39 @@ exports.dbRemoveAllFacts = async function() {
     return await pool.query(sql);
 };
 
-exports.dbGetFactsList = async function() {
-    return await pool.query('SELECT factid AS id, fact FROM ' + tableFacts + ' ORDER BY factid ASC;');
+exports.dbRemoveEmptyFacts = async function() {
+    return await pool.query(`DELETE FROM ${quoteTable(tableFacts)} WHERE fact IS NULL OR TRIM(fact) = ''`);
 };
 
-exports.dbUpdateFactById = async function(id, fact) {
-    return await pool.query('UPDATE ' + tableFacts + ' SET fact = ? WHERE factid = ?;', [fact, id]);
+exports.dbGetFactsList = async function() {
+    return await pool.query(`SELECT factid AS id, fact, level FROM ${quoteTable(tableFacts)} ORDER BY sort_order ASC, factid ASC`);
+};
+
+exports.dbReorderFacts = async function(ids) {
+    if (!Array.isArray(ids) || !ids.every(Number.isSafeInteger) || new Set(ids).size !== ids.length) {
+        throw new Error('Invalid fact order');
+    }
+    const rows = await exports.dbGetFactsList();
+    const currentIds = new Set(rows.map(row => Number(row.id)));
+    if (ids.length !== currentIds.size || ids.some(id => !currentIds.has(id))) {
+        throw new Error('Fact order does not match the current facts');
+    }
+    if (!ids.length) return;
+    const cases = ids.map(() => 'WHEN ? THEN ?').join(' ');
+    const placeholders = ids.map(() => '?').join(', ');
+    const parameters = ids.flatMap((id, index) => [id, index]).concat(ids);
+    await pool.query(
+        `UPDATE ${quoteTable(tableFacts)} SET sort_order = CASE factid ${cases} ELSE sort_order END WHERE factid IN (${placeholders})`,
+        parameters
+    );
+};
+
+exports.dbUpdateFactById = async function(id, fact, level) {
+    if (level === undefined) {
+        return await pool.query('UPDATE ' + tableFacts + ' SET fact = ? WHERE factid = ?;', [fact, id]);
+    }
+    if (!Number.isSafeInteger(level) || level < 0 || level > 100) throw new Error('Invalid fact priority');
+    return await pool.query('UPDATE ' + tableFacts + ' SET fact = ?, level = ? WHERE factid = ?;', [fact, level, id]);
 };
 
 exports.dbRemoveFactById = async function(id) {

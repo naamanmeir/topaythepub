@@ -862,10 +862,14 @@
             </details>
             <details class="staff-section" id="botFactsSection" hidden>
                 <summary>עובדות שהצ׳אטבוט זוכר</summary>
-                <p class="hintText">לחצו על ״עריכה״ ואז ״שמירה״ (Enter לשמירה, Esc לביטול). התיבה בצד ימין מפעילה/מכבה עובדה: עובדה כבויה נשמרת אך אינה נשלחת לרובוטים. העובדה הראשונה (בסיס) ניתנת לעריכה אך לא למחיקה.</p>
+                <p class="hintText">כל העובדות מוצגות לפי סדר השימוש, כולל שורות ריקות. השתמשו בחצים כדי לשנות סדר, ולחצו על ״עריכה״ כדי לעדכן עובדה או עדיפות. עדיפות 0 משמעה שהצ׳אטבוט מתעלם מהעובדה, 50 ניטרלי, ו-100 נותן לה עדיפות בלעדית על פני עובדות שמורות אחרות. בקשות המשתמש והוראות המערכת עדיין קודמות. התיבה מפעילה או מכבה עובדה. אפשר להסיר את כל השורות הריקות בלחיצה אחת.</p>
                 <div id="botFactsList"></div>
+                <button type="button" id="botFactCleanup">הסרת עובדות ריקות</button>
                 <div id="botFactAddForm" class="row">
                     <input id="botFactNew" type="text" maxlength="1000" autocomplete="off" placeholder="עובדה חדשה" aria-label="עובדה חדשה">
+                    <label class="botFactNewPriority">עדיפות
+                        <input id="botFactNewPriority" type="number" min="0" max="100" step="1" value="50" required aria-label="עדיפות לעובדה חדשה">
+                    </label>
                     <button type="button" id="botFactAdd">הוספה</button>
                 </div>
                 <p id="botFactsLog" class="logText" role="status" aria-live="polite"></p>

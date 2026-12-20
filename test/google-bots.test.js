@@ -56,7 +56,9 @@ test('Gemini Flash chat sends system facts and maintains conversation', async ()
     assert.equal(await chatbot.talkToDavid('עוד'), 'שלום!');
     assert.equal(requests[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/test-flash:generateContent');
     assert.equal(requests[0].options.headers['x-goog-api-key'], 'google-test-key');
-    assert.equal(requests[0].body.systemInstruction.parts[0].text, 'Be kind\n\nThe pub is open');
+    const instructions = requests[0].body.systemInstruction.parts[0].text;
+    assert.match(instructions, /^Be kind\n\nPriority 50 is neutral/);
+    assert.match(instructions, /\[priority 50\/100\] The pub is open/);
     assert.equal(requests[0].body.generationConfig.maxOutputTokens, 500);
     assert.deepEqual(requests[1].body.contents, [
         { role: 'user', parts: [{ text: 'היי' }] },

@@ -17,13 +17,19 @@ function mock(relativePath, exports) {
 }
 const posts = [];
 let nextPostId = 0;
-let factRows = [{ id: 1, fact: 'base' }];
+let factRows = [{ id: 1, fact: 'base', level: 50 }];
 mock('../module/database/db', {
     dbGetFacts: async () => [{ fact: 'Be nice' }],
     dbGetFactsList: async () => factRows.map(row => ({ ...row })),
-    dbInsertFact: async fact => { factRows.push({ id: factRows.length + 1, fact }); },
-    dbUpdateFactById: async (id, fact) => { factRows.find(row => row.id === id).fact = fact; },
+    dbInsertFact: async (fact, level) => { factRows.push({ id: Math.max(0, ...factRows.map(row => row.id)) + 1, fact, level }); },
+    dbUpdateFactById: async (id, fact, level) => {
+        const row = factRows.find(item => item.id === id);
+        row.fact = fact;
+        if (level !== undefined) row.level = level;
+    },
     dbRemoveFactById: async id => { factRows = factRows.filter(row => row.id !== id || id === 1); },
+    dbRemoveEmptyFacts: async () => { factRows = factRows.filter(row => typeof row.fact === 'string' && row.fact.trim()); },
+    dbReorderFacts: async ids => { factRows = ids.map(id => factRows.find(row => row.id === id)); },
     dbInsertPost: async (post, user, img) => {
         const postid = ++nextPostId;
         posts.push({ post, user, img, postid });
@@ -531,14 +537,18 @@ test('admins can list, add, edit and delete facts', async () => {
     assert.equal((await call('GET', '', null, { 'x-user-class': '51' })).status, 403);
     assert.equal((await call('POST', '', { fact: 'x' }, { Origin: 'https://other.invalid' })).status, 403);
     assert.equal((await call('POST', '', { fact: '  ' })).status, 400);
+    assert.equal((await call('POST', '', { fact: 'x', level: 101 })).status, 400);
+    assert.equal((await call('PUT', '/1', { fact: 'x', level: -1 })).status, 400);
     assert.equal((await call('PUT', '/abc', { fact: 'x' })).status, 400);
     const events = [];
     require('../module/tools/adminEvents').onChange(name => events.push(name));
     let result = await (await call('POST', '', { fact: 'likes beer' })).json();
     assert.deepEqual(events, ['factsChanged']);
     assert.deepEqual(result.facts.map(row => row.fact), ['base', 'likes beer']);
-    result = await (await call('PUT', '/2', { fact: 'likes wine' })).json();
+    assert.deepEqual(result.facts.map(row => row.level), [50, 50]);
+    result = await (await call('PUT', '/2', { fact: 'likes wine', level: 75 })).json();
     assert.equal(result.facts[1].fact, 'likes wine');
+    assert.equal(result.facts[1].level, 75);
     assert.equal((await call('PATCH', '/2/enabled', { enabled: 'no' })).status, 400);
     result = await (await call('PATCH', '/2/enabled', { enabled: false })).json();
     assert.deepEqual(result.facts.map(row => row.enabled), [true, false]);
@@ -549,4 +559,19 @@ test('admins can list, add, edit and delete facts', async () => {
     assert.equal(result.facts.length, 1);
     result = await (await call('DELETE', '/1')).json();
     assert.equal(result.facts.length, 1);
+
+    result = await (await call('PUT', '/1', { fact: 'The base behavior is editable', level: 100 })).json();
+    assert.equal(result.facts[0].fact, 'The base behavior is editable');
+    assert.equal(result.facts[0].level, 100);
+
+    factRows = [{ id: 1, fact: '', level: 50 }, { id: 2, fact: '', level: 50 }, { id: 3, fact: 'last', level: 50 }];
+    result = await (await call('GET', '', null)).json();
+    assert.deepEqual(result.facts.map(row => row.fact), ['', '', 'last']);
+    assert.equal((await call('PUT', '/order', { ids: [3, 1] })).status, 400);
+    result = await (await call('PUT', '/order', { ids: [3, 1, 2] })).json();
+    assert.deepEqual(result.facts.map(row => row.id), [3, 1, 2]);
+    assert.equal((await call('PATCH', '/1/enabled', { enabled: false })).status, 200);
+    result = await (await call('POST', '/cleanup-empty', {})).json();
+    assert.deepEqual(result.facts.map(row => row.id), [3]);
+    assert.equal(store.getDisabledFactIds().has(1), false);
 });

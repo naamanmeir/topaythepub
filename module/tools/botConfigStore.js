@@ -34,7 +34,7 @@ const sections = [
         { key: 'systemPrompt', label: 'הנחיה נוספת לצ׳אטבוט', type: 'text', max: 4000, allowEmpty: true, default: '' },
         { key: 'openaiMaxTokens', label: 'מקסימום טוקנים לתשובת OpenAI (ריק: ברירת מחדל)', type: 'optionalNumber', min: 1, max: 32768, default: null },
         { key: 'maxTokens', label: 'מקסימום טוקנים לתשובת Anthropic', type: 'number', min: 1, max: 8192, default: 800 },
-        { key: 'factsLimit', label: 'סף תווים לעובדות שמורות', type: 'number', min: 1, max: 100000, default: 6000 },
+        { key: 'factsLimit', label: 'מקסימום תווים לעובדות שנשלחות לצ׳אטבוט', type: 'number', min: 1, max: 100000, default: 6000 },
         { key: 'summarizeFacts', label: 'סכם את העובדות והמידע הכללי כשהם ארוכים (במקום למחוק עובדות ישנות)', type: 'boolean', default: false },
         { key: 'factsSummaryChars', label: 'אורך מקסימלי בתווים לסיכום העובדות', type: 'number', min: 100, max: 20000, default: 1500 }
     ] },
@@ -235,6 +235,17 @@ function setFactEnabled(id, enabled) {
     writeStored(stored);
 }
 
+function removeDisabledFactIds(ids) {
+    const removed = new Set(ids);
+    const stored = readStored();
+    const current = Array.isArray(stored.disabledFacts) ? stored.disabledFacts : [];
+    const remaining = current.filter(id => !removed.has(id));
+    if (remaining.length !== current.length) {
+        stored.disabledFacts = remaining;
+        writeStored(stored);
+    }
+}
+
 function save(settings, updates, clear) {
     validateSettings(settings);
     if (!updates || typeof updates !== 'object' || Array.isArray(updates) || !Array.isArray(clear)) throw new Error('Invalid credentials');
@@ -265,4 +276,4 @@ function getBoardSettings(ui, lang) {
     };
 }
 
-module.exports = { getDisabledFactIds, setFactEnabled, getSettings, getSecret, getPublicConfig, getBoardSettings, redactSecrets, save };
+module.exports = { getDisabledFactIds, setFactEnabled, removeDisabledFactIds, getSettings, getSecret, getPublicConfig, getBoardSettings, redactSecrets, save };

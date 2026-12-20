@@ -208,6 +208,14 @@ common URLs and citation markers are stripped only from search-backed replies.
 Other formatting and source-name suppression are model guidance, not guarantees.
 The old chatbot search switch migrates to the new section when no new switch
 has been saved; existing enabled configurations stay enabled.
+Managers can edit the saved chatbot facts, including the first baseline fact,
+reorder them for prompt context, and remove empty rows from the management
+panel. Each fact has a priority from 0 to 100: 0 excludes it from chatbot
+context, 50 is neutral, and 100 excludes lower-priority saved facts. Priorities
+rank background facts only; the current request and system instructions remain
+authoritative. When a context character limit is reached, lower-priority facts
+are omitted before higher-priority facts; this does not delete database rows.
+Fact IDs remain stable when their display/prompt order changes.
 For replies without a name trigger, managers can configure a focus rule, its
 prompt, background priority and recent-forum priority (0–10), and the number of
 recent posts (1–20). By default the rule requests a neutral, message-focused
@@ -326,7 +334,7 @@ these tables at startup if they do not exist.
 | Orders | `orderid`, `sign`, `time`, `info`, `sum`, `clientid`, `client` | Purchases and report status |
 | Products | `itemid`, `itemorder`, `stock`, `price`, `itemname`, `itemimgpath` | Shop products and image paths |
 | Posts | `postid`, `date`, `user`, `post`, `img`, `pin`, display settings | Board posts and shop-display messages |
-| Facts | `factid`, `date`, `level`, `fact` | Text facts used by the app |
+| Facts | `factid`, `date`, `level` (chatbot priority 0–100), `fact`, `sort_order` | Ordered text facts used by the app |
 
 Customer records are linked to orders by customer ID. Reports can be saved as
 CSV files. Customer-table snapshots are created as additional MariaDB tables.
