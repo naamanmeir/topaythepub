@@ -3,6 +3,8 @@ const facts = require('../tools/facts');
 const { chatCompletion } = require('./openai');
 const botConfig = require('../tools/botConfigStore');
 const google = require('./google');
+const huggingface = require('./huggingface');
+const grok = require('./grok');
 const forumContext = require('../tools/forumContext');
 const webSearch = require('./webSearch');
 
@@ -20,6 +22,10 @@ async function complete(instructions, conversation, settings) {
             ...instructions.map(content => ({ role: 'system', content })),
             ...conversation
         ], { maxTokens: settings.openaiMaxTokens });
+    } else if (provider === 'huggingface') {
+        reply = await huggingface.chatCompletion(instructions, conversation, settings);
+    } else if (provider === 'grok') {
+        reply = await grok.chatCompletion(instructions, conversation, settings);
     } else if (provider === 'anthropic') {
         const apiKey = botConfig.getSecret('anthropic');
         if (!apiKey) throw new Error('CLAUDE_API_KEY not set');

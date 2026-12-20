@@ -84,11 +84,36 @@ test('only admins may access settings and writes require a same-origin JSON requ
 test('new configurations default to Google while older saved providers are preserved', () => {
     const defaults = store.getSettings();
     assert.equal(defaults.chatbot.provider, 'google');
+    assert.equal(defaults.chatbot.huggingfaceModel, 'deepseek-ai/DeepSeek-V4.1-Flash');
+    assert.equal(defaults.chatbot.grokModel, 'grok-4.7');
     assert.equal(defaults.webSearch.enabled, false);
     assert.equal(defaults.webSearch.provider, 'brave');
     assert.equal(defaults.webSearch.sources, 'links');
     assert.equal(defaults.painter.provider, 'google');
     assert.equal(defaults.painter.translateEnabled, false);
+    const grokSettings = store.getSettings();
+    grokSettings.chatbot.provider = 'grok';
+    store.save(grokSettings, {}, []);
+    assert.equal(store.getSettings().chatbot.provider, 'grok');
+    fs.unlinkSync(path.join(configDir, 'bots.json'));
+
+    const previousHuggingFaceKey = process.env.HUGGINGFACE_API_KEY;
+    const previousHuggingFaceCirculus = process.env.HUGGINGFACE_CIRCULUS;
+    try {
+        delete process.env.HUGGINGFACE_API_KEY;
+        process.env.HUGGINGFACE_CIRCULUS = 'legacy-huggingface-test-key';
+        assert.equal(store.getSecret('huggingface'), 'legacy-huggingface-test-key');
+        assert.equal(store.redactSecrets('legacy-huggingface-test-key'), '[REDACTED]');
+        process.env.HUGGINGFACE_API_KEY = 'huggingface-test-key';
+        assert.equal(store.getSecret('huggingface'), 'huggingface-test-key');
+        assert.equal(store.redactSecrets('legacy-huggingface-test-key huggingface-test-key'), '[REDACTED] [REDACTED]');
+    } finally {
+        if (previousHuggingFaceKey === undefined) delete process.env.HUGGINGFACE_API_KEY;
+        else process.env.HUGGINGFACE_API_KEY = previousHuggingFaceKey;
+        if (previousHuggingFaceCirculus === undefined) delete process.env.HUGGINGFACE_CIRCULUS;
+        else process.env.HUGGINGFACE_CIRCULUS = previousHuggingFaceCirculus;
+    }
+
     fs.writeFileSync(path.join(configDir, 'bots.json'), JSON.stringify({
         settings: { chatbot: { provider: 'anthropic', webSearchEnabled: true }, painter: { model: 'old-model' } },
         secrets: {}
@@ -176,12 +201,13 @@ test('settings and write-only credentials persist and are applied immediately', 
     settings.painter.busyNoticeMode = 'delay';
     settings.painter.busyNoticeDelaySeconds = 12;
     settings.commands_he.chatbotBusy = 'Custom busy notice';
-    const response = await save({ settings, credentials: { openai: 'saved-test-key', huggingface: 'image-test-key', google: 'google-test-key', brave: 'brave-test-key', tavily: 'tavily-test-key' }, clearCredentials: [] });
+    const response = await save({ settings, credentials: { openai: 'saved-test-key', huggingface: 'image-test-key', google: 'google-test-key', grok: 'grok-test-key', brave: 'brave-test-key', tavily: 'tavily-test-key' }, clearCredentials: [] });
     assert.equal(response.status, 200);
     const json = await response.text();
     assert.equal(json.includes('saved-test-key'), false);
     assert.equal(json.includes('environment-test-key'), false);
     assert.equal(json.includes('google-test-key'), false);
+    assert.equal(json.includes('grok-test-key'), false);
     assert.equal(json.includes('brave-test-key'), false);
     assert.equal(json.includes('tavily-test-key'), false);
     assert.equal(JSON.parse(json).credentials.tavily.source, 'saved');
@@ -191,6 +217,9 @@ test('settings and write-only credentials persist and are applied immediately', 
     assert.equal(store.redactSecrets('brave-test-key'), '[REDACTED]');
     assert.equal(JSON.parse(json).credentials.google.source, 'saved');
     assert.equal(store.redactSecrets('google-test-key'), '[REDACTED]');
+    assert.equal(JSON.parse(json).credentials.grok.source, 'saved');
+    assert.equal(store.getSecret('grok'), 'grok-test-key');
+    assert.equal(store.redactSecrets('grok-test-key'), '[REDACTED]');
     assert.equal(JSON.parse(json).credentials.openai.source, 'saved');
     assert.equal(store.getSecret('openai'), 'saved-test-key');
     assert.equal(store.getSettings().webSearch.enabled, true);

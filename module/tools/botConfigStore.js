@@ -26,14 +26,18 @@ const sections = [
         { key: 'followUpForumCount', label: 'מספר הודעות פורום אחרונות למיקוד בתשובות ללא קריאה בשם', type: 'number', min: 1, max: 20, default: 5 },
         { key: 'followUpFocusPrompt', label: 'הנחיה לתשובות ללא קריאה בשם', type: 'text', max: 2000, default: 'Reply neutrally and focus primarily on the user’s latest message and its subject. Use recent forum messages to understand the immediate conversation. Follow the user’s explicit request if they ask for a different style or broader context.' },
         ...busyNoticeFields,
-        { key: 'provider', label: 'ספק', type: 'select', options: ['google', 'openai', 'anthropic'], default: () => (process.env.CHATBOT_PROVIDER || 'google').toLowerCase() },
+        { key: 'provider', label: 'ספק', type: 'select', options: ['google', 'openai', 'anthropic', 'huggingface', 'grok'], optionLabels: { google: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic', huggingface: 'Hugging Face', grok: 'xAI / Grok' }, default: () => (process.env.CHATBOT_PROVIDER || 'google').toLowerCase() },
         { key: 'googleModel', label: 'מודל Gemini לצ׳אט', type: 'string', max: 150, default: () => process.env.GEMINI_CHAT_MODEL || 'gemini-3.8-flash' },
         { key: 'googleMaxTokens', label: 'מקסימום טוקנים לתשובת Gemini (ריק: ברירת מחדל)', type: 'optionalNumber', min: 1, max: 32768, default: null },
         { key: 'openaiModel', label: 'מודל OpenAI', type: 'string', max: 150, default: () => process.env.OPENAI_CHAT_MODEL || 'gpt-6-luna' },
-        { key: 'anthropicModel', label: 'מודל Anthropic', type: 'string', max: 150, default: () => process.env.CLAUDE_MODEL || 'claude-sonnet-5-5' },
-        { key: 'systemPrompt', label: 'הנחיה נוספת לצ׳אטבוט', type: 'text', max: 4000, allowEmpty: true, default: '' },
         { key: 'openaiMaxTokens', label: 'מקסימום טוקנים לתשובת OpenAI (ריק: ברירת מחדל)', type: 'optionalNumber', min: 1, max: 32768, default: null },
+        { key: 'anthropicModel', label: 'מודל Anthropic', type: 'string', max: 150, default: () => process.env.CLAUDE_MODEL || 'claude-sonnet-5-5' },
         { key: 'maxTokens', label: 'מקסימום טוקנים לתשובת Anthropic', type: 'number', min: 1, max: 8192, default: 800 },
+        { key: 'huggingfaceModel', label: 'מודל Hugging Face', type: 'string', max: 150, default: () => process.env.HUGGINGFACE_CHAT_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash' },
+        { key: 'huggingfaceMaxTokens', label: 'מקסימום טוקנים לתשובת Hugging Face (ריק: ברירת מחדל)', type: 'optionalNumber', min: 1, max: 32768, default: null },
+        { key: 'grokModel', label: 'מודל Grok של xAI', type: 'string', max: 150, default: () => process.env.GROK_CHAT_MODEL || 'grok-4.7' },
+        { key: 'grokMaxTokens', label: 'מקסימום טוקנים לתשובת Grok (ריק: ברירת מחדל)', type: 'optionalNumber', min: 1, max: 32768, default: null },
+        { key: 'systemPrompt', label: 'הנחיה נוספת לצ׳אטבוט', type: 'text', max: 4000, allowEmpty: true, default: '' },
         { key: 'factsLimit', label: 'מקסימום תווים לעובדות שנשלחות לצ׳אטבוט', type: 'number', min: 1, max: 100000, default: 6000 },
         { key: 'summarizeFacts', label: 'סכם את העובדות והמידע הכללי כשהם ארוכים (במקום למחוק עובדות ישנות)', type: 'boolean', default: false },
         { key: 'factsSummaryChars', label: 'אורך מקסימלי בתווים לסיכום העובדות', type: 'number', min: 100, max: 20000, default: 1500 }
@@ -100,9 +104,10 @@ const secrets = {
     google: { label: 'מפתח Google Gemini API', env: 'GEMINI_API_KEY' },
     openai: { label: 'מפתח OpenAI', env: 'OPENAI_API_KEY' },
     anthropic: { label: 'מפתח Anthropic', env: 'CLAUDE_API_KEY' },
+    grok: { label: 'מפתח xAI API (Grok)', env: 'XAI_API_KEY' },
     brave: { label: 'מפתח Brave Search API (LLM Context)', env: 'BRAVE_SEARCH_API_KEY' },
     tavily: { label: 'מפתח Tavily Search API', env: 'TAVILY_API_KEY' },
-    huggingface: { label: 'מפתח Hugging Face', env: 'HUGGINGFACE_CIRCULUS' }
+    huggingface: { label: 'אסימון Hugging Face (צ׳אט ותמונות)', env: 'HUGGINGFACE_API_KEY', fallbackEnv: 'HUGGINGFACE_CIRCULUS' }
 };
 
 function defaults() {
@@ -149,19 +154,27 @@ function getSettings() {
     return result;
 }
 
+function environmentSecrets(item) {
+    return [process.env[item.env], item.fallbackEnv ? process.env[item.fallbackEnv] : undefined].filter(Boolean);
+}
+
+function environmentSecret(item) {
+    return environmentSecrets(item)[0];
+}
+
 function getSecret(key) {
     if (!Object.hasOwn(secrets, key)) throw new Error('Unknown bot credential');
-    return readStored().secrets[key] || process.env[secrets[key].env];
+    return readStored().secrets[key] || environmentSecret(secrets[key]);
 }
 
 function redactSecrets(text) {
     const stored = readStored().secrets;
     let result = String(text);
+    const values = new Set();
     for (const [key, item] of Object.entries(secrets)) {
-        for (const value of [stored[key], process.env[item.env]]) {
-            if (value) result = result.split(value).join('[REDACTED]');
-        }
+        for (const value of [stored[key], ...environmentSecrets(item)]) if (value) values.add(value);
     }
+    for (const value of [...values].sort((a, b) => b.length - a.length)) result = result.split(value).join('[REDACTED]');
     return result
         .replace(/Bearer\s+[^\s"',}]+/gi, 'Bearer [REDACTED]')
         .replace(/\b(?:sk-[a-zA-Z0-9_-]+|hf_[a-zA-Z0-9]+|AIza[0-9A-Za-z_-]{35})\b/g, '[REDACTED]');
@@ -175,7 +188,7 @@ function getPublicConfig() {
         })),
         settings: getSettings(),
         credentials: Object.fromEntries(Object.entries(secrets).map(([key, item]) => [
-            key, { label: item.label, source: stored.secrets[key] ? 'saved' : process.env[item.env] ? 'environment' : 'missing' }
+            key, { label: item.label, source: stored.secrets[key] ? 'saved' : environmentSecret(item) ? 'environment' : 'missing' }
         ]))
     };
 }

@@ -220,12 +220,20 @@ access and can incur charges. See [Google's image model pricing](https://aistudi
 Google may use free-tier content to improve its products; review its terms
 before use.
 
-OpenAI, Anthropic, and Hugging Face remain available in the panel. Existing
-saved chatbot provider choices are preserved; saved painter configurations
-without a provider continue using Hugging Face. To switch them, select Google
-for each bot and save. Image prompt translation is off by default, so the
-original language is sent to the image provider. When enabled in the panel,
-translation uses `OPENAI_API_KEY` and the configured OpenAI chat model.
+OpenAI, Anthropic, Hugging Face Inference Providers, and xAI/Grok are also
+available in the panel. Create a Hugging Face token with Inference Providers
+permission. Set `HUGGINGFACE_API_KEY` (or the legacy
+`HUGGINGFACE_CIRCULUS`) for Hugging Face and `XAI_API_KEY` for Grok. Model
+defaults are configurable with `HUGGINGFACE_CHAT_MODEL` and `GROK_CHAT_MODEL`,
+or directly in the panel. Grok requests disable server-side conversation
+storage. Existing saved chatbot provider choices are preserved; saved painter
+configurations without a provider continue using Hugging Face. To switch
+providers, select one in the panel and save. Image prompt translation is off
+by default, so the original language is sent to the image provider. When
+enabled in the panel, translation uses `OPENAI_API_KEY` and the configured
+OpenAI chat model.
+Use [`.env.example`](./.env.example) as a safe environment template; copy it to
+the ignored `.env` file and fill in only the credentials you use.
 
 Users up to class 50 can change bot settings, commands, and API keys
 under **אוטומטים** in the management panel. Changes apply to new requests.
@@ -235,10 +243,11 @@ or [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/
 and set `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY` in `.env` or the panel.
 The panel's saved key overrides the environment key; deleting the saved key
 restores the environment key as the default. Never commit API keys.
-It works with Google, OpenAI and Anthropic chat models: the model first decides
-whether to search, then can send one query to the chosen service for a reply. This
-adds model calls, latency and potentially search charges. Queries may be derived
-from the conversation and sent to the search service; do not enable it for sensitive
+It works with Google, OpenAI, Anthropic, Hugging Face, and Grok chat models:
+the model first decides whether to search, then can send one query to the chosen
+service for a reply. This adds model calls, latency and potentially search
+charges. Queries may be derived from the conversation and sent to the search
+service; do not enable it for sensitive
 conversations without reviewing the service's data policies. The model is instructed
 not to include sensitive information, but this is not guaranteed. Search results
 may be incomplete or wrong, and unsupported models or search failures produce

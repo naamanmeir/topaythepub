@@ -34,13 +34,24 @@ test('instruction rows can move up and down while preserving their order', () =>
 test('chatbot settings are grouped without dropping fields or their values', () => {
     function element(tag) {
         return {
-            tagName: tag.toUpperCase(), children: [], dataset: {},
+            tagName: tag.toUpperCase(), children: [], dataset: {}, listeners: {},
             append(...items) { this.children.push(...items); },
             replaceChildren() { this.children = []; },
             querySelectorAll() { return []; },
             querySelector() { return null; },
-            after() {}
+            after() {},
+            addEventListener(type, handler) { this.listeners[type] = handler; }
         };
+    }
+    function descendants(root) {
+        const result = [];
+        const visit = node => {
+            if (!node || typeof node !== 'object') return;
+            result.push(node);
+            for (const child of node.children || []) visit(child);
+        };
+        visit(root);
+        return result;
     }
     const elements = Object.fromEntries(
         ['botConfigSections', 'botCredentials', 'botFactsSection', 'botConfigForm']
@@ -57,12 +68,31 @@ test('chatbot settings are grouped without dropping fields or their values', () 
     context.fixture = {
         sections: [{ key: 'chatbot', label: 'Chatbot', fields: [
             { key: 'enabled', label: 'Enabled', type: 'boolean' },
+            { key: 'provider', label: 'Provider', type: 'select', options: ['google', 'openai', 'anthropic', 'huggingface', 'grok'] },
             { key: 'followUpMinutes', label: 'Minutes', type: 'number', min: 1, max: 120 },
-            { key: 'googleModel', label: 'Model', type: 'string' },
+            { key: 'googleModel', label: 'Google model', type: 'string' },
+            { key: 'googleMaxTokens', label: 'Google max tokens', type: 'optionalNumber', min: 1, max: 32768 },
+            { key: 'openaiModel', label: 'OpenAI model', type: 'string' },
+            { key: 'openaiMaxTokens', label: 'OpenAI max tokens', type: 'optionalNumber', min: 1, max: 32768 },
+            { key: 'anthropicModel', label: 'Anthropic model', type: 'string' },
+            { key: 'maxTokens', label: 'Anthropic max tokens', type: 'number', min: 1, max: 8192 },
+            { key: 'huggingfaceModel', label: 'Hugging Face model', type: 'string' },
+            { key: 'huggingfaceMaxTokens', label: 'Hugging Face max tokens', type: 'optionalNumber', min: 1, max: 32768 },
+            { key: 'grokModel', label: 'Grok model', type: 'string' },
+            { key: 'grokMaxTokens', label: 'Grok max tokens', type: 'optionalNumber', min: 1, max: 32768 },
+            { key: 'systemPrompt', label: 'System prompt', type: 'text', max: 4000, allowEmpty: true },
             { key: 'factsLimit', label: 'Facts', type: 'number', min: 1, max: 100 },
             { key: 'futureSetting', label: 'Future', type: 'string' }
         ] }],
-        settings: { chatbot: { enabled: true, followUpMinutes: 10, googleModel: 'model', factsLimit: 50, futureSetting: 'kept' } },
+        settings: { chatbot: {
+            enabled: true, provider: 'google', followUpMinutes: 10,
+            googleModel: 'google-model', googleMaxTokens: null,
+            openaiModel: 'openai-model', openaiMaxTokens: 500,
+            anthropicModel: 'anthropic-model', maxTokens: 800,
+            huggingfaceModel: 'hf-model', huggingfaceMaxTokens: null,
+            grokModel: 'grok-model', grokMaxTokens: 2000,
+            systemPrompt: '', factsLimit: 50, futureSetting: 'kept'
+        } },
         credentials: {}
     };
     vm.runInNewContext('botConfigData = fixture; renderBotConfig()', context);
@@ -70,15 +100,26 @@ test('chatbot settings are grouped without dropping fields or their values', () 
     assert.deepEqual(groups.map(group => group.children[0].textContent), [
         'הפעלה וספק', 'מודלים והנחיות', 'המשך שיחה ללא קריאה בשם', 'עובדות וזיכרון'
     ]);
-    const fields = groups.map(group => group.children[1].children.map(label => label.children[1]));
+    const fields = groups.map(group => descendants(group.children[1]).filter(item => item.dataset.field));
     assert.deepEqual(fields.map(group => group.map(input => input.dataset.field)), [
-        ['enabled', 'futureSetting'], ['googleModel'], ['followUpMinutes'], ['factsLimit']
+        ['enabled', 'provider', 'futureSetting'],
+        ['googleModel', 'googleMaxTokens', 'openaiModel', 'openaiMaxTokens', 'anthropicModel', 'maxTokens', 'huggingfaceModel', 'huggingfaceMaxTokens', 'grokModel', 'grokMaxTokens', 'systemPrompt'],
+        ['followUpMinutes'], ['factsLimit']
     ]);
     assert.equal(fields[0][0].checked, true);
-    assert.equal(fields[0][1].value, 'kept');
-    assert.equal(fields[1][0].value, 'model');
+    assert.equal(fields[0][1].value, 'google');
+    assert.equal(fields[0][2].value, 'kept');
+    assert.deepEqual(fields[1].map(input => input.value), [
+        'google-model', '', 'openai-model', 500, 'anthropic-model', 800,
+        'hf-model', '', 'grok-model', 2000, ''
+    ]);
     assert.equal(fields[2][0].value, 10);
     assert.equal(fields[3][0].value, 50);
+    const panels = descendants(groups[1]).filter(item => item.dataset.providerPanel);
+    assert.deepEqual(panels.filter(panel => !panel.hidden).map(panel => panel.dataset.providerPanel), ['google']);
+    fields[0][1].value = 'grok';
+    fields[0][1].listeners.change();
+    assert.deepEqual(panels.filter(panel => !panel.hidden).map(panel => panel.dataset.providerPanel), ['grok']);
 });
 
 test('robot panel keeps its sections on one page instead of building a submenu', () => {

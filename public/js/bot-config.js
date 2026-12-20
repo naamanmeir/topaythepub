@@ -2,6 +2,14 @@ let botConfigLoaded = false;
 let botConfigData;
 let botErrorsNext = null;
 
+const providerModelFields = {
+    google: ['googleModel', 'googleMaxTokens'],
+    openai: ['openaiModel', 'openaiMaxTokens'],
+    anthropic: ['anthropicModel', 'maxTokens'],
+    huggingface: ['huggingfaceModel', 'huggingfaceMaxTokens'],
+    grok: ['grokModel', 'grokMaxTokens']
+};
+
 async function requestBotFacts(method, id, fact) {
     const log = document.getElementById('botFactsLog');
     try {
@@ -285,6 +293,9 @@ function renderBotConfig() {
         const grid = document.createElement('div');
         grid.className = section.key === 'chatbot' ? 'botConfigGroups' : 'botConfigGrid';
         const groups = {};
+        const providerSettings = {};
+        const providerTargets = {};
+        let providerInput;
         if (section.key === 'chatbot') {
             for (const [key, title] of [
                 ['general', 'הפעלה וספק'],
@@ -301,12 +312,38 @@ function renderBotConfig() {
                 group.append(legend, groups[key]);
                 grid.append(group);
             }
+            const modelProviderField = section.fields.find(field => field.key === 'provider');
+            const modelSettings = document.createElement('fieldset');
+            modelSettings.className = 'botConfigGroup botProviderSettings';
+            const modelLegend = document.createElement('legend');
+            modelLegend.textContent = 'הגדרות למודל הנבחר';
+            modelSettings.append(modelLegend);
+            for (const [provider, fields] of Object.entries(providerModelFields)) {
+                if (!fields.some(fieldKey => section.fields.some(field => field.key === fieldKey))) continue;
+                const panel = document.createElement('div');
+                panel.className = 'botProviderFields';
+                panel.dataset.providerPanel = provider;
+                panel.hidden = true;
+                const title = document.createElement('h4');
+                title.textContent = modelProviderField?.optionLabels?.[provider] || provider;
+                const fieldGrid = document.createElement('div');
+                fieldGrid.className = 'botConfigGrid';
+                panel.append(title, fieldGrid);
+                modelSettings.append(panel);
+                providerSettings[provider] = panel;
+                providerTargets[provider] = fieldGrid;
+            }
+            groups.models.append(modelSettings);
         }
         for (const field of section.fields) {
-            const target = section.key !== 'chatbot' ? grid
+            const provider = section.key === 'chatbot'
+                ? Object.keys(providerModelFields).find(key => providerModelFields[key].includes(field.key))
+                : undefined;
+            const target = provider ? providerTargets[provider]
+                : section.key !== 'chatbot' ? grid
                 : field.key.startsWith('followUp') ? groups.followUp
                 : ['factsLimit', 'summarizeFacts', 'factsSummaryChars'].includes(field.key) ? groups.facts
-                : ['googleModel', 'googleMaxTokens', 'openaiModel', 'openaiMaxTokens', 'anthropicModel', 'maxTokens', 'systemPrompt'].includes(field.key) ? groups.models
+                : ['googleModel', 'googleMaxTokens', 'openaiModel', 'openaiMaxTokens', 'anthropicModel', 'maxTokens', 'huggingfaceModel', 'huggingfaceMaxTokens', 'grokModel', 'grokMaxTokens', 'systemPrompt'].includes(field.key) ? groups.models
                 : groups.general;
             if (field.type === 'pairs') {
                 target.append(buildPairsField(section, field));
@@ -339,6 +376,7 @@ function renderBotConfig() {
             input.dataset.section = section.key;
             input.dataset.field = field.key;
             input.dataset.fieldType = field.type;
+            if (section.key === 'chatbot' && field.key === 'provider') providerInput = input;
             if (field.type === 'boolean') input.checked = botConfigData.settings[section.key][field.key];
             else {
                 input.required = !field.allowEmpty && field.type !== 'optionalNumber' && field.type !== 'optionalDecimal';
@@ -349,6 +387,15 @@ function renderBotConfig() {
             }
             label.append(name, input);
             target.append(label);
+        }
+        if (providerInput) {
+            const syncProviderSettings = () => {
+                for (const [provider, panel] of Object.entries(providerSettings)) {
+                    panel.hidden = provider !== providerInput.value;
+                }
+            };
+            providerInput.addEventListener('change', syncProviderSettings);
+            syncProviderSettings();
         }
         container.append(title, grid);
         sections.append(container);
