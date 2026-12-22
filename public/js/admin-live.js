@@ -16,10 +16,13 @@
         reloadPosts: () => {
             if (typeof loadDisplayMessages === 'function' && !typingIn('#messages')
                 && canRefreshDisplayMessages()) loadDisplayMessages(true);
-        }
+        },
+        audioLibraryChanged: () => window.refreshAudioManager?.(),
+        soundConfig: () => window.refreshAudioManager?.()
     };
     const timers = {};
     const source = new EventSource('/events');
+    source.addEventListener('open', () => window.refreshAudioManager?.());
     source.addEventListener('message', event => {
         let name;
         try { name = JSON.parse(event.data); } catch (error) { return; }

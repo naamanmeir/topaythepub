@@ -9,6 +9,7 @@ function mock(relativePath, exports) {
 
 const posts = [];
 const events = [];
+const soundEvents = [];
 const calls = [];
 const errors = [];
 let imageFails = false;
@@ -51,7 +52,10 @@ mock('../module/database/db', {
     dbRemoveFact: async () => {},
     dbRemoveAllFacts: async () => {}
 });
-mock('../routes/router_client_events', { sendEvents: event => events.push(event) });
+mock('../routes/router_client_events', {
+    sendEvents: event => events.push(event),
+    sendEventTo: (event, filter) => soundEvents.push({ event, filter })
+});
 const chatbot = {
     chatbotIsBusy: 0,
     rewriteAsDavid: async message => {
@@ -107,6 +111,27 @@ async function submit(route, post, session = 'session-a') {
     assert.equal(chatbot.chatbotIsBusy, 0);
     assert.equal(photobot.photobotIsBusy, 0);
 }
+
+test('new text posts notify other sessions with a sound on both boards', async () => {
+    for (const route of ['local', 'remote']) {
+        await submit(route, 'hello', 'sender');
+        const sound = soundEvents.at(-1);
+        assert.deepEqual(sound.event, { type: 'sound', cue: 'postReceived' });
+        assert.equal(sound.filter({ sessionId: 'sender' }), false);
+        assert.equal(sound.filter({ sessionId: 'another' }), true);
+    }
+});
+
+test('staff-only forum posts do not sound on personal sessions', async () => {
+    const response = await fetch(`${base}/local/insertPost/`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session': 'sender' },
+        body: JSON.stringify({ post: 'staff post', user: 77 })
+    });
+    assert.equal(response.status, 200);
+    const sound = soundEvents.at(-1);
+    assert.equal(sound.filter({ sessionId: 'other', personal: true }), false);
+    assert.equal(sound.filter({ sessionId: 'other', personal: false }), true);
+});
 
 test('follow-up conversations respect scope, rolling time, post limit and painter triggers on both boards', async () => {
     const realNow = Date.now;

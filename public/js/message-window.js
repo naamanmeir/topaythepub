@@ -18,6 +18,22 @@ function openMessageWindow(message, className, options) {
         text.innerHTML = message;
     }
     windowElement.appendChild(text);
+    if (options.audio) {
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'messageWindowAudio';
+        play.textContent = options.audio.label;
+        const status = document.createElement('span');
+        status.setAttribute('role', 'status');
+        play.onclick = () => {
+            status.textContent = '';
+            if (!options.audio.play(() => { status.textContent = options.audio.errorText; })) {
+                status.textContent = options.audio.mutedText;
+            }
+        };
+        windowElement.appendChild(play);
+        windowElement.appendChild(status);
+    }
     if (options.sticky) {
         windowElement.classList.add('sticky');
         const close = document.createElement('button');

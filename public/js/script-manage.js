@@ -95,6 +95,7 @@ function navtab(select, buttonEl) {
     if (select === 'chatbot') loadBotConfig();
     if (select === 'media' && window.loadMediaLibrary) window.loadMediaLibrary();
     if (select === 'personalSettings') loadPersonalSettings();
+    if ((select === 'shopTheme' || select === 'messages' || select === 'media') && window.loadAudioManager) window.loadAudioManager();
     setManageStatusActive(select === 'manage' || select === 'messages', select !== 'messages');
     if (select === 'manage') {
         loadUsageStatus();

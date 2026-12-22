@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html class="remote-board-shell" lang="en">
+<html class="remote-board-shell" lang="<%= lang %>">
 
 <head>
     <meta charset="UTF-8">
@@ -8,6 +8,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="../css/remoteMboard.css?version=#">
     <link rel="stylesheet" href="../css/board-composer.css">
+    <link rel="stylesheet" href="/css/sound.css">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title>
         <%= msgHeader %>
@@ -15,6 +16,7 @@
 </head>
 
 <body class="remote-board-body" oncontextmenu="return false;">
+    <div class="remote-sound-menu"><button type="button" data-sound-toggle></button></div>
     <div class="header no-border anim1">
         <div class="header no-border anim1">
             <p id="headerText" class="shadow1">
@@ -55,6 +57,8 @@
         <%- boardTools.uploadStatus(boardUi) %>
         <%- boardTools.imageViewer(boardUi) %>
     </div>
+    <script src="/js/audio-tone.js"></script>
+    <script src="/js/sound.js"></script>
     <script src="../js/board-composer.js"></script>
     <script src="../js/board-tools.js"></script>
     <script src="../js/board-upload.js"></script>

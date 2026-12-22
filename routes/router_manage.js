@@ -28,6 +28,7 @@ const rootFolderKey = '__root__';
 routerManage.use('/status', statusRouter);
 routerManage.use('/personal', require('./router_personal_manage'));
 routerManage.use('/media', require('./router_manage_media'));
+routerManage.use('/audio', require('./router_manage_audio'));
 
 function listBackgroundImages(dirPath) {
     let results = [];

@@ -40,7 +40,7 @@ mock('../module/database/db', {
         .filter(row => row.post).slice(-limit).reverse().map(row => ({ ...row, date: null })),
     dbGetAllPosts: async () => []
 });
-mock('../routes/router_client_events', { sendEvents: () => {} });
+mock('../routes/router_client_events', { sendEvents: () => {}, sendEventTo: () => {} });
 const app = express();
 app.use(express.json());
 app.use((req, res, next) => {

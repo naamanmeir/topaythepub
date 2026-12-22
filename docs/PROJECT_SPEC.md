@@ -306,7 +306,7 @@ prefix. `:data` is a path parameter.
 | --- | --- | --- |
 | `/mboard` | `GET /openBoard`, `/reloadPosts/`, `/windowIsOpen/`, `/windowIsClose/`; `POST /insertPost/`, `/pinPost/`, `/deletePost/`, `/insertImage` | In-person board |
 | `/remoteMboard` | `GET /`, `/login`, `/reloadPosts/`, `/events/`, `/windowIsOpen/`, `/windowIsClose/`; `POST /insertPost/`, `/pinPost/`, `/deletePost/`, `/insertImage` | Remote board |
-| `/events` | `GET /`, `/status`, `/refreshClients` | Server-sent events (SSE) |
+| `/events` | `GET /`, `/status`, `/refreshClients`, `/audio/:id` | Server-sent events (SSE) and recipient-scoped audio |
 
 Both board prefixes also provide `GET /presence` (SSE) and
 `POST /presence/typing` for authenticated, per-connection forum activity.
@@ -366,6 +366,98 @@ confirmation (`force`) and clears the references (posts lose the image,
 products revert to `img/items/1.png`, backgrounds are dropped). Images
 referenced by site code are protected from rename, move
 and removal; images used dynamically by code are not detected.
+
+### Client audio
+
+The kiosk, personal app and remote board have a sound toggle in the top-right
+header area. Sound defaults
+to on and the preference is stored in the browser, shared across these pages
+on the same origin. Muting stops current playback. Browser autoplay rules may
+prevent playback until a user interacts with the page; blocked sounds are not
+replayed. Audio failures do not change order or messaging outcomes.
+
+The management design and media pages map product selection, successful
+orders, sent forum posts, received forum posts and received manager messages
+independently to a built-in tone, silence or a library file. New forum posts
+and images send a separate live sound event to other sessions; board refreshes
+and reconnections do not themselves play it. Multiple tabs sharing a staff
+session are treated as the same sender. Settings are refreshed on reconnect
+and when changed.
+
+The design, messages and media pages provide the same library controls for
+uploading, recording, previewing, renaming and removing sounds. Managers can
+sort by name or upload order, or save a shared manual order using the up/down
+buttons. Stale manual-order changes are rejected and the list is refreshed.
+Removing a sound resets any interactions using it to their default tones and
+notifies connected clients. Removed files are archived rather than erased so
+previously saved personal messages remain playable; they cannot be selected
+or sent again through the library.
+The library lists scroll within the management pages and adapt to mobile
+screens. Successful uploads, renames, removals and reordering notify connected
+manager pages over the existing event stream; interaction settings changes also
+refresh those pages. Reconnection refreshes missed changes. Unsaved names and
+still-valid sound selections are preserved during refresh; a removed selection
+is reported.
+
+The selectable library includes original synthesized presets, including a
+cash-register sound and vowel-like sounds. Presets are generated from the
+application code without modifying existing library data on read. Managers can
+rename, reorder, assign and archive them like uploaded clips; preset IDs and
+audio must remain stable so saved messages continue to play after upgrades.
+The send-audio section also provides upload and recording controls; its new
+recording or upload is selected for preview and sending after it is saved.
+The messages picker and each interaction selector have a preview button.
+Interaction previews play the current draft choice (including built-in tones)
+without saving it; the button is disabled for silence. Preview failures are
+shown in the corresponding status area.
+
+The browser must support the source format and Web Audio; microphone access
+also requires permission and HTTPS or localhost. Inputs are limited to 10 MiB
+and 10 seconds, and are converted in the browser to 16 kHz mono 16-bit PCM
+WAV. The library stores up to 200 active uploaded clips plus presets and an index under
+`data/audio/`, outside public static directories. It creates a `.gitignore`
+there on first write. The process needs write access to this directory; back
+it up together with the database and do not run multiple writer processes
+against the same library. Archived files are retained indefinitely, do not
+count toward the active limit, and increase disk usage; files and their index
+must be retained for saved messages.
+
+Managers can use `GET /manage/status/audio/recipients` for eligible connected
+kiosk, personal and remote-board recipients, then `POST /manage/status/audio`
+with JSON containing `audience` (`loggedIn` or `selected`), `ids` for selected
+connection IDs, and exactly one of `cue` (`interaction`, `order`, `message`)
+or `wav` (base64 WAV data) or `audioId` (a library file ID). The messages page
+provides live delivery to all or selected connections. The response counts
+connections sent the event, not successful playback, and offline clients do
+not receive live clips.
+
+For registered, unblocked personal-app users, the messages page can instead
+save audio for all or selected users. `GET /manage/status/audio/users` lists
+eligible recipients; `POST /manage/status/audio/saved` accepts an `audioId`,
+1–1000 distinct numeric `ids`, and a UUIDv4 `requestId`. Inserts are atomic
+and require InnoDB customer, directory and message tables. Repeating the same
+request ID and recipients returns the saved result without inserting again;
+reusing it with different recipients or a different clip is a conflict. The
+page retains the request ID for retries with the same selection while open.
+Eligible online recipients also receive the clip live; offline recipients see
+the saved message later. If live delivery fails after saving, the response and
+management page report the partial failure without undoing saved messages.
+Personal messages provide a play button and remain replayable in account
+history after dismissal. Saved audio is retrieved by message ID with a
+customer ownership check. Client library endpoints serve only currently
+configured interaction files, not private library clips.
+
+These manager requests require a manager session and same-origin JSON. The
+existing HTTP audit middleware records mutations without audio data, names,
+message text, request IDs or recipient IDs. Startup adds nullable audio
+columns and an idempotency index to the existing personal-message table.
+
+Clips must be PCM WAV, mono or stereo, 8- or 16-bit, 8–48 kHz, at most
+400 KiB and 10 seconds. At most 16 clips are held in memory for two minutes;
+they disappear on restart. Clip reads require an eligible recipient session,
+are not cached, and are limited to sessions selected at send time. Tabs sharing
+an authorized session can access the same live clip. Arbitrary audio URLs are
+not supported.
 
 ### Action auditing
 

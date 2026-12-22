@@ -184,6 +184,9 @@ router.post('/message', wrap(async (req, res) => {
         return res.status(400).json({ error: 'Invalid message' });
     }
     await db.dbSendPersonalMessage(clientId, message.trim());
+    clientEvents.sendPersonalEvent('messagesChanged', clientId);
+    clientEvents.sendEventTo({ type: 'sound', cue: 'messageReceived' },
+        client => client.personal && client.customerId === clientId);
     return res.json({ ok: true });
 }));
 router.post('/delete-message', wrap(async (req, res) => {

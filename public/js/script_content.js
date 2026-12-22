@@ -258,6 +258,7 @@ function userIndicMessage(message) {
 
 function addItem(item) {
     if(orderData[item]==99){return;};
+    window.pubSound?.play('interaction');
     orderData[item] = (orderData[item] || 0) + 1;
     const count = document.getElementById(`itemCount${item}`)
     if (count.innerText < (parseInt(1) )) {
@@ -348,6 +349,7 @@ function clearCounts() {
     return;
 };
 function orderComplete(content) {
+    window.pubSound?.play('order');
     openMessageWindow(content);
     userLogout();
     return;

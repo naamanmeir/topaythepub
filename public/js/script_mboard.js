@@ -106,7 +106,10 @@ function mBoardUtilities(){
     setupBoardTools(divMessageBoard, postsDiv, resetAutoLogoutMboard, './mboard/instructions');
     boardPresence = setupForumPresence(divMessageBoard, './mboard/presence');
     messageBoardRefreshPosts();
-    boardImageUpload = setupBoardImageUpload(divMessageBoard, './mboard/insertImage', messageBoardRefreshPosts, messageBoardRefreshPostsNoScroll);
+    boardImageUpload = setupBoardImageUpload(divMessageBoard, './mboard/insertImage', () => {
+        window.pubSound?.play('postSent');
+        messageBoardRefreshPosts();
+    }, messageBoardRefreshPostsNoScroll);
     cleanupBoardKeyboard = setupBoardComposer(postInput);
     preventAutoCloseOnTyping();
     postsDiv.addEventListener('touchstart', (e) => {postContextMenu(e)});
@@ -365,7 +368,10 @@ function postSend(){
     });    
     postInput.value = "";
     resizeBoardComposer(postInput);
-    postRequest('./mboard/insertPost', window.parent.messageBoardRefreshPosts, postJSON);
+    postRequest('./mboard/insertPost', () => {
+        window.pubSound?.play('postSent');
+        window.parent.messageBoardRefreshPosts();
+    }, postJSON);
     scrollPosts();
     return;    
 };

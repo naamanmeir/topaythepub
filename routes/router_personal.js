@@ -11,6 +11,8 @@ const { shareRouter } = require('./router_imageShare');
 const localizationService = require('../module/localization/LocalizationService');
 const uiConfigStore = require('../module/tools/uiConfigStore');
 const clientEvents = require('./router_client_events');
+const audioClips = require('../module/tools/audioClips');
+const audioLibrary = require('../module/tools/audioLibrary');
 
 const router = express.Router();
 const assets = path.join(__dirname, '../public/personal');
@@ -19,7 +21,7 @@ const registrationLimit = rateLimit({ windowMs: 60 * 1000, max: 120, standardHea
 router.use(express.static(assets, { index: false }));
 router.get('/', (req, res) => res.sendFile(path.join(assets, 'index.html')));
 router.get('/shared/:script', (req, res) => {
-    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'shop-appearance.js', 'message-window.js'].includes(req.params.script)) {
+    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js'].includes(req.params.script)) {
         return res.sendStatus(404);
     }
     return res.sendFile(path.join(__dirname, '../public/js', req.params.script));
@@ -125,6 +127,8 @@ router.use('/api', async (req, res, next) => {
             }
             req.personalProfile = profile;
             if (req.path !== '/messages' && req.path !== '/messages/unread' && req.path !== '/display' && req.path !== '/events' &&
+                req.path !== '/sound-config' && !req.path.startsWith('/sound/') && !req.path.startsWith('/audio/') &&
+                !/^\/messages\/\d+\/audio$/.test(req.path) &&
                 !(req.path === '/products' && req.query.live === '1') &&
                 req.path !== '/board/reloadPosts' && req.path !== '/board/presence') {
                 req.session.personalLastActivity = now;
@@ -267,9 +271,43 @@ router.get('/api/display', async (req, res, next) => {
 
 router.get('/api/events', (req, res) => clientEvents.registerPersonal(req, res));
 
+router.get('/api/sound-config', async (req, res, next) => {
+    try { return res.json((await audioLibrary.list()).events); } catch (error) { return next(error); }
+});
+
+router.get('/api/sound/:id', async (req, res, next) => {
+    try {
+        const audio = await audioLibrary.read(req.params.id, true);
+        if (!audio) return res.sendStatus(404);
+        return res.type('audio/wav').send(audio);
+    } catch (error) { return next(error); }
+});
+
+router.get('/api/audio/:id', (req, res) => {
+    const audio = audioClips.read(req.params.id, `personal:${req.sessionID}`);
+    if (!audio) return res.sendStatus(404);
+    return res.type('audio/wav').send(audio);
+});
+
 router.get('/api/messages/unread', async (req, res, next) => {
-    try { return res.json(await db.dbPersonalUnreadMessages(req.personalClient.id)); }
+    try {
+        const messages = await db.dbPersonalUnreadMessages(req.personalClient.id);
+        return res.json(messages.map(({ id, message, created_at, audio_file }) =>
+            ({ id, message, created_at, hasAudio: Boolean(audio_file) })));
+    }
     catch (error) { return next(error); }
+});
+
+router.get('/api/messages/:id/audio', async (req, res, next) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) return res.sendStatus(400);
+    try {
+        const audioId = await db.dbPersonalAudioMessage(req.personalClient.id, id);
+        if (!audioId) return res.sendStatus(404);
+        const audio = await audioLibrary.readSaved(audioId);
+        if (!audio) return res.sendStatus(404);
+        return res.type('audio/wav').send(audio);
+    } catch (error) { return next(error); }
 });
 
 router.post('/api/messages/:id/dismiss', async (req, res, next) => {
@@ -394,7 +432,8 @@ router.get('/api/messages', async (req, res, next) => {
     }
     try {
         const messages = await db.dbPersonalMessages(req.personalClient.id, raw === undefined ? null : Number(raw));
-        return res.json(messages.map(({ id, message, created_at }) => ({ id, message, created_at })));
+        return res.json(messages.map(({ id, message, created_at, audio_file }) =>
+            ({ id, message, created_at, hasAudio: Boolean(audio_file) })));
     } catch (error) { return next(error); }
 });
 

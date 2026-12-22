@@ -125,7 +125,10 @@ async function openPersonalBoard() {
         board.querySelector('#postInput').maxLength = 400;
         setupBoardTools(board, posts, null, '/personal/api/board/instructions');
         personalBoardUpload = setupBoardImageUpload(board, '/personal/api/board/insertImage',
-            () => refreshPersonalBoard(true), () => refreshPersonalBoard());
+            () => {
+                window.pubSound?.play('postSent');
+                refreshPersonalBoard(true);
+            }, () => refreshPersonalBoard());
         personalBoardKeyboard = setupBoardComposer(board.querySelector('#postInput'));
         personalBoardPresence = setupForumPresence(board, '/personal/api/board/presence');
         personalBoardEvents = new EventSource('/personal/api/board/presence');
@@ -178,6 +181,7 @@ async function postSend() {
     send.disabled = true;
     try {
         await api('board/insertPost', { method: 'POST', body: JSON.stringify({ post: input.value }) });
+        window.pubSound?.play('postSent');
         input.value = '';
         resizeBoardComposer(input);
         await refreshPersonalBoard(true);

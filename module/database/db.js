@@ -362,7 +362,11 @@ const schemaSteps = [
         } finally {
             connection.release();
         }
-    } }
+    } },
+    { name: "personal message audio", run: () => pool.query(`ALTER TABLE ${quoteTable(tablePersonalMessages)}
+        ADD COLUMN IF NOT EXISTS audio_file CHAR(36) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS audio_request_id CHAR(36) DEFAULT NULL,
+        ADD UNIQUE INDEX IF NOT EXISTS personal_audio_request (audio_request_id, client_id)`) }
 ];
 
 async function ensureDefaultAdmin() {
@@ -902,12 +906,12 @@ exports.dbConsumePersonalInvite = async function(tokenHash, clientId) {
 };
 
 exports.dbPersonalMessages = function(clientId, before = null) {
-    return pool.query(`SELECT id, message, created_at FROM ${quoteTable(tablePersonalMessages)}
+    return pool.query(`SELECT id, message, created_at, audio_file FROM ${quoteTable(tablePersonalMessages)}
         WHERE client_id = ? AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 100`, [clientId, before, before]);
 };
 
 exports.dbPersonalUnreadMessages = function(clientId) {
-    return pool.query(`SELECT id, message, created_at FROM ${quoteTable(tablePersonalMessages)}
+    return pool.query(`SELECT id, message, created_at, audio_file FROM ${quoteTable(tablePersonalMessages)}
         WHERE client_id = ? AND read_at IS NULL ORDER BY id ASC LIMIT 100`, [clientId]);
 };
 
@@ -918,6 +922,65 @@ exports.dbDismissPersonalMessage = function(clientId, messageId) {
 
 exports.dbSendPersonalMessage = function(clientId, message) {
     return pool.query(`INSERT INTO ${quoteTable(tablePersonalMessages)} (client_id, message) VALUES (?, ?)`, [clientId, message]);
+};
+
+exports.dbSendPersonalAudioMessages = async function(clientIds, audioId, requestId) {
+    if (!Array.isArray(clientIds) || !clientIds.length || clientIds.length > 1000 ||
+        clientIds.some(id => !Number.isSafeInteger(id) || id <= 0) || new Set(clientIds).size !== clientIds.length) {
+        throw new TypeError('Invalid audio recipients');
+    }
+    const connection = await pool.getConnection();
+    let started = false;
+    try {
+        const names = [tableClients, tablePersonalDirectory, tablePersonalMessages];
+        const tables = await connection.query(`SELECT TABLE_NAME AS tableName, ENGINE AS engine
+            FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?, ?)`, names);
+        if (tables.length !== names.length || tables.some(table => String(table.engine).toLowerCase() !== 'innodb')) {
+            throw new Error('Personal audio delivery requires InnoDB customer, directory and message tables');
+        }
+        await connection.beginTransaction();
+        started = true;
+        const existing = await connection.query(`SELECT client_id, audio_file FROM ${quoteTable(tablePersonalMessages)}
+            WHERE audio_request_id = ? ORDER BY client_id FOR UPDATE`, [requestId]);
+        if (existing.length) {
+            const requested = [...clientIds].sort((a, b) => a - b);
+            if (existing.length !== requested.length || existing.some((row, index) =>
+                Number(row.client_id) !== requested[index] || row.audio_file !== audioId)) {
+                const error = new Error('Audio request conflict');
+                error.code = 'AUDIO_REQUEST_CONFLICT';
+                throw error;
+            }
+            await connection.commit();
+            started = false;
+            return { affectedRows: existing.length, replayed: true };
+        }
+        const rows = await connection.query(`SELECT d.client_id FROM ${quoteTable(tablePersonalDirectory)} d
+            INNER JOIN ${quoteTable(tableClients)} c ON c.id = d.client_id
+            WHERE d.registered = 1 AND d.blocked = 0 AND d.client_id IN (${clientIds.map(() => '?').join(', ')}) FOR UPDATE`,
+        clientIds);
+        if (rows.length !== clientIds.length) {
+            const error = new Error('Personal recipients changed');
+            error.code = 'RECIPIENT_CHANGED';
+            throw error;
+        }
+        const result = await connection.query(`INSERT INTO ${quoteTable(tablePersonalMessages)} (client_id, message, audio_file, audio_request_id)
+            VALUES ${clientIds.map(() => "(?, '', ?, ?)").join(', ')}`,
+        clientIds.flatMap(id => [id, audioId, requestId]));
+        await connection.commit();
+        started = false;
+        return result;
+    } catch (error) {
+        if (started) await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
+exports.dbPersonalAudioMessage = async function(clientId, messageId) {
+    const rows = await pool.query(`SELECT audio_file FROM ${quoteTable(tablePersonalMessages)}
+        WHERE client_id = ? AND id = ? AND audio_file IS NOT NULL`, [clientId, messageId]);
+    return rows.length ? rows[0].audio_file : null;
 };
 
 exports.dbDeletePersonalMessage = function(clientId, messageId) {

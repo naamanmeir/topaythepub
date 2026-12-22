@@ -56,6 +56,7 @@ test('management tab contains foldable store and technical sections and loads st
     const page = { style: {} };
     const calls = [];
     const context = {
+        window: {},
         document: {
             getElementsByClassName: () => [page],
             getElementById: () => page,

@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/css/shop.css">
   <link rel="stylesheet" href="/css/board-composer.css">
   <link rel="stylesheet" href="/personal/personal.css">
+  <link rel="stylesheet" href="/css/sound.css">
   <title>הפאב שלי</title>
   <script src="/personal/shared/board-composer.js" defer></script>
   <script src="/personal/shared/board-tools.js" defer></script>
@@ -23,6 +24,8 @@
   <script src="/personal/shared/display-messages.js" defer></script>
   <script src="/personal/shared/shop-appearance.js" defer></script>
   <script src="/personal/shared/message-window.js" defer></script>
+  <script src="/personal/shared/audio-tone.js" defer></script>
+  <script src="/personal/shared/sound.js" defer></script>
   <script src="/personal/personal.js" defer></script>
   <script src="/personal/personal-board.js" defer></script>
 </head>
@@ -48,6 +51,7 @@
       <div class="displayMessage" id="displayMessage"></div>
     </div>
     <div class="topMenuDiv" id="divTopMenu" hidden>
+      <button type="button" data-sound-toggle></button>
       <button id="userPageButton" type="button" data-text="accountPage"></button>
       <div id="userIndic"><p id="balance"></p></div>
     </div>
@@ -107,6 +111,12 @@
           <th data-text="orderSign"></th><th data-text="orderAmount"></th><th data-text="orderDetails"></th><th data-text="orderDate"></th><th data-text="orderId"></th>
         </tr></thead><tbody id="accountOrders"></tbody></table>
       </div>
+      <details id="audioHistory">
+        <summary data-text="audioHistory"></summary>
+        <ul id="audioHistoryList"></ul>
+        <p id="audioHistoryStatus" role="status"></p>
+        <button id="audioHistoryMore" type="button" data-text="audioMore" hidden></button>
+      </details>
       <div class="windowbuttons">
         <button id="closeAccount" class="windowButton yes" type="button" data-text="back"></button>
         <button id="deleteLastOrder" class="windowButton no" type="button" data-text="deleteLastOrder"></button>

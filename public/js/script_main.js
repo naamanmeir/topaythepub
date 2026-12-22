@@ -140,7 +140,8 @@ function displayHeader(content) {
 
 };
 function displayTopMenu(content) {
-    divTopMenu.innerHTML = (content);    
+    divTopMenu.innerHTML = (content);
+    window.pubSound?.updateButtons();
 };
 function displaySideMenu(content) {
     divSideMenu.innerHTML = (content);
@@ -490,6 +491,7 @@ function connectEventSource() {
         }, false)
 
         source.addEventListener('open', function (e) {
+            window.pubSound?.refresh();
             setBoardEventsConnected(true);
             messageBoardRefreshPostsNoScroll();
         }, false)
@@ -515,7 +517,10 @@ function eventHandler(event) {
     try {
         const parsed = JSON.parse(data);
         if (parsed && typeof parsed === 'object') {
-            if (parsed.type === 'message' && typeof parsed.text === 'string') showServerMessage(parsed.text);
+            if (parsed.type === 'message' && typeof parsed.text === 'string') {
+                window.pubSound?.play('messageReceived');
+                showServerMessage(parsed.text);
+            } else window.pubSound?.handleEvent(parsed);
             return;
         }
     } catch (error) { return; }
@@ -535,6 +540,9 @@ function eventHandler(event) {
     };
     if (JSON.parse(data) == "uiConfig") {
         loadUiConfig();
+    };
+    if (JSON.parse(data) == "soundConfig") {
+        window.pubSound?.refresh();
     };
     if (JSON.parse(data) == "0") {
         data = data.replace(/^"(.*)"$/, '$1');

@@ -14,9 +14,13 @@ let directory = [];
 let sessions = {};
 let conflict = false;
 let productEvent;
+let soundEvent;
 const eventsPath = require.resolve('../routes/router_client_events');
 require.cache[eventsPath] = { id: eventsPath, filename: eventsPath, loaded: true,
-    exports: { sendPersonalEvent: (...args) => { productEvent = args; } } };
+    exports: {
+        sendPersonalEvent: (...args) => { productEvent = args; },
+        sendEventTo: (event, filter) => { soundEvent = { event, filter }; }
+    } };
 const dbPath = require.resolve('../module/database/db');
 require.cache[dbPath] = {
     id: dbPath, filename: dbPath, loaded: true,
@@ -137,6 +141,10 @@ test('managers can manage customer product choices, invitations, messages and se
     assert.deepEqual(inviteHash, [1, crypto.createHash('sha256').update(token).digest('hex'), 24]);
     assert.equal((await post('message', { clientId: 1, message: ' hello ' })).status, 200);
     assert.deepEqual(saved, [1, 'hello']);
+    assert.deepEqual(productEvent, ['messagesChanged', 1]);
+    assert.deepEqual(soundEvent.event, { type: 'sound', cue: 'messageReceived' });
+    assert.equal(soundEvent.filter({ personal: true, customerId: 1 }), true);
+    assert.equal(soundEvent.filter({ personal: true, customerId: 2 }), false);
     assert.equal((await post('reset-sessions', { clientId: null })).status, 200);
     assert.equal(reset, null);
     assert.equal((await post('reset-sessions', { clientId: 1 })).status, 200);

@@ -51,7 +51,7 @@ test('personal SSE shows manager broadcasts and keeps shared product updates', (
     }
     const context = {
         personalEvents: null, personalEventsConnected: false, broadcastMessages: [],
-        EventSource, window: { EventSource }, console,
+        EventSource, window: { EventSource, pubSound: { play() {}, handleEvent() {} } }, console,
         showNextPersonalMessage: () => { shown++; },
         queueProductRefresh: () => { refreshes++; },
         loadPersonalMessages: async () => {},
@@ -64,6 +64,33 @@ test('personal SSE shows manager broadcasts and keeps shared product updates', (
     source.onmessage({ data: JSON.stringify({ type: 'message', text: '<b>hello</b>' }) });
     assert.equal(context.broadcastMessages[0].message, '<b>hello</b>');
     assert.equal(shown, 1);
+    delete context.window.pubSound;
+    source.onmessage({ data: JSON.stringify({ type: 'message', text: 'still works' }) });
+    assert.equal(context.broadcastMessages[1].message, 'still works');
+    assert.equal(shown, 2);
     source.onmessage({ data: JSON.stringify('reloadItems') });
     assert.equal(refreshes, 1);
+});
+
+test('saved audio messages expose playback and stop it when dismissed', async () => {
+    const script = fs.readFileSync(require.resolve('../public/personal/personal.js'), 'utf8');
+    let popup;
+    let played;
+    let stopped = 0;
+    const context = {
+        client: { id: 1 }, personalMessages: [{ id: 42, hasAudio: true }], broadcastMessages: [],
+        activePersonalMessage: null, personalMessagesGeneration: 0, personalMessagesRevision: 0,
+        personalMessageDismissing: false, t: key => key, console, showNotice() {}, setTimeout() {},
+        window: { pubSound: { playSavedMessage: id => { played = id; return true; }, stop: () => { stopped++; } } },
+        openMessageWindow: (message, className, options) => { popup = { message, options }; },
+        api: async () => ({ ok: true })
+    };
+    vm.runInNewContext(script.slice(script.indexOf('function showNextPersonalMessage()'),
+        script.indexOf('async function loadPersonalMessages()')), context);
+    context.showNextPersonalMessage();
+    assert.equal(popup.message, 'audioMessage');
+    assert.equal(popup.options.audio.play(() => {}), true);
+    assert.equal(played, 42);
+    assert.equal(await popup.options.onDismiss(), true);
+    assert.equal(stopped, 1);
 });

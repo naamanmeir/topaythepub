@@ -1,0 +1,24 @@
+<% const audioRecorderOnly = typeof recorderOnly !== 'undefined' && recorderOnly; %>
+<div class="audioLibraryManager" data-audio-library <%- audioRecorderOnly ? 'data-audio-send-recorder' : '' %>>
+    <label for="<%= audioPrefix %>-name">שם קובץ השמע</label>
+    <input id="<%= audioPrefix %>-name" data-audio-name type="text" maxlength="80" class="textbox">
+    <div class="row">
+        <input data-audio-file type="file" accept="audio/*" hidden>
+        <button type="button" data-audio-upload>העלאת קובץ שמע</button>
+        <button type="button" data-audio-record>התחלת הקלטה</button>
+    </div>
+    <% if (!audioRecorderOnly) { %>
+    <label for="<%= audioPrefix %>-sort">מיון הספרייה</label>
+    <select id="<%= audioPrefix %>-sort" data-audio-sort>
+        <option value="manual">סדר ידני</option>
+        <option value="name">שם א–ת</option>
+        <option value="name-desc">שם ת–א</option>
+        <option value="newest">חדשים תחילה</option>
+        <option value="oldest">ישנים תחילה</option>
+    </select>
+    <% } %>
+    <p data-audio-status role="status" aria-live="polite"></p>
+    <% if (!audioRecorderOnly) { %>
+    <div data-audio-list role="region" aria-label="ספריית הצלילים" tabindex="0"></div>
+    <% } %>
+</div>

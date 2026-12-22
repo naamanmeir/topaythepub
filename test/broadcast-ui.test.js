@@ -22,6 +22,7 @@ test('a received message opens a persistent plain-text popup and leaves existing
     const timers = [];
     let refreshes = 0;
     const context = {
+        window: {},
         document: { createElement: element, body: root },
         messageUi: {},
         messageTimeoutTime: 3000,

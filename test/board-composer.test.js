@@ -148,7 +148,7 @@ test('both board composers default to right-to-left text', () => {
     const local = require('../module/html/messageBoard/boardWindow').buildHtml({}, []);
     const template = fs.readFileSync(require.resolve('../views/remoteMessage.ejs'), 'utf8');
     const remote = ejs.render(template, {
-        boardTools: require('../module/html/messageBoard/boardTools'), boardUi: {},
+        boardTools: require('../module/html/messageBoard/boardTools'), boardUi: {}, lang: 'he',
         msgHeader: '', msgInputPlaceholder: '', msgButtonAddPicture: '',
         msgButtonRemovePicture: '', msgButtonSend: '', msgButtonSendError: '',
         msgOtherSideIsTypingMessage: '', mBoardPlaceHolder: '',
@@ -166,7 +166,7 @@ test('both boards keep the original bot messages inside the composer', () => {
     const local = require('../module/html/messageBoard/boardWindow').buildHtml(ui, []);
     const template = fs.readFileSync(require.resolve('../views/remoteMessage.ejs'), 'utf8');
     const remote = ejs.render(template, {
-        boardTools: tools, boardUi: ui, msgHeader: '', msgInputPlaceholder: '',
+        boardTools: tools, boardUi: ui, lang: 'he', msgHeader: '', msgInputPlaceholder: '',
         msgButtonAddPicture: '', msgButtonRemovePicture: '', msgButtonSend: '', msgButtonSendError: '',
         msgOtherSideIsTypingMessage: '', mBoardPlaceHolder: '',
         photobotIsPaintingMessage: '', photobotIsPaintingApaintingMessage: ''

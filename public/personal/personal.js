@@ -33,7 +33,10 @@ const translations = {
         boardError: 'לא ניתן לטעון את לוח המודעות. נסו שוב.', boardSendError: 'שליחת ההודעה נכשלה.',
         boardStaffOnly: 'פקודה זו זמינה רק לצוות באפליקציה הראשית.',
         boardActions: 'פעולות על הודעה', boardPin: 'נעיצה / ביטול נעיצה', boardDelete: 'מחיקה', boardCopy: 'העתקה', boardOpenImage: 'פתיחת תמונה',
-        boardDeleteConfirm: 'למחוק את ההודעה?', boardClose: 'סגירה'
+        boardDeleteConfirm: 'למחוק את ההודעה?', boardClose: 'סגירה',
+        audioMessage: 'הודעת שמע', audioPlay: 'ניגון הודעה', audioMuted: 'הצליל כבוי. יש להפעיל אותו כדי לשמוע.',
+        audioError: 'לא ניתן לנגן את ההודעה. נסו שוב.',
+        audioHistory: 'הודעות שמע', audioMore: 'הודעות ישנות יותר', audioEmpty: 'אין הודעות שמע נוספות.'
     },
     en: {
         brand: 'Register at the Pub',
@@ -67,7 +70,10 @@ const translations = {
         boardError: 'Unable to load the forum. Please try again.', boardSendError: 'Unable to send the post.',
         boardStaffOnly: 'This command is only available to staff in the main app.',
         boardActions: 'Post actions', boardPin: 'Pin / unpin', boardDelete: 'Delete', boardCopy: 'Copy', boardOpenImage: 'Open image',
-        boardDeleteConfirm: 'Delete this post?', boardClose: 'Close'
+        boardDeleteConfirm: 'Delete this post?', boardClose: 'Close',
+        audioMessage: 'Audio message', audioPlay: 'Play message', audioMuted: 'Sound is off. Turn it on to listen.',
+        audioError: 'Unable to play the message. Please try again.',
+        audioHistory: 'Audio messages', audioMore: 'Older messages', audioEmpty: 'No more audio messages.'
     }
 };
 
@@ -91,6 +97,10 @@ let personalEventsConnected = false;
 let productRequestSequence = 0;
 let productRetryTimer;
 let accountOrders = [];
+let audioHistoryBefore = null;
+let audioHistoryLoaded = false;
+let audioHistoryLoading = false;
+let audioHistoryGeneration = 0;
 let personalMessages = [];
 let broadcastMessages = [];
 let activePersonalMessage = null;
@@ -112,6 +122,7 @@ function showNotice(message) {
 function updateLanguage() {
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr';
+    window.pubSound?.updateButtons();
     document.title = t('brand');
     document.querySelectorAll('[data-text]').forEach(element => { element.textContent = t(element.dataset.text); });
     $('language').textContent = language === 'he' ? 'English' : 'עברית';
@@ -169,8 +180,12 @@ function showNextPersonalMessage() {
     if (!message) return;
     activePersonalMessage = message;
     const generation = personalMessagesGeneration;
-    openMessageWindow(message.message, 'serverMessage', {
+    openMessageWindow(message.hasAudio ? t('audioMessage') : message.message, 'serverMessage', {
         text: true, sticky: true, closeText: t('boardClose'),
+        audio: message.hasAudio ? {
+            label: t('audioPlay'), mutedText: t('audioMuted'), errorText: t('audioError'),
+            play: onError => Boolean(window.pubSound?.playSavedMessage(message.id, onError))
+        } : null,
         onDismiss: async () => {
             personalMessageDismissing = true;
             personalMessagesRevision++;
@@ -178,6 +193,7 @@ function showNextPersonalMessage() {
                 if (message.id !== undefined) {
                     await api(`messages/${message.id}/dismiss`, { method: 'POST', body: '{}' });
                 }
+                if (message.hasAudio) window.pubSound?.stop();
                 if (generation === personalMessagesGeneration) {
                     personalMessages = personalMessages.filter(item => item.id !== message.id);
                     activePersonalMessage = null;
@@ -296,6 +312,7 @@ function createProduct(product) {
 
 function changeQuantity(id, change) {
     if (change > 0 && !cart[id] && Object.keys(cart).length >= 30) return showNotice(t('maxItems'));
+    window.pubSound?.play('interaction');
     cart[id] = (cart[id] || 0) + change;
     if (!cart[id]) delete cart[id];
     $('review').hidden = true;
@@ -393,6 +410,7 @@ function connectPersonalEvents() {
     personalEvents = source;
     source.onopen = () => {
         if (personalEvents !== source) return;
+        window.pubSound?.refresh();
         personalEventsConnected = true;
         queueProductRefresh();
         loadPersonalMessages().catch(error => {
@@ -408,14 +426,18 @@ function connectPersonalEvents() {
             return;
         }
         if (message && typeof message === 'object' && message.type === 'message' && typeof message.text === 'string') {
+            window.pubSound?.play('messageReceived');
             broadcastMessages.push({ message: message.text });
             showNextPersonalMessage();
+        } else if (message && typeof message === 'object' && message.type === 'sound') {
+            window.pubSound?.handleEvent(message);
         } else if (message === 'messagesChanged') {
             loadPersonalMessages().catch(error => {
                 console.error('Unable to load messages:', error);
                 showNotice(t('error'));
             });
-        } else if (message === 'reloadItems') queueProductRefresh();
+        } else if (message === 'soundConfig') window.pubSound?.refresh();
+        else if (message === 'reloadItems') queueProductRefresh();
         else if (message === 'uiConfig') refreshPersonalStatus();
         else if (message === 'reloadPosts' || message === 'reloadPostsNoScroll') {
             if (window.requestDisplayInfoRefresh) window.requestDisplayInfoRefresh();
@@ -430,6 +452,7 @@ function connectPersonalEvents() {
 }
 
 async function loadShop() {
+    window.pubSound?.refresh();
     productRequestSequence++;
     const result = await api('products');
     products = result;
@@ -487,6 +510,9 @@ async function start() {
 }
 
 function hidePersonalShop() {
+    window.pubSound?.stop();
+    audioHistoryGeneration++;
+    audioHistoryLoading = false;
     personalMessagesGeneration++;
     personalMessages = [];
     broadcastMessages = [];
@@ -596,6 +622,7 @@ $('confirmOrder').onclick = async () => {
     renderShop();
     try {
         await api('order', { method: 'POST', body: JSON.stringify(pending) });
+        window.pubSound?.play('order');
         localStorage.removeItem(pendingKey());
         pending = null;
         cart = {};
@@ -746,7 +773,59 @@ async function loadPersonalAccount() {
         return row;
     }));
     $('deleteLastOrder').disabled = !!pending || !data.orders.length;
+    audioHistoryGeneration++;
+    audioHistoryLoading = false;
+    $('audioHistory').open = false;
+    $('audioHistoryList').replaceChildren();
+    $('audioHistoryStatus').textContent = '';
+    $('audioHistoryMore').hidden = true;
+    audioHistoryBefore = null;
+    audioHistoryLoaded = false;
 }
+
+async function loadAudioHistory() {
+    if (audioHistoryLoading || !client) return;
+    audioHistoryLoading = true;
+    const clientId = client.id;
+    const generation = audioHistoryGeneration;
+    $('audioHistoryMore').disabled = true;
+    try {
+        const messages = await api(`messages${audioHistoryBefore ? '?before=' + audioHistoryBefore : ''}`);
+        if (!client || client.id !== clientId || generation !== audioHistoryGeneration) return;
+        const list = $('audioHistoryList');
+        for (const message of messages.filter(entry => entry.hasAudio)) {
+            const item = document.createElement('li');
+            const play = document.createElement('button');
+            play.type = 'button';
+            play.textContent = `${t('audioPlay')} — ${message.created_at || ''}`;
+            play.onclick = () => {
+                $('audioHistoryStatus').textContent = '';
+                if (!window.pubSound?.playSavedMessage(message.id, () => { $('audioHistoryStatus').textContent = t('audioError'); })) {
+                    $('audioHistoryStatus').textContent = t('audioMuted');
+                }
+            };
+            item.append(play);
+            list.append(item);
+        }
+        audioHistoryLoaded = true;
+        audioHistoryBefore = messages.length ? Number(messages[messages.length - 1].id) : null;
+        $('audioHistoryMore').hidden = messages.length < 100;
+        $('audioHistoryStatus').textContent = !list.children.length && messages.length < 100 ? t('audioEmpty') : '';
+    } catch (error) {
+        console.error('Unable to load audio history:', error);
+        if (generation === audioHistoryGeneration) $('audioHistoryStatus').textContent = t('error');
+    } finally {
+        if (generation === audioHistoryGeneration) {
+            audioHistoryLoading = false;
+            $('audioHistoryMore').disabled = false;
+        }
+    }
+}
+
+$('audioHistory').addEventListener('toggle', () => {
+    if ($('audioHistory').open && !audioHistoryLoaded) loadAudioHistory();
+});
+$('audioHistoryMore').onclick = loadAudioHistory;
 
 $('userPageButton').onclick = async () => {
     try {

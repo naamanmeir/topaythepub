@@ -93,7 +93,7 @@ async function loadPersonalCustomer(id) {
         list.replaceChildren(...data.messages.map(message => {
             const li = document.createElement('li');
             const text = document.createElement('span');
-            text.textContent = message.message + ' ';
+            text.textContent = (message.audio_file ? 'הודעת שמע' : message.message) + ' ';
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.textContent = 'מחיקה';

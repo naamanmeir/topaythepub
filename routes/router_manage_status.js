@@ -8,6 +8,8 @@ const clientEvents = require('./router_client_events');
 const routerClient = require('./router_client');
 const sessionClass = require('../module/session/sessionClass');
 const auditLog = require('../module/tools/auditLog');
+const audioClips = require('../module/tools/audioClips');
+const audioLibrary = require('../module/tools/audioLibrary');
 
 const router = express.Router();
 const appDir = path.join(__dirname, '..');
@@ -128,10 +130,11 @@ router.get('/current', async (req, res) => {
 
 const MAX_MESSAGE_LENGTH = 2000;
 
-async function getMessageRecipients(req) {
+async function getMessageRecipients(req, includeRemote = false) {
     const store = req.app.locals.sessionStore;
     if (!store || typeof store.get !== 'function') throw new Error('Session store is unavailable');
-    const connections = clientEvents.getConnectedClients().filter(client => client.shop && client.sessionId);
+    const connections = clientEvents.getConnectedClients().filter(client => client.sessionId &&
+        (client.shop || (includeRemote && /^\/remoteMboard\/?$/.test(client.page))));
     const sessions = new Map(await Promise.all(
         [...new Set(connections.map(client => client.sessionId))].map(async id => [id, await getStoredSession(store, id)])
     ));
@@ -155,7 +158,7 @@ async function getMessageRecipients(req) {
                 Date.now() - (session.personalLastActivity || 0) < personalSettings.settings.sessionDays * 86400000);
         }
         return sessionClass.hasValidSession(session) && session.userid === client.user &&
-            Number(session.userclass) <= 100;
+            Number(session.userclass) <= (client.shop ? 100 : 120);
     }).map(client => {
         const login = logins.get(client.sessionId);
         return {
@@ -200,6 +203,122 @@ router.post('/message', async (req, res) => {
     } catch (error) {
         console.error('Unable to send message:', error.message);
         res.status(503).json({ error: 'Unable to send message' });
+    }
+});
+
+router.get('/audio/recipients', async (req, res) => {
+    try {
+        return res.json({ recipients: await getMessageRecipients(req, true) });
+    } catch (error) {
+        console.error('Unable to load audio recipients:', error.message);
+        return res.status(503).json({ error: 'Unable to load audio recipients' });
+    }
+});
+
+function validAudioOrigin(req) {
+    let origin;
+    try {
+        origin = new URL(req.get('origin'));
+    } catch (error) {
+        return false;
+    }
+    return origin.host === req.get('host') && origin.protocol === `${req.protocol}:` &&
+        (!req.get('sec-fetch-site') || req.get('sec-fetch-site') === 'same-origin') && Boolean(req.is('application/json'));
+}
+
+router.get('/audio/users', async (req, res) => {
+    try {
+        const users = await db.dbPersonalDirectory();
+        return res.json({ users: users.filter(user => Number(user.registered) === 1 && Number(user.blocked) !== 1)
+            .map(user => ({ id: Number(user.id), name: user.name, nick: user.nick })) });
+    } catch (error) {
+        console.error('Unable to load personal audio recipients:', error.message);
+        return res.status(503).json({ error: 'Unable to load personal audio recipients' });
+    }
+});
+
+router.post('/audio/saved', async (req, res) => {
+    if (!validAudioOrigin(req)) return res.status(403).json({ error: 'Invalid request origin' });
+    const { audioId, ids, requestId } = req.body || {};
+    if (!Array.isArray(ids) || !ids.length || ids.length > 1000 ||
+        ids.some(id => !Number.isSafeInteger(id) || id <= 0) || new Set(ids).size !== ids.length ||
+        typeof requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+        return res.status(400).json({ error: 'Choose valid personal recipients' });
+    }
+    try {
+        const audio = await audioLibrary.read(audioId);
+        if (!audio) return res.status(400).json({ error: 'Invalid audio file' });
+        const result = await db.dbSendPersonalAudioMessages(ids, audioId, requestId);
+        let live = null;
+        let liveError = false;
+        if (!result.replayed) {
+            for (const id of ids) clientEvents.sendPersonalEvent('messagesChanged', id);
+            try {
+                const selected = new Set(ids);
+                const recipients = await getMessageRecipients(req, true);
+                const eligible = new Set(recipients.filter(client => client.personal).map(client => client.id));
+                const connections = clientEvents.getConnectedClients().filter(client =>
+                    client.personal && eligible.has(client.id) && selected.has(client.customerId));
+                const wanted = new Set(connections.map(client => client.id));
+                live = 0;
+                if (connections.length) {
+                    const clip = audioClips.store(audio, connections.map(client => `personal:${client.sessionId}`));
+                    live = clientEvents.sendEventTo({ type: 'sound', clip }, client => wanted.has(client.id));
+                }
+            } catch (error) {
+                liveError = true;
+                console.error('Unable to deliver saved audio live:', error.message);
+            }
+        }
+        return res.json({ saved: Number(result.affectedRows), requested: ids.length,
+            replayed: Boolean(result.replayed), live, liveError });
+    } catch (error) {
+        if (error.code === 'RECIPIENT_CHANGED' || error.code === 'AUDIO_REQUEST_CONFLICT') {
+            return res.status(409).json({ error: 'Personal recipients or request changed' });
+        }
+        console.error('Unable to save personal audio messages:', error.message);
+        return res.status(503).json({ error: 'Unable to save personal audio messages' });
+    }
+});
+
+router.post('/audio', async (req, res) => {
+    if (!validAudioOrigin(req)) {
+        return res.status(403).json({ error: 'Invalid request origin' });
+    }
+    const { audience, ids, cue, wav, audioId } = req.body || {};
+    if (audience !== 'loggedIn' && !(audience === 'selected' && Array.isArray(ids) &&
+        ids.length && ids.length <= 1000 && ids.every(id => typeof id === 'string'))) {
+        return res.status(400).json({ error: 'Choose recipients' });
+    }
+    if ([cue, wav, audioId].filter(value => value !== undefined).length !== 1 ||
+        (cue !== undefined && !['interaction', 'order', 'message'].includes(cue))) {
+        return res.status(400).json({ error: 'Choose a valid cue or audio clip' });
+    }
+    let data;
+    if (wav !== undefined) {
+        try {
+            data = audioClips.decodeWav(wav);
+        } catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            return res.status(400).json({ error: error.message });
+        }
+    }
+    try {
+        if (audioId !== undefined) {
+            data = await audioLibrary.read(audioId);
+            if (!data) return res.status(400).json({ error: 'Invalid audio file' });
+        }
+        const recipients = await getMessageRecipients(req, true);
+        const selected = audience === 'selected' ? new Set(ids) : null;
+        const wanted = new Set(recipients.filter(client => !selected || selected.has(client.id)).map(client => client.id));
+        if (!wanted.size) return res.json({ sent: 0 });
+        const connections = clientEvents.getConnectedClients().filter(client => wanted.has(client.id));
+        const recipientKeys = connections.map(client => `${client.personal ? 'personal' : 'staff'}:${client.sessionId}`);
+        const event = data ? { type: 'sound', clip: audioClips.store(data, recipientKeys) } : { type: 'sound', cue };
+        return res.json({ sent: clientEvents.sendEventTo(event, client => wanted.has(client.id)) });
+    } catch (error) {
+        console.error('Unable to send audio:', error.message);
+        return res.status(503).json({ error: 'Unable to send audio' });
     }
 });
 

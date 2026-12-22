@@ -12,6 +12,7 @@ function mock(relativePath, exports) {
 
 const posts = [];
 const events = [];
+const soundEvents = [];
 let failInsert = false;
 let failedImage;
 let blockInsert = false;
@@ -52,7 +53,10 @@ mock('../module/tools/botConfigStore', {
     getBoardSettings: ui => ({ ui, lang: 'he', chatbotEnabled: followUpEnabled, painterEnabled: false,
         chatbotFollowUp: { enabled: followUpEnabled, scope: 'session', posts: 1, minutes: 1 } })
 });
-mock('../routes/router_client_events', { sendEvents: event => events.push(event) });
+mock('../routes/router_client_events', {
+    sendEvents: event => events.push(event),
+    sendEventTo: (event, filter) => soundEvents.push({ event, filter })
+});
 mock('../module/outsource/chatbot', chatbot);
 mock('../module/outsource/photobot', {});
 
@@ -93,8 +97,13 @@ test('image captions can continue chatbot conversations but image-only posts do 
     try {
         for (const route of ['local', 'remote']) {
             const before = chatCalls;
+            const previousSounds = soundEvents.length;
             assert.equal((await upload(route, source, { post: 'דייויד שלום' })).status, 201);
             while (chatbot.chatbotIsBusy) await new Promise(resolve => setImmediate(resolve));
+            const sounds = soundEvents.slice(previousSounds);
+            assert.ok(sounds.some(sound => sound.event.type === 'sound' && sound.event.cue === 'postReceived' &&
+                !sound.filter({ sessionId: 'image-test' }) && sound.filter({ sessionId: 'other' })));
+            assert.ok(sounds.some(sound => sound.filter({ sessionId: 'image-test' })));
             assert.equal(chatCalls, before + 1);
             assert.equal(chatInputs.at(-1).followUp, false);
             assert.equal((await upload(route, source, { post: 'continue' })).status, 201);

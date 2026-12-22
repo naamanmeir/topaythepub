@@ -76,6 +76,10 @@
 .personal-page .personal-cart-total { order: 4; color: var(--text01); text-align: center; font-weight: 700; }
 .personal-page #review ul { text-align: start; }
 .personal-page #accountStatus { font-size: 1rem; }
+.personal-page #audioHistory { margin: 12px 0; color: var(--text01); }
+.personal-page #audioHistoryList { max-height: 12rem; overflow-y: auto; }
+.personal-page #audioHistory button { min-height: 44px; font: inherit; }
+.personal-page .messageWindowAudio { align-self: center; min-height: 44px; padding: 8px 16px; font: inherit; }
 .personal-page #divSideMenu { max-height: 100dvh; overflow-y: auto; transition: width .6s, border-width .6s; }
 .personal-page #divSideMenu.is-open { width: 10rem; border-width: 2px; }
 .personal-page #divSideMenu .sideMenuDiv button:disabled,

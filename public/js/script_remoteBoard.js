@@ -37,7 +37,10 @@ function mBoardUtilities(){
     postsDiv.addEventListener('mousedown', (e) => {postContextMenu(e)});
     postInput = document.getElementById("postInput");
     boardPresence = setupForumPresence(document.querySelector(".remoteMboardPage"), './presence');
-    boardImageUpload = setupBoardImageUpload(document.querySelector(".remoteMboardPage"), './insertImage', messageBoardRefreshPosts, messageBoardRefreshPostsNoScroll);
+    boardImageUpload = setupBoardImageUpload(document.querySelector(".remoteMboardPage"), './insertImage', () => {
+        window.pubSound?.play('postSent');
+        messageBoardRefreshPosts();
+    }, messageBoardRefreshPostsNoScroll);
     postInput.maxLength = PostLengthMax;
     setupBoardComposer(postInput);
     scrollPosts();
@@ -283,7 +286,10 @@ function postSend(){
     });    
     postInput.value = "";
     resizeBoardComposer(postInput);
-    postRequest('./insertPost', messageBoardRefreshPosts, postJSON);    
+    postRequest('./insertPost', () => {
+        window.pubSound?.play('postSent');
+        messageBoardRefreshPosts();
+    }, postJSON);
     return;    
 };
 
@@ -515,6 +521,7 @@ function connectEventSource() {
         }, false)
 
         source.addEventListener('open', function (e) {
+            window.pubSound?.refresh();
             setBoardEventsConnected(true);
             messageBoardRefreshPostsNoScroll();
         }, false)
@@ -529,6 +536,16 @@ function connectEventSource() {
 
 function eventHandler(event) {
     let data = event.data;
+    try {
+        const parsed = JSON.parse(data);
+        if (parsed && typeof parsed === 'object') {
+            window.pubSound?.handleEvent(parsed);
+            return;
+        }
+    } catch (error) {
+        console.error('Invalid live event:', error);
+        return;
+    }
     // console.log("event: " + data);
     if (JSON.parse(data) == "refresh") {
         // console.log("MATCH REFRESH TERMINAL");
@@ -540,4 +557,5 @@ function eventHandler(event) {
     if (JSON.parse(data) == "reloadPostsNoScroll") {
         messageBoardRefreshPostsNoScroll();
     };
+    if (JSON.parse(data) == "soundConfig") window.pubSound?.refresh();
 };

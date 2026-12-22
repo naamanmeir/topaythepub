@@ -138,7 +138,7 @@ routerMessageBoard.post('/insertPost/', async(req, res) => {
     let html = renderMessageBoard.buildHtml(messageUi, visiblePosts(req, posts));
     res.json(html);
     res.end();
-    sendRefreshPostsEventToAllClients();
+    notifyNewPost(req.sessionID, Number(user) === 77);
     return;
 });
 
@@ -220,7 +220,7 @@ routerMessageBoard.post('/insertImage', async(req, res) => {
         else sendPostToChatbot(post, settings.ui, settings, req.sessionID, !explicitChat, postId);
     }
     res.status(201).json({ ok: true });
-    sendRefreshPostsEventToAllClients();
+    notifyNewPost(req.sessionID);
 });
 
 async function insertPostDirect(post, image, user) {
@@ -235,7 +235,7 @@ async function insertPostDirect(post, image, user) {
     // time: ${funcTime} 
     // "INSERTED POST DIRECTLY TO BOARD"
     // `);     
-    sendRefreshPostsEventToAllClients();
+    notifyNewPost(undefined, Number(user) === 77);
     return;
 };
 
@@ -250,7 +250,7 @@ async function insertImageDirect(image, user) {
     // time: ${funcTime} 
     // "INSERTED IMAGE DIRECTLY TO BOARD"
     // `);     
-    sendRefreshPostsEventToAllClients();
+    notifyNewPost(undefined, Number(user) === 77);
     return;
 };
 
@@ -302,7 +302,7 @@ async function sendPostToPhotobot(mode, post, messageUi, settings) {
         else sendPhotobotIsPaintingApaintingToAllClients();
         const photo = await photobot.askForPhoto(mode, post);
         await db.dbInsertPost('', 76, JSON.stringify(photo));
-        sendRefreshPostsEventToAllClients();
+        notifyNewPost();
     } catch (error) {
         await reportBotError(error, messageUi.photobotError, 76);
     } finally {
@@ -334,7 +334,7 @@ async function sendPostToPhotobotItemPhoto(post, messageUi, settings) {
         else sendPhotobotIsPaintingApaintingToAllClients();
         const photo = await photobot.askForPhoto(mode, post, 1);
         await db.dbInsertPost('', 76, JSON.stringify(photo));
-        sendRefreshPostsEventToAllClients();
+        notifyNewPost();
     } catch (error) {
         await reportBotError(error, messageUi.photobotError, 76);
     } finally {
@@ -359,7 +359,7 @@ async function sendInstructionAsChatbot(instruction) {
             new Promise(resolve => setTimeout(resolve, INSTRUCTION_MIN_TYPING_MS))
         ]);
         await db.dbInsertPost(reply, 75);
-        sendRefreshPostsEventToAllClients();
+        notifyNewPost();
     } catch (error) {
         botErrors.logBotError('instructions', error);
     } finally {
@@ -397,7 +397,7 @@ async function sendPostToChatbot(post, messageUi, settings, sessionId, followUp,
         const chatbotPost = await chatbot.talkToDavid(post, { followUp, postId });
         const result = await db.dbInsertPost(chatbotPost, 75);
         chatFollowUp.recordReply(sessionId, result?.insertId);
-        sendRefreshPostsEventToAllClients();
+        notifyNewPost();
     } catch (error) {
         await reportBotError(error, messageUi.chatbotError, 75);
     } finally {
@@ -413,7 +413,7 @@ async function reportBotError(error, message, user) {
     botErrors.logBotError(user === 75 ? 'chatbot' : 'painter', error);
     try {
         await db.dbInsertPost(message, user);
-        sendRefreshPostsEventToAllClients();
+        notifyNewPost();
     } catch (postError) {
         botErrors.logBotError('error-notification', postError);
     }
@@ -463,6 +463,12 @@ async function createQrToRemoteApp(messageUi) {
     }, time);
     return;
 };
+
+function notifyNewPost(senderSessionId, staffOnly = false) {
+    sendRefreshPostsEventToAllClients();
+    clientEvents.sendEventTo({ type: 'sound', cue: 'postReceived' }, client =>
+        (senderSessionId === undefined || client.sessionId !== senderSessionId) && (!staffOnly || !client.personal));
+}
 
 function sendRefreshPostsEventToAllClients() {
     clientEvents.sendEvents("reloadPosts");

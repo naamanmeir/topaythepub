@@ -6,14 +6,35 @@ const sessionClassMW = require("../module/session/sessionClass");
 const {clientLogger, errorLogger} = require('../module/logger');
 const { randomUUID } = require('node:crypto');
 const forumPresence = require('../module/html/messageBoard/presence');
+const audioClips = require('../module/tools/audioClips');
+const audioLibrary = require('../module/tools/audioLibrary');
 
 let clients = [];
 const personalClients = new Set();
-const personalEvents = new Set(['reloadItems', 'reloadPosts', 'reloadPostsNoScroll', 'uiConfig', 'refresh', 'messagesChanged']);
+const personalEvents = new Set(['reloadItems', 'reloadPosts', 'reloadPostsNoScroll', 'uiConfig', 'refresh', 'messagesChanged', 'soundConfig']);
 let heartbeat;
 let eventStatus = 1;
 
 routerClientEvents.get('/status', sessionClassMW(120), (req, res) => res.json({ clients: clients.length + personalClients.size }));
+
+routerClientEvents.get('/sound-config', sessionClassMW(120), async (req, res, next) => {
+    try { return res.set('Cache-Control', 'no-store').json((await audioLibrary.list()).events); }
+    catch (error) { return next(error); }
+});
+
+routerClientEvents.get('/sound/:id', sessionClassMW(120), async (req, res, next) => {
+    try {
+        const audio = await audioLibrary.read(req.params.id, true);
+        if (!audio) return res.sendStatus(404);
+        return res.set('Cache-Control', 'no-store').type('audio/wav').send(audio);
+    } catch (error) { return next(error); }
+});
+
+routerClientEvents.get('/audio/:id', sessionClassMW(120), (req, res) => {
+    const audio = audioClips.read(req.params.id, `staff:${req.sessionID}`);
+    if (!audio) return res.sendStatus(404);
+    return res.set('Cache-Control', 'no-store').type('audio/wav').send(audio);
+});
 
 routerClientEvents.get('/', sessionClassMW(120), function (req, res) {    
     res.writeHead(200, {

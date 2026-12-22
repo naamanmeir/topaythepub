@@ -174,6 +174,13 @@
                 <p class="hintText">התמונות נשמרות בתיקיית library. אפשר להעביר אותן לתיקייה אחרת אחר כך.</p>
             </details>
 
+            <details class="staff-section" id="mediaAudioSection">
+                <summary>ניהול צלילים והקלטה</summary>
+                <p class="hintText">בחרו צליל לכל פעולה. הקבצים וההקלטות מוגבלים ל-10 שניות.</p>
+                <%- include('./partials/audio-settings'); %>
+                <%- include('./partials/audio-library', { audioPrefix: 'media-audio' }); %>
+            </details>
+
             <dialog class="mediaViewer" id="mediaViewer" aria-labelledby="mediaViewerTitle">
                 <div class="product-image-dialog-header">
                     <h2 id="mediaViewerTitle"></h2>
@@ -272,6 +279,47 @@
                         <span id="broadcastStatus" role="status" aria-live="polite"></span>
                     </div>
                 </form>
+            </details>
+
+            <details class="staff-section" id="audioBroadcastSection">
+                <summary>שליחת הודעת שמע</summary>
+                <%- include('./partials/audio-library', { audioPrefix: 'send-audio', recorderOnly: true }); %>
+                <form id="audioBroadcastForm" class="broadcastForm">
+                    <label for="audioBroadcastFile">קובץ שמע מהספרייה</label>
+                    <div class="audioSelectRow">
+                        <select id="audioBroadcastFile" required></select>
+                        <button type="button" class="audioPreviewButton" id="audioBroadcastPlay" aria-label="השמעת קובץ השמע שנבחר" disabled>▶</button>
+                    </div>
+                    <audio id="audioBroadcastPreview" controls preload="none" hidden></audio>
+                    <fieldset class="broadcastAudience">
+                        <legend>אופן השליחה</legend>
+                        <label><input type="radio" name="audioDelivery" value="live" checked> ניגון חי במסופים מחוברים</label>
+                        <label><input type="radio" name="audioDelivery" value="saved"> שמירה למשתמשי האפליקציה האישית</label>
+                    </fieldset>
+                    <fieldset class="broadcastAudience">
+                        <legend>נמענים</legend>
+                        <label><input type="radio" name="audioAudience" value="all" checked> כולם</label>
+                        <label><input type="radio" name="audioAudience" value="selected"> בחירה ידנית</label>
+                    </fieldset>
+                    <div id="audioBroadcastPicker" class="broadcastPicker" hidden>
+                        <div class="row">
+                            <button type="button" id="audioRecipientsRefresh">רענון רשימה</button>
+                            <button type="button" id="audioRecipientsAll">בחר הכל</button>
+                            <button type="button" id="audioRecipientsNone">נקה בחירה</button>
+                        </div>
+                        <ul id="audioRecipients" class="broadcastTargets"></ul>
+                    </div>
+                    <div class="row">
+                        <button type="submit" class="green" id="audioBroadcastSend">שליחת שמע</button>
+                        <span id="audioBroadcastStatus" role="status" aria-live="polite"></span>
+                    </div>
+                </form>
+            </details>
+
+            <details class="staff-section" id="audioMessageLibrarySection">
+                <summary>ספריית צלילים והקלטה</summary>
+                <p class="hintText">קבצים והקלטות מוגבלים ל-10 שניות.</p>
+                <%- include('./partials/audio-library', { audioPrefix: 'message-audio' }); %>
             </details>
 
             <details class="staff-section" id="personalAutomationsSection">
@@ -683,6 +731,13 @@
                     <div class="hintText">צבע ודוגמה נשארים גם כשאין תמונה.</div>
                 </details>
 
+                <details class="editorSection staff-section" id="audioDesignSection">
+                    <summary>צלילים והודעות שמע</summary>
+                    <p class="hintText">בחרו צליל לכל פעולה. הקבצים וההקלטות מוגבלים ל-10 שניות.</p>
+                    <%- include('./partials/audio-settings'); %>
+                    <%- include('./partials/audio-library', { audioPrefix: 'design-audio' }); %>
+                </details>
+
                 <div class="editorSection">
                     <button class="green" onclick="saveThemeSelection()">שמירה והחלה</button>
                     <div class="logText" id="themeLog">-</div>
@@ -902,6 +957,8 @@
             <script src="/js/bot-config.js"></script>
             <script src="/js/manage-status.js"></script>
             <script src="/js/broadcast.js"></script>
+            <script src="/js/audio-tone.js"></script>
+            <script src="/js/audio-manager.js"></script>
             <script src="/js/personal-manage.js"></script>
             <script src="/js/personal-tabs.js"></script>
             <script src="/js/manage-tabs.js"></script>
