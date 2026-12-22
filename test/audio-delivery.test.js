@@ -228,6 +228,7 @@ test('managers configure library audio and send saved messages with scoped playb
     const get = (url, session = 'manager') => fetch(origin + url, { redirect: 'manual', headers: { 'x-session': session } });
     try {
         const encoded = wav().toString('base64');
+        assert.equal((await get('/personal/shared/audio-tone.js')).status, 200);
         assert.equal((await post('/manage/audio/upload', { wav: encoded, name: 'Clip' }, 'staff-one')).status, 302);
         assert.equal((await post('/manage/audio/upload', { wav: encoded, name: 'Clip' }, 'manager', 'https://other.invalid')).status, 403);
         const uploaded = await post('/manage/audio/upload', { wav: encoded, name: 'Private clip' });

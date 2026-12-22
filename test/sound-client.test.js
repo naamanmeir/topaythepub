@@ -86,6 +86,15 @@ test('only recognized cues and same-origin clip identifiers are played', () => {
     assert.match(env.clips[0].src, /^\/events\/audio\//);
 });
 
+test('all client pages load the shared tone player before sound playback', () => {
+    for (const page of ['../views/index.ejs', '../views/remoteMessage.ejs', '../public/personal/index.html']) {
+        const html = fs.readFileSync(require.resolve(page), 'utf8');
+        const shared = html.indexOf('/audio-tone.js');
+        const sound = html.indexOf('/sound.js');
+        assert.ok(shared >= 0 && shared < sound, page);
+    }
+});
+
 test('newest configuration wins and saved messages respect mute and playback failures', async () => {
     const requests = [];
     const env = setup(null, '/personal/', () => new Promise(resolve => requests.push(resolve)));

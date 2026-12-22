@@ -224,10 +224,25 @@ test('all audio libraries and interaction settings stay synchronized across mana
     await window.loadAudioManager();
     assert.equal(settings[0].rows.children.length, 5);
     assert.equal(settings[1].rows.children.length, 5);
+    for (const panel of settings) {
+        for (const row of panel.rows.children) {
+            assert.equal(row.children[2].tag, 'button');
+            assert.equal(row.children[0].htmlFor, row.children[1].id);
+            assert.match(row.children[2]['aria-label'], /השמעת צליל/);
+        }
+    }
     const designInteraction = settings[0].rows.children[0].children[1];
     const designPreview = settings[0].rows.children[0].children[2];
     await designPreview.emit('click');
     assert.equal(oscillators[0].frequency.value, 440);
+    designInteraction.value = 'tone:order';
+    designInteraction.emit('change');
+    await designPreview.emit('click');
+    assert.equal(oscillators[1].frequency.value, 660);
+    designInteraction.value = 'tone:message';
+    designInteraction.emit('change');
+    await designPreview.emit('click');
+    assert.equal(oscillators[2].frequency.value, 520);
     designInteraction.value = `file:${files[0].id}`;
     designInteraction.emit('change');
     await designPreview.emit('click');
