@@ -78,6 +78,7 @@ test('background gallery encodes image URLs and escapes filenames', () => {
     const context = {
         document: { getElementById: () => gallery },
         getFilteredBackgroundImages: () => ['img/photobot/a # &.png'],
+        backgroundImages: ['img/photobot/a # &.png'],
         backgroundSelected: '',
         backgroundRandomAll: false,
         backgroundRandomPool: new Set(),

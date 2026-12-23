@@ -106,7 +106,7 @@ router.post('/move', jsonGuard, async (req, res) => {
 
 router.post('/duplicate', jsonGuard, async (req, res) => {
     try {
-        res.status(201).json({ ok: true, image: await library.duplicate(req.body && req.body.path) });
+        res.status(201).json({ ok: true, image: await library.duplicate(req.body && req.body.path, req.body && req.body.folder) });
     } catch (error) {
         fail(res, error);
     }

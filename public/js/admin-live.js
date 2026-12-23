@@ -6,6 +6,14 @@
         const active = document.activeElement;
         return Boolean(active && active.matches('input:not([type="checkbox"]), textarea, select') && active.closest(selector));
     };
+    const refreshPainterPickers = () => {
+        window.refreshVisibleMediaLibrary?.();
+        if (document.getElementById('products')?.style.display === 'block') getItemImagesAsHtml();
+        if (document.getElementById('shopTheme')?.style.display === 'block') {
+            loadBackgroundFolders();
+            loadBackgroundImages();
+        }
+    };
     const refreshers = {
         factsChanged: () => {
             if (!botConfigLoaded || editing('#botFactsList input[type="text"]:not([readonly]), #botFactsList textarea:not([readonly])') || typingIn('#botFactsSection')) return;
@@ -18,11 +26,15 @@
                 && canRefreshDisplayMessages()) loadDisplayMessages(true);
         },
         audioLibraryChanged: () => window.refreshAudioManager?.(),
-        soundConfig: () => window.refreshAudioManager?.()
+        soundConfig: () => window.refreshAudioManager?.(),
+        painterImageCreated: refreshPainterPickers
     };
     const timers = {};
     const source = new EventSource('/events');
-    source.addEventListener('open', () => window.refreshAudioManager?.());
+    source.addEventListener('open', () => {
+        window.refreshAudioManager?.();
+        refreshPainterPickers();
+    });
     source.addEventListener('message', event => {
         let name;
         try { name = JSON.parse(event.data); } catch (error) { return; }

@@ -1,0 +1,22 @@
+<input type="search" class="textbox" id="<%= prefix %>Search" placeholder="חיפוש לפי שם" aria-label="חיפוש תמונות לפי שם" spellcheck="false">
+<% if (typeof folder !== 'undefined' && folder) { %>
+<select id="<%= prefix %>Folder" aria-label="תיקייה"></select>
+<% } %>
+<select id="<%= prefix %>Type" aria-label="סינון לפי סוג תמונה">
+    <option value="">כל סוגי התמונות</option>
+    <option value="jpg">JPEG</option>
+    <option value="png">PNG</option>
+    <option value="webp">WebP</option>
+    <option value="gif">GIF</option>
+    <option value="svg">SVG</option>
+</select>
+<select id="<%= prefix %>Sort" aria-label="מיון תמונות">
+    <option value="original" <%= defaultSort === 'original' ? 'selected' : '' %>>סדר מקורי</option>
+    <option value="date-desc" <%= defaultSort === 'date-desc' ? 'selected' : '' %>>תאריך שינוי: חדשות תחילה</option>
+    <option value="date-asc">תאריך שינוי: ישנות תחילה</option>
+    <option value="name-asc">שם: א–ת</option>
+    <option value="name-desc">שם: ת–א</option>
+    <option value="size-desc">גודל: גדול לקטן</option>
+    <option value="size-asc">גודל: קטן לגדול</option>
+</select>
+<span class="hintText" id="<%= prefix %>Count" role="status" aria-live="polite"></span>

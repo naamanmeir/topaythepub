@@ -1,4 +1,5 @@
 (function () {
+    const sectionOpeners = new WeakMap();
     function label(section) {
         const summary = section.querySelector(':scope > summary');
         const node = summary && Array.from(summary.childNodes).find(n => n.nodeType === 3 && n.textContent.trim());
@@ -35,6 +36,7 @@
             });
             target.open = true;
         }
+        sections.forEach(section => sectionOpeners.set(section, () => show(section)));
         let anchor = sections[0];
         while (anchor.parentElement && anchor.parentElement !== page) anchor = anchor.parentElement;
         page.insertBefore(nav, anchor);
@@ -43,5 +45,9 @@
     }
 
     window.buildManageTabs = buildTabs;
+    window.showManageSection = section => {
+        const show = sectionOpeners.get(section);
+        if (show) show(); else section.open = true;
+    };
     document.querySelectorAll('.page').forEach(buildTabs);
 }());

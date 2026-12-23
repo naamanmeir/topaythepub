@@ -52,6 +52,24 @@ function listBackgroundImages(dirPath) {
     return results;
 }
 
+async function imageMetadata(paths) {
+    const images = [];
+    for (let offset = 0; offset < paths.length; offset += 32) {
+        const batch = paths.slice(offset, offset + 32);
+        const stats = await Promise.all(batch.map(image => fs.promises.stat(path.join(publicDir, ...image.split('/')))
+            .catch(error => {
+                if (error.code === 'ENOENT') return null;
+                throw error;
+            })));
+        batch.forEach((image, index) => {
+            if (stats[index] && stats[index].isFile()) {
+                images.push({ path: image, name: path.basename(image), modified: stats[index].mtimeMs, bytes: stats[index].size });
+            }
+        });
+    }
+    return images;
+}
+
 function listBackgroundFolders() {
     const folders = new Set();
     let hasRootImages = false;
@@ -266,10 +284,10 @@ routerManage.get('/ui-config', (req, res) => {
     res.json(uiConfigStore.getConfig());
 });
 
-routerManage.get('/background-images', (req, res) => {
+routerManage.get('/background-images', async (req, res) => {
     try {
         const images = listBackgroundImages(imgDir).sort();
-        res.json(images);
+        res.set('Cache-Control', 'no-store').json(req.query.metadata === '1' ? await imageMetadata(images) : images);
     } catch (error) {
         console.error('Error listing background images:', error);
         res.status(500).json([]);
@@ -424,11 +442,15 @@ routerManage.post('/message-board/remove-image', async (req, res) => {
     }
 });
 
-routerManage.get('/getItemImgs',(req,res) => {    
-    let itemImgArray = functions.itemImgArray();    
-    let html = getItemImgs.buildHtml(itemImgArray);    
-    res.send(html);
-    return;
+routerManage.get('/getItemImgs', async (req, res) => {
+    try {
+        const paths = functions.itemImgArray().map(filename => `img/items/${filename}`);
+        const images = await imageMetadata(paths);
+        res.set('Cache-Control', 'no-store').send(getItemImgs.buildHtml(images));
+    } catch (error) {
+        console.error('Error listing product images:', error);
+        res.status(500).send('Unable to load product images');
+    }
 });
 
 //---------------------UI FUNCTIONS-----------------------------//

@@ -94,6 +94,11 @@ function navtab(select, buttonEl) {
     }
     if (select === 'chatbot') loadBotConfig();
     if (select === 'media' && window.loadMediaLibrary) window.loadMediaLibrary();
+    if (select === 'products' && typeof getItemImagesAsHtml === 'function') getItemImagesAsHtml();
+    if (select === 'shopTheme' && typeof loadBackgroundImages === 'function') {
+        loadBackgroundFolders();
+        loadBackgroundImages();
+    }
     if (select === 'personalSettings') loadPersonalSettings();
     if ((select === 'shopTheme' || select === 'messages' || select === 'media') && window.loadAudioManager) window.loadAudioManager();
     setManageStatusActive(select === 'manage' || select === 'messages', select !== 'messages');
@@ -888,29 +893,54 @@ function undoProductChange(row, prevState) {
     updateProductRow(row, true);
 }
 
+let productImagePickerRow = null;
+let productImageSources = [];
+
+function filterProductImages(prefix) {
+    const records = productImageSources.map(element => ({
+        name: element.dataset.filename,
+        path: element.dataset.filename,
+        modified: element.dataset.modified ? Number(element.dataset.modified) : null,
+        bytes: element.dataset.bytes ? Number(element.dataset.bytes) : null,
+        element
+    }));
+    const filtered = window.filterAndSortImages(records, window.readImageFilters(prefix));
+    document.getElementById(prefix + 'Count').textContent = filtered.length + ' מתוך ' + records.length + ' תמונות';
+    return filtered.map(image => image.element);
+}
+
+function updateProductImageView() {
+    const visible = filterProductImages('productImages');
+    const visibleSet = new Set(visible);
+    productImageSources.forEach(image => { image.hidden = !visibleSet.has(image); });
+    document.getElementById('imgDiv').append(...visible);
+}
+
 function openProductImagePicker(row) {
     const dialog = document.getElementById("productImageDialog");
     if (dialog.dataset.saving) {
         document.getElementById("productsEditLog").textContent = "עדכון תמונה מתבצע";
         return;
     }
+    productImagePickerRow = row;
     const options = document.getElementById("productImageOptions");
     const error = document.getElementById("productImageError");
     options.replaceChildren();
     error.textContent = "";
-    const images = document.querySelectorAll("#imgDiv .imgSelector");
+    const images = filterProductImages('productDialog');
     if (!images.length) {
-        error.textContent = "אין תמונות זמינות לבחירה";
+        error.textContent = productImageSources.length ? "לא נמצאו תמונות מתאימות" : "אין תמונות זמינות לבחירה";
     }
     images.forEach(source => {
         const button = source.cloneNode(true);
+        button.hidden = false;
         const selected = source.dataset.filename === normalizeImageFilename(row.dataset.image);
         button.classList.toggle("selected", selected);
         button.setAttribute("aria-pressed", String(selected));
         button.addEventListener("click", () => saveProductImage(row, source.dataset.filename, false));
         options.appendChild(button);
     });
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
 }
 
 async function saveProductImage(row, filename, isUndo) {
@@ -1075,9 +1105,20 @@ async function getAllData(scope) {
     };
 };
 
+let productImagesRequest = 0;
+let pendingProductImage = '';
 async function getItemImagesAsHtml(){
-    getRequest('/manage/getItemImgs/', window.parent.displayItemImagesInDiv,null);
-    return;
+    const sequence = ++productImagesRequest;
+    try {
+        const response = await fetch('/manage/getItemImgs/', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const content = await response.text();
+        if (sequence === productImagesRequest) displayItemImagesInDiv(content);
+    } catch (error) {
+        if (sequence !== productImagesRequest) return;
+        console.error('Unable to load product images:', error);
+        document.getElementById('productsLog').textContent = 'לא ניתן לטעון תמונות מוצרים. נסו לפתוח את לשונית המוצרים שוב.';
+    }
 };
 
 function displayItemImagesInDiv(content){    
@@ -1087,11 +1128,36 @@ function displayItemImagesInDiv(content){
     images.forEach(image => {
         image.addEventListener('click', () => setSelectedImage(image, image.dataset.filename));
     });
-    const selected = Array.from(images).find(image => image.dataset.filename === imgSelect) || images[0];
+    const requested = pendingProductImage || imgSelect;
+    const selected = Array.from(images).find(image => image.dataset.filename === requested) || (pendingProductImage ? null : images[0]);
     if (selected) {
+        imgDiv.prepend(selected);
         setSelectedImage(selected, selected.dataset.filename);
+        pendingProductImage = '';
+    } else if (pendingProductImage) {
+        imgSelect = '';
+        updateSelectedImageLabel('');
+        document.getElementById('productsLog').textContent = 'התמונה הועתקה אך אינה מופיעה ברשימת המוצרים. רעננו ונסו שוב.';
+    }
+    productImageSources = Array.from(imgDiv.querySelectorAll('.imgSelector'));
+    updateProductImageView();
+    const dialog = document.getElementById('productImageDialog');
+    if (dialog.open && !dialog.dataset.saving && productImagePickerRow && productImagePickerRow.isConnected) {
+        openProductImagePicker(productImagePickerRow);
     }
     return;
+}
+
+function selectNewProductImage(filename) {
+    pendingProductImage = filename;
+    imgSelect = '';
+    updateSelectedImageLabel('');
+    document.getElementById('productImagesSearch').value = '';
+    document.getElementById('productImagesType').value = '';
+    window.showManageSection(document.querySelector('.addProduct'));
+    document.querySelector('.addProduct .image-pool').open = true;
+    document.getElementById('productsLog').textContent = 'התמונה הועתקה ונבחרה למוצר חדש. אפשר גם לבחור אותה בעריכת מוצר קיים.';
+    navtab('products');
 }
 
 async function getItemsBought() {
@@ -1479,6 +1545,13 @@ function login(name) {
 
 window.addEventListener('load', loadUtiliti, false);
 function loadUtiliti() {
+    for (const prefix of ['productImages', 'productDialog', 'backgroundImages']) {
+        const update = prefix === 'productImages' ? updateProductImageView :
+            prefix === 'productDialog' ? () => { if (productImagePickerRow) openProductImagePicker(productImagePickerRow); } :
+                renderBackgroundGallery;
+        document.getElementById(prefix + 'Search').addEventListener('input', update);
+        for (const suffix of ['Type', 'Sort']) document.getElementById(prefix + suffix).addEventListener('change', update);
+    }
     navtab('products');
     const imageDialog = document.getElementById('productImageDialog');
     document.getElementById('closeProductImageDialog').addEventListener('click', () => imageDialog.close());
@@ -1495,19 +1568,40 @@ function loadUtiliti() {
         imagePreview();
         createProgressBar();
     }, 800);
-    getItemImagesAsHtml();
     loadThemeSelection();
     loadDisplayMessages();
 
 };
 
 let backgroundImages = [];
+let backgroundImageMetadata = new Map();
 let backgroundSelected = '';
 let backgroundRandomPool = new Set();
 let backgroundRandomAll = false;
 let backgroundFolders = [];
 let backgroundFolderAllowList = new Set();
+let backgroundImagesRequest = 0;
+let backgroundFoldersRequest = 0;
 const backgroundRootKey = '__root__';
+
+function selectMediaBackground(path) {
+    const imagePath = 'img/' + path;
+    const folder = getImageFolderKey(imagePath);
+    if (!backgroundImages.includes(imagePath)) backgroundImages.unshift(imagePath);
+    if (!backgroundFolders.includes(folder)) backgroundFolders.push(folder);
+    if (backgroundFolderAllowList.size) backgroundFolderAllowList.add(folder);
+    backgroundSelected = imagePath;
+    document.getElementById('backgroundImagesSearch').value = '';
+    document.getElementById('backgroundImagesType').value = '';
+    backgroundRandomAll = false;
+    document.getElementById('backgroundRandomEnabled').checked = false;
+    document.getElementById('backgroundRandomAll').checked = false;
+    navtab('shopTheme');
+    window.showManageSection(document.getElementById('backgroundImageSection'));
+    renderBackgroundFolderList();
+    renderBackgroundGallery();
+    document.getElementById('themeLog').textContent = 'התמונה נבחרה כרקע. לחצו על שמירה והחלה.';
+}
 
 function loadThemeSelection() {
     const select = document.getElementById("themeSelect");
@@ -1735,20 +1829,26 @@ function attachOpacitySliderHandlers(sliderEl, labelEl) {
     });
 }
 
-function loadBackgroundImages() {
+async function loadBackgroundImages() {
     const gallery = document.getElementById("backgroundGallery");
     if (!gallery) {
         return;
     }
-    getRequest("/manage/background-images", function (response) {
-        try {
-            const data = JSON.parse(response);
-            backgroundImages = Array.isArray(data) ? data : [];
-        } catch (error) {
-            backgroundImages = [];
-        }
+    const sequence = ++backgroundImagesRequest;
+    try {
+        const response = await fetch('/manage/background-images?metadata=1', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (sequence !== backgroundImagesRequest) return;
+        if (!Array.isArray(data)) throw new Error('Invalid background image list');
+        backgroundImages = data.map(image => image.path);
+        backgroundImageMetadata = new Map(data.map(image => [image.path, image]));
         renderBackgroundGallery();
-    }, null);
+    } catch (error) {
+        if (sequence !== backgroundImagesRequest) return;
+        console.error('Unable to load background images:', error);
+        document.getElementById('themeLog').textContent = 'לא ניתן לטעון תמונות רקע.';
+    }
 }
 
 function loadBackgroundFolders() {
@@ -1756,7 +1856,9 @@ function loadBackgroundFolders() {
     if (!list) {
         return;
     }
+    const sequence = ++backgroundFoldersRequest;
     getRequest("/manage/background-folders", function (response) {
+        if (sequence !== backgroundFoldersRequest) return;
         try {
             const data = JSON.parse(response);
             backgroundFolders = Array.isArray(data) ? data : [];
@@ -1849,7 +1951,7 @@ function renderBackgroundGallery() {
         gallery.innerHTML = '<div class="hintText">לא נמצאו תמונות רקע.</div>';
         return;
     }
-    if (backgroundSelected && !filteredImages.includes(backgroundSelected)) {
+    if (backgroundSelected && !backgroundImages.includes(backgroundSelected)) {
         backgroundSelected = '';
     }
     const escapeHtml = value => value.replace(/[&<>"']/g, character => ({
@@ -1879,13 +1981,14 @@ function renderBackgroundGallery() {
 }
 
 function getFilteredBackgroundImages() {
-    if (!backgroundImages.length) {
-        return [];
-    }
-    if (!backgroundFolderAllowList.size || backgroundFolderAllowList.size === backgroundFolders.length) {
-        return backgroundImages.slice();
-    }
-    return backgroundImages.filter((path) => backgroundFolderAllowList.has(getImageFolderKey(path)));
+    const paths = !backgroundFolderAllowList.size || backgroundFolderAllowList.size === backgroundFolders.length
+        ? backgroundImages : backgroundImages.filter(path => backgroundFolderAllowList.has(getImageFolderKey(path)));
+    const records = paths.map(path => backgroundImageMetadata.get(path) || {
+        path, name: path.split('/').pop(), modified: null, bytes: null
+    });
+    const filtered = window.filterAndSortImages(records, window.readImageFilters('backgroundImages'));
+    document.getElementById('backgroundImagesCount').textContent = filtered.length + ' מתוך ' + backgroundImages.length + ' תמונות';
+    return filtered.map(image => image.path);
 }
 
 function getImageFolderKey(path) {

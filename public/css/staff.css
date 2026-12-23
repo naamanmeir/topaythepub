@@ -287,6 +287,7 @@ body.staff-panel {
 .staff-panel .imgDiv .imgSelector, .staff-panel .product-image-options button { min-width: 54px; min-height: 54px; padding: 2px; line-height: 0; }
 .staff-panel .imgSelector img, .staff-panel .product-image-options img { width: 48px; height: 48px; object-fit: cover; border-radius: 2px; }
 .staff-panel .imgDiv .imgSelector.selected, .staff-panel .product-image-options button.selected { border: 2px solid #216f5c; }
+.staff-panel .imgDiv .imgSelector[hidden] { display: none; }
 .staff-panel .product-image-dialog { width: min(520px, calc(100% - 28px)); max-height: min(80vh, 640px); padding: 16px; border: 1px solid #dfe8e1; border-radius: 2px; color: #25352e; background: #fff; }
 .staff-panel .product-image-dialog::backdrop { background: rgba(25, 39, 31, 0.55); }
 .staff-panel .product-image-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }

@@ -353,6 +353,11 @@ images are therefore included through `photobot`. Logic is in
 writes). Images are identified by their path relative to `public/img`.
 The media page has separate image-library and sound-library tabs; image upload
 is a section inside the image-library tab.
+New painter images notify open management pages after saving; the active media,
+product-image and background pickers refresh, and reopening a tab reloads its
+images. From the media viewer, a manager can select an image as a draft shop
+background (which still requires saving the theme), or copy it to `items` for
+use in products without moving or changing the original forum image.
 
 Actions are POST verbs (`upload`, `remove`, `rename`, `move`, `duplicate`,
 `edit`) with paths in the JSON body, so the audit middleware records
@@ -360,6 +365,13 @@ Actions are POST verbs (`upload`, `remove`, `rename`, `move`, `duplicate`,
 validated with sharp (JPEG, PNG, WebP, GIF; 20 MB, 40 MP). Edits (rotate, flip,
 trim, crop, resize, brightness, saturation, grayscale) work on a copy or replace
 the original; animated images are not editable.
+`duplicate` optionally accepts a destination folder; without one it continues
+to create the copy beside the original.
+The media library, product image pickers and background picker support filename
+and file-type filters plus ascending and descending name, modification-date and
+file-size sorting. Filtering only changes the visible list, not saved image or
+background selections. The background-image endpoint retains its path-only
+response by default and supplies metadata when `metadata=1`.
 
 Usage is detected from products, board posts, the `ui-config.json` backgrounds
 and text references in `public/css`, `public/js` and `views`. Rename and move

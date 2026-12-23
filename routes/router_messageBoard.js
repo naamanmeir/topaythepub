@@ -228,6 +228,7 @@ async function sendPostToPhotobot(mode, post, messageUi, settings) {
         if (mode == 1) sendPhotobotIsPaintingToAllClients();
         else sendPhotobotIsPaintingApaintingToAllClients();
         const photo = await photobot.askForPhoto(mode, post);
+        adminEvents.notify('painterImageCreated');
         await db.dbInsertPost('', 76, JSON.stringify(photo));
         notifyNewPost();
     } catch (error) {
@@ -260,6 +261,7 @@ async function sendPostToPhotobotItemPhoto(post, messageUi, settings) {
         if (mode == 1) sendPhotobotIsPaintingToAllClients();
         else sendPhotobotIsPaintingApaintingToAllClients();
         const photo = await photobot.askForPhoto(mode, post, 1);
+        adminEvents.notify('painterImageCreated');
         await db.dbInsertPost('', 76, JSON.stringify(photo));
         notifyNewPost();
     } catch (error) {

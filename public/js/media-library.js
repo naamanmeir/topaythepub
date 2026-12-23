@@ -14,6 +14,8 @@
     let folders = [];
     let view = [];
     let viewerIndex = -1;
+    let loadSequence = 0;
+    let refreshPending = false;
     const selected = new Set();
 
     // Editor state: `current` is the image being edited, `workingCopy` is true once edits go to a copy.
@@ -61,14 +63,10 @@
     }
 
     function applyView() {
-        const term = $('mediaSearch').value.trim().toLowerCase();
         const folder = $('mediaFolder').value;
-        const sort = $('mediaSort').value;
-        view = images.filter(image => (!folder || image.path.startsWith(folder + '/')) &&
-            (!term || image.name.toLowerCase().includes(term)));
-        if (sort === 'old') view.sort((a, b) => a.modified.localeCompare(b.modified));
-        else if (sort === 'name') view.sort((a, b) => a.name.localeCompare(b.name));
-        else if (sort === 'size') view.sort((a, b) => b.bytes - a.bytes);
+        const candidates = images.filter(image => !folder || image.path.startsWith(folder + '/'))
+            .map(image => ({ ...image, modified: Date.parse(image.modified), source: image }));
+        view = window.filterAndSortImages(candidates, window.readImageFilters('media')).map(image => image.source);
         $('mediaCount').textContent = view.length + ' מתוך ' + images.length + ' תמונות';
         render();
     }
@@ -131,8 +129,11 @@
     }
 
     async function load(keepMessage) {
+        const sequence = ++loadSequence;
+        if (!keepMessage) say('טוען תמונות...');
         try {
             const data = await request('/manage/media');
+            if (sequence !== loadSequence) return;
             images = data.images;
             folders = data.folders;
             const known = new Set(images.map(image => image.path));
@@ -141,6 +142,7 @@
             applyView();
             if (!keepMessage) say('');
         } catch (error) {
+            if (sequence !== loadSequence) return;
             say(error.message, true);
         }
     }
@@ -217,6 +219,25 @@
         'התמונה הועברה'));
     $('mediaViewerDuplicate').addEventListener('click', () => viewerAction(
         () => request('/manage/media/duplicate', { path: currentImage().path }).then(data => data.image), 'התמונה שוכפלה'));
+    $('mediaUseBackground').addEventListener('click', () => {
+        selectMediaBackground(currentImage().path);
+        $('mediaViewer').close();
+    });
+    $('mediaCopyProduct').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const image = currentImage();
+        button.disabled = true;
+        $('mediaViewerError').textContent = '';
+        try {
+            const result = await request('/manage/media/duplicate', { path: image.path, folder: 'items' });
+            $('mediaViewer').close();
+            selectNewProductImage(result.image.path.slice('items/'.length));
+        } catch (error) {
+            $('mediaViewerError').textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
     $('mediaViewerDelete').addEventListener('click', async () => {
         const image = currentImage();
         if (!confirm('למחוק את ' + image.name + '?')) return;
@@ -274,7 +295,8 @@
         say('נמחקו ' + removed + (failed.length ? ' · נכשלו: ' + failed.join(' | ') : ''), failed.length > 0);
         await load(true);
     });
-    for (const id of ['mediaSearch', 'mediaFolder', 'mediaSort']) $(id).addEventListener('input', applyView);
+    $('mediaSearch').addEventListener('input', applyView);
+    for (const id of ['mediaFolder', 'mediaType', 'mediaSort']) $(id).addEventListener('change', applyView);
     $('mediaRefreshButton').addEventListener('click', () => load());
     $('mediaUploadButton').addEventListener('click', () => $('mediaFile').click());
     $('mediaFile').addEventListener('change', async () => {
@@ -409,4 +431,18 @@
     });
 
     window.loadMediaLibrary = () => load();
+    window.refreshVisibleMediaLibrary = () => {
+        if ($('media').style.display !== 'block') return;
+        if ($('mediaViewer').open || $('mediaEditor').open) {
+            refreshPending = true;
+            return;
+        }
+        refreshPending = false;
+        load();
+    };
+    for (const id of ['mediaViewer', 'mediaEditor']) {
+        $(id).addEventListener('close', () => {
+            if (refreshPending) window.refreshVisibleMediaLibrary();
+        });
+    }
 }());

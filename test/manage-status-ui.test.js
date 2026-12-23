@@ -138,7 +138,9 @@ test('data is the first management subtab without changing the default or rebuil
     context.window.buildManageTabs(page);
     assert.deepEqual(page.nav.children.map(button => button.textContent), ['נתונים', 'מסופים וחיבורים']);
     assert.equal(page.nav.children[1].classList.values.has('is-active'), true);
-    page.nav.children[0].click();
+    context.window.showManageSection(page.sections[0]);
+    assert.equal(page.sections[0].open, true);
+    assert.equal(page.nav.children[0].classList.values.has('is-active'), true);
     context.window.buildManageTabs(page);
     assert.equal(page.nav.children[0].classList.values.has('is-active'), true);
 });

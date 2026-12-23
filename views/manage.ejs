@@ -82,6 +82,9 @@
                     <h2 id="productImageDialogTitle">בחירת תמונה</h2>
                     <button type="button" id="closeProductImageDialog">סגירה</button>
                 </div>
+                <div class="mediaToolbar">
+                    <%- include('./partials/image-filters', { prefix: 'productDialog', defaultSort: 'original' }); %>
+                </div>
                 <div class="product-image-options" id="productImageOptions"></div>
                 <p class="product-image-error" id="productImageError" role="alert"></p>
             </dialog>
@@ -98,6 +101,9 @@
                         pattern="\d{4}" required spellcheck="false" placeholder=" הכנס מחיר  ">
                     <details class="image-pool">
                         <summary>בחירת תמונה</summary>
+                        <div class="mediaToolbar">
+                            <%- include('./partials/image-filters', { prefix: 'productImages', defaultSort: 'original' }); %>
+                        </div>
                         <div class="imgDiv row" id="imgDiv"></div>
                     </details>
                     <div class="selectedImageLabel" id="selectedImageLabel">תמונה נבחרת: -</div>
@@ -148,16 +154,8 @@
                     <p class="hintText">התמונות נשמרות בתיקיית library. אפשר להעביר אותן לתיקייה אחרת אחר כך.</p>
                 </details>
                 <div class="mediaToolbar">
-                    <input type="search" class="textbox" id="mediaSearch" placeholder="חיפוש לפי שם" spellcheck="false">
-                    <select id="mediaFolder" aria-label="תיקייה"></select>
-                    <select id="mediaSort" aria-label="מיון">
-                        <option value="new">החדשות ראשונות</option>
-                        <option value="old">הישנות ראשונות</option>
-                        <option value="name">לפי שם</option>
-                        <option value="size">לפי גודל</option>
-                    </select>
+                    <%- include('./partials/image-filters', { prefix: 'media', defaultSort: 'date-desc', folder: true }); %>
                     <button type="button" class="outline" id="mediaRefreshButton">רענן</button>
-                    <span class="hintText" id="mediaCount"></span>
                 </div>
                 <div class="mediaSelectionBar" id="mediaSelectionBar" hidden>
                     <span id="mediaSelectedCount"></span>
@@ -201,6 +199,10 @@
                     <button type="button" id="mediaViewerDuplicate">שכפל</button>
                     <button type="button" id="mediaViewerEdit">עריכה</button>
                     <button type="button" id="mediaViewerDelete">מחק</button>
+                </div>
+                <div class="mediaTools">
+                    <button type="button" id="mediaUseBackground">בחירה כרקע לחנות</button>
+                    <button type="button" id="mediaCopyProduct">העתקה לתמונות מוצרים</button>
                 </div>
                 <p class="product-image-error" id="mediaViewerError" role="alert"></p>
             </dialog>
@@ -667,7 +669,7 @@
                     </div>
                 </details>
 
-                <details class="editorSection staff-section">
+                <details class="editorSection staff-section" id="backgroundImageSection">
                     <summary>רקע תמונה</summary>
                     <div class="row">
                         <label class="toggleGroup">
@@ -690,6 +692,9 @@
                     </div>
                     <div class="backgroundFolderList" id="backgroundFolderList"></div>
                     <div class="hintText">בחר תמונה ראשית ולסמן מאגר לרנדום.</div>
+                    <div class="mediaToolbar">
+                        <%- include('./partials/image-filters', { prefix: 'backgroundImages', defaultSort: 'original' }); %>
+                    </div>
                     <div class="backgroundGallery" id="backgroundGallery"></div>
                 </details>
 
@@ -956,6 +961,7 @@
             <script src="/js/personal-tabs.js"></script>
             <script src="/js/manage-tabs.js"></script>
             <script src="/js/personal-automations.js"></script>
+            <script src="/js/image-filters.js"></script>
             <script src="/js/media-library.js"></script>
             <script src="/js/script-manage.js"></script>
             <script src="/js/admin-live.js"></script>

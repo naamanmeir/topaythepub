@@ -537,7 +537,7 @@ test('manager event stream refreshes audio changes and reconnects', () => {
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/admin-live.js'), 'utf8'), {
         window: { EventSource, refreshAudioManager: () => { refreshes++; } },
         EventSource,
-        document: { querySelector: () => null, activeElement: null },
+        document: { querySelector: () => null, getElementById: () => null, activeElement: null },
         setTimeout: callback => { timers.push(callback); return timers.length; },
         clearTimeout() {},
         console

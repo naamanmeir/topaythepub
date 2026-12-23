@@ -108,11 +108,21 @@ async function collect(directory, prefix, items) {
 }
 
 async function list() {
-    const used = await lazyReferences().usage();
+    const [used, collected] = await Promise.all([
+        lazyReferences().usage(),
+        Promise.all(folders.map(folder => collect(path.join(imageRoot, folder), folder + '/', [])))
+    ]);
+    const paths = collected.flat();
     const items = [];
-    for (const folder of folders) {
-        for (const rel of await collect(path.join(imageRoot, folder), folder + '/', [])) {
-            const stat = await fs.lstat(path.join(imageRoot, ...rel.split('/'))).catch(() => null);
+    for (let offset = 0; offset < paths.length; offset += 32) {
+        const batch = paths.slice(offset, offset + 32);
+        const stats = await Promise.all(batch.map(rel => fs.lstat(path.join(imageRoot, ...rel.split('/')))
+            .catch(error => {
+                if (error.code === 'ENOENT') return null;
+                throw error;
+            })));
+        for (const [index, rel] of batch.entries()) {
+            const stat = stats[index];
             if (!stat) continue;
             items.push({
                 path: rel, name: rel.split('/').pop(), folder: rel.split('/').slice(0, -1).join('/'),
@@ -164,12 +174,14 @@ async function remove(rel, force = false) {
     if (references.total(usage)) await references.apply(rel, null);
 }
 
-async function duplicate(rel) {
+async function duplicate(rel, folder) {
     const entry = parse(rel);
+    if (folder !== undefined && !folders.includes(folder)) throw new MediaError(400, 'invalid_folder');
     const buffer = await read(entry);
     const { extension } = await inspect(buffer);
-    const copy = await writeNew(path.dirname(entry.full), buffer, extension, baseName(entry.name) + '-copy');
-    const copyRel = [...entry.parts.slice(0, -1), copy].join('/');
+    const directory = folder === undefined ? path.dirname(entry.full) : path.join(imageRoot, folder);
+    const copy = await writeNew(directory, buffer, extension, baseName(entry.name) + '-copy');
+    const copyRel = folder === undefined ? [...entry.parts.slice(0, -1), copy].join('/') : `${folder}/${copy}`;
     return { path: copyRel, url: urlFor(copyRel) };
 }
 

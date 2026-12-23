@@ -247,6 +247,10 @@ test('failed and busy chatbot requests do not renew follow-up windows', async ()
 for (const route of ['local']) {
     test(`${route} board handles picture, painting and product commands`, async () => {
         calls.length = 0;
+        let imageEvents = 0;
+        require('../module/tools/adminEvents').onChange(name => {
+            if (name === 'painterImageCreated') imageEvents++;
+        });
         const presence = require('../module/html/messageBoard/presence');
         const original = presence.setBotTyping;
         const painterModes = [];
@@ -262,6 +266,7 @@ for (const route of ['local']) {
             presence.setBotTyping = original;
         }
         assert.deepEqual(painterModes, [1, 2, 2]);
+        assert.equal(imageEvents, 3);
         assert.deepEqual(calls, [
             ['image', 1, 'חתול', undefined],
             ['image', 2, 'כלב', undefined],
