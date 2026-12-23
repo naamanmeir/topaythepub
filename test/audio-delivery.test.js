@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const express = require('express');
 
 function mock(relativePath, exports) {
@@ -27,7 +28,6 @@ const sessions = new Map([
     ['manager', { userid: 'manager', userclass: 50 }],
     ['staff-one', { userid: 'staff', userclass: 100 }],
     ['staff-two', { userid: 'staff', userclass: 100 }],
-    ['remote-one', { userid: 'staff', userclass: 120 }],
     ['personal-one', { personalClientId: 7, personalLastActivity: Date.now(), cookie: {} }]
 ]);
 
@@ -68,7 +68,7 @@ test('manager audio targets valid personal and kiosk sessions and audits the req
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const controllers = Array.from({ length: 4 }, () => new AbortController());
+    const controllers = Array.from({ length: 3 }, () => new AbortController());
     const readEvent = async reader => {
         const decoder = new TextDecoder();
         let text = '';
@@ -90,13 +90,12 @@ test('manager audio targets valid personal and kiosk sessions and audits the req
         const streams = await Promise.all([
             fetch(origin + '/events?channel=shop', { headers: { 'x-session': 'staff-one', referer: origin + '/app' }, signal: controllers[0].signal }),
             fetch(origin + '/events?channel=shop', { headers: { 'x-session': 'staff-two', referer: origin + '/app' }, signal: controllers[1].signal }),
-            fetch(origin + '/personal/api/events', { headers: { 'x-session': 'personal-one' }, signal: controllers[2].signal }),
-            fetch(origin + '/events', { headers: { 'x-session': 'remote-one', referer: origin + '/remoteMboard/' }, signal: controllers[3].signal })
+            fetch(origin + '/personal/api/events', { headers: { 'x-session': 'personal-one' }, signal: controllers[2].signal })
         ]);
         const readers = streams.map(response => response.body.getReader());
         await Promise.all(readers.map(reader => reader.read()));
         const recipients = (await (await fetch(origin + '/manage/status/audio/recipients')).json()).recipients;
-        assert.equal(recipients.length, 4);
+        assert.equal(recipients.length, 3);
         assert.ok(recipients.every(recipient => !('sessionId' in recipient)));
         const denied = await fetch(origin + '/manage/status/audio', {
             method: 'POST', redirect: 'manual',
@@ -105,17 +104,16 @@ test('manager audio targets valid personal and kiosk sessions and audits the req
         });
         assert.equal(denied.status, 302);
         const connected = events.getConnectedClients();
-        const selected = connected.filter(client => ['staff-one', 'personal-one', 'remote-one'].includes(client.sessionId)).map(client => client.id);
+        const selected = connected.filter(client => ['staff-one', 'personal-one'].includes(client.sessionId)).map(client => client.id);
         const post = (body, requestOrigin = origin) => fetch(origin + '/manage/status/audio', {
             method: 'POST', headers: { origin: requestOrigin, 'content-type': 'application/json' }, body: JSON.stringify(body)
         });
         const encoded = wav().toString('base64');
         const response = await post({ audience: 'selected', ids: selected, wav: encoded });
-        assert.deepEqual(await response.json(), { sent: 3 });
-        const [staffEvent, personalEvent, remoteEvent] = await Promise.all([readEvent(readers[0]), readEvent(readers[2]), readEvent(readers[3])]);
+        assert.deepEqual(await response.json(), { sent: 2 });
+        const [staffEvent, personalEvent] = await Promise.all([readEvent(readers[0]), readEvent(readers[2])]);
         assert.equal(staffEvent.type, 'sound');
         assert.equal(personalEvent.clip, staffEvent.clip);
-        assert.equal(remoteEvent.clip, staffEvent.clip);
         events.sendEventTo({ type: 'test-marker' }, client => client.sessionId === 'staff-two');
         assert.equal((await readEvent(readers[1])).type, 'test-marker');
         const staffClip = await fetch(origin + '/events/audio/' + staffEvent.clip, { headers: { 'x-session': 'staff-one' } });
@@ -124,12 +122,11 @@ test('manager audio targets valid personal and kiosk sessions and audits the req
         assert.deepEqual(Buffer.from(await staffClip.arrayBuffer()), wav());
         assert.equal((await fetch(origin + '/events/audio/' + staffEvent.clip, { headers: { 'x-session': 'staff-two' } })).status, 404);
         assert.equal((await fetch(origin + '/personal/api/audio/' + staffEvent.clip, { headers: { 'x-session': 'personal-one' } })).status, 200);
-        assert.equal((await fetch(origin + '/events/audio/' + staffEvent.clip, { headers: { 'x-session': 'remote-one' } })).status, 200);
         const personalSession = sessions.get('personal-one');
         sessions.delete('personal-one');
         assert.equal((await fetch(origin + '/personal/api/audio/' + staffEvent.clip, { headers: { 'x-session': 'personal-one' } })).status, 401);
-        assert.deepEqual(await (await post({ audience: 'loggedIn', cue: 'message' })).json(), { sent: 3 });
-        const cues = await Promise.all([readEvent(readers[0]), readEvent(readers[1]), readEvent(readers[3])]);
+        assert.deepEqual(await (await post({ audience: 'loggedIn', cue: 'message' })).json(), { sent: 2 });
+        const cues = await Promise.all([readEvent(readers[0]), readEvent(readers[1])]);
         assert.ok(cues.every(event => event.type === 'sound' && event.cue === 'message'));
         events.sendEventTo({ type: 'test-marker' }, client => client.sessionId === 'personal-one');
         assert.equal((await readEvent(readers[2])).type, 'test-marker');
@@ -155,7 +152,8 @@ test('managers configure library audio and send saved messages with scoped playb
     const libraryDirectory = path.join(directory, 'library');
     const library = require('../module/tools/audioLibrary');
     const originalLibrary = { list: library.list, add: library.add, saveEvents: library.saveEvents,
-        read: library.read, readSaved: library.readSaved, rename: library.rename, reorder: library.reorder, archive: library.archive };
+        read: library.read, readSaved: library.readSaved, rename: library.rename, reorder: library.reorder, archive: library.archive,
+        organize: library.organize };
     Object.assign(library, library.createAudioLibrary(libraryDirectory));
     const db = require('../module/database/db');
     const originalDb = { ...db };
@@ -229,6 +227,9 @@ test('managers configure library audio and send saved messages with scoped playb
     try {
         const encoded = wav().toString('base64');
         assert.equal((await get('/personal/shared/audio-tone.js')).status, 200);
+        assert.equal((await post('/manage/audio/organize', {}, 'staff-one')).status, 302);
+        assert.equal((await post('/manage/audio/organize', {}, 'manager', 'https://other.invalid')).status, 403);
+        assert.deepEqual(await (await post('/manage/audio/organize', {})).json(), { organized: 0 });
         assert.equal((await post('/manage/audio/upload', { wav: encoded, name: 'Clip' }, 'staff-one')).status, 302);
         assert.equal((await post('/manage/audio/upload', { wav: encoded, name: 'Clip' }, 'manager', 'https://other.invalid')).status, 403);
         const uploaded = await post('/manage/audio/upload', { wav: encoded, name: 'Private clip' });
@@ -303,6 +304,25 @@ test('managers configure library audio and send saved messages with scoped playb
         assert.equal(libraryNotifications.length, 5);
         assert.ok(libraryNotifications.every(notification => notification.manager && notification.admin &&
             !notification.staff && !notification.personal && !notification.unknown));
+        const encodedMp3 = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
+            'sine=duration=1', '-f', 'mp3', 'pipe:1']);
+        assert.equal(encodedMp3.status, 0, String(encodedMp3.stderr));
+        const rawPost = (session = 'manager', requestOrigin = origin, body = encodedMp3.stdout) => fetch(origin + '/manage/audio/upload', {
+            method: 'POST', redirect: 'manual',
+            headers: { origin: requestOrigin, 'content-type': 'application/octet-stream',
+                'x-audio-name': encodeURIComponent('Raw upload'), 'x-session': session },
+            body
+        });
+        assert.equal((await rawPost('staff-one')).status, 302);
+        assert.equal((await rawPost('manager', 'https://other.invalid')).status, 403);
+        assert.equal((await rawPost('manager', origin, Buffer.from('not audio'))).status, 400);
+        const converted = await rawPost();
+        assert.equal(converted.status, 201);
+        const convertedFile = (await converted.json()).file;
+        const convertedAudio = await get(`/manage/audio/file/${convertedFile.id}`);
+        assert.equal(convertedAudio.headers.get('content-type'), 'audio/wav');
+        assert.equal(Buffer.from(await convertedAudio.arrayBuffer()).readUInt32LE(24), 16000);
+        assert.equal(libraryNotifications.length, 6);
         const records = (await log.list()).entries;
         const actions = records.filter(entry => entry.action.startsWith('/manage/audio') || entry.action === '/manage/status/audio');
         assert.ok(actions.some(entry => entry.action === '/manage/audio/upload'));
@@ -311,11 +331,13 @@ test('managers configure library audio and send saved messages with scoped playb
         assert.ok(actions.some(entry => entry.action === '/manage/audio/delete'));
         assert.ok(actions.some(entry => entry.action === '/manage/audio/rename'));
         assert.ok(actions.some(entry => entry.action === '/manage/audio/order'));
+        assert.ok(actions.some(entry => entry.action === '/manage/audio/organize'));
         assert.ok(!JSON.stringify(actions).includes(encoded));
         assert.ok(!JSON.stringify(actions).includes('Private clip'));
         assert.ok(!JSON.stringify(actions).includes(requestId));
         assert.ok(!JSON.stringify(actions).includes(id));
         assert.ok(!JSON.stringify(actions).includes('New name'));
+        assert.ok(!JSON.stringify(actions).includes('Raw upload'));
     } finally {
         sessions.delete('personal-two');
         Object.assign(library, originalLibrary);

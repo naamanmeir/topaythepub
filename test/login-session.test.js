@@ -25,8 +25,6 @@ require.cache[storePath] = {
     }
 };
 
-let temporaryPasswordValid = true;
-let removedTokens = 0;
 let failAuthentication = false;
 const db = {
     dbInitSchema: async () => {},
@@ -34,15 +32,12 @@ const db = {
     userLogin: async (user, password) => {
         if (failAuthentication) throw new Error('authentication database unavailable');
         if (user === 'missing') return [0];
-        if (password !== 'valid' || (user === 'temporary' && !temporaryPasswordValid)) return [1];
+        if (password !== 'valid') return [1];
         return [2];
     },
-    getUserClassByName: async user => user === 'remote' || user === 'temporary' ? 120 : 50,
+    getUserClassByName: async user => user === 'remote' ? 120 : 50,
     storeSession: async () => 1,
     removeSession: async () => {},
-    dbFindToken: async token => token === 'valid-token',
-    dbRemoveToken: async () => { removedTokens++; },
-    dbDeletePostByUsername: async () => {},
     dbPersonalClient: async id => id === 1 ? { id, name: 'Alice', nick: 'Alice', balance: 0 } : null,
     dbPersonalSettings: async () => ({ settings: require('../module/tools/personalSettings').defaults, sessionVersion: 0 }),
     dbPersonalProfile: async () => ({ sessionVersion: 0, allowedProducts: null }),
@@ -55,7 +50,7 @@ const db = {
 };
 for (const [modulePath, exports] of [
     ['../module/database/db.js', db],
-    ['../module/tools/startupClean.js', {}]
+    ['../module/tools/portConfig', { getConfig: () => ({ mainPort: 0, agentPort: 3091 }) }]
 ]) {
     const filename = require.resolve(modulePath);
     require.cache[filename] = { id: filename, filename, loaded: true, exports };
@@ -64,10 +59,6 @@ process.env.APP_PORT = '0';
 process.env.APP_MODE = 'production';
 process.env.ACCESS_TOKEN_SECRET = 'login-test-secret';
 process.env.SESSION_NAME = 'login-test-session';
-process.env.TEMP_BOARD_USER = 'temporary';
-process.env.TEMP_BOARD_PASS = 'valid';
-process.env.TEMP_MASOF_USER = 'staff';
-process.env.TEMP_MASOF_PASS = 'valid';
 
 let server;
 const listen = express.application.listen;
@@ -81,7 +72,7 @@ try {
     express.application.listen = listen;
 }
 
-test('login, protected routes, temporary links, and logout use the current valid session', async () => {
+test('login, protected routes, and logout use the current valid session', async () => {
     if (!server.listening) await new Promise(resolve => server.once('listening', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     const request = (url, options = {}) => fetch(base + url, { redirect: 'manual', ...options });
@@ -101,7 +92,7 @@ test('login, protected routes, temporary links, and logout use the current valid
     try {
         assert.equal((await request('/')).status, 200);
         assert.equal((await request('/login')).status, 200);
-        for (const path of ['/manage', '/manage/nested', '/app', '/client/userLogin', '/remoteMboard/', '/events/status', '/js/script_main.js']) {
+        for (const path of ['/manage', '/manage/nested', '/app', '/client/userLogin', '/events/status', '/js/script_main.js']) {
             redirect(await request(path), '/login');
         }
         redirect(await request('/manage', { headers: { cookie: `${process.env.SESSION_NAME}=invalid` } }), '/login');
@@ -114,7 +105,7 @@ test('login, protected routes, temporary links, and logout use the current valid
             nullClass: { userid: 'staff', userclass: null },
             badClass: { userid: 'staff', userclass: 'invalid' },
             negativeClass: { userid: 'staff', userclass: -1 },
-            excessiveClass: { userid: 'staff', userclass: 121 }
+            excessiveClass: { userid: 'staff', userclass: 101 }
         })) {
             const cookie = await seedSession(id, data);
             redirect(await request('/manage/deep', { headers: { cookie } }), '/login');
@@ -197,27 +188,19 @@ test('login, protected routes, temporary links, and logout use the current valid
         redirect(await request('/logout', { headers: { cookie } }), '/login');
         redirect(await request('/manage', { headers: { cookie } }), '/login');
 
-        const remoteLogin = await postLogin({ username: 'remote', password: 'valid' });
-        redirect(remoteLogin, '/remoteMboard/');
-        const remoteCookie = remoteLogin.headers.get('set-cookie').split(';')[0];
-        redirect(await request('/', { headers: { cookie: remoteCookie } }), '/remoteMboard/');
-        redirect(await request('/manage/subpage', { headers: { cookie: remoteCookie } }), '/');
-        assert.equal((await request('/remoteMboard/', { headers: { cookie: remoteCookie } })).status, 200);
-
-        for (const path of ['/tempLogin', '/tempLoginToApp']) {
-            assert.equal((await request(path)).status, 400);
-            assert.equal((await request(path + '?token=invalid')).status, 400);
+        redirect(await postLogin({ username: 'remote', password: 'valid' }), '/login');
+        const remoteCookie = await seedSession('former-remote', { userid: 'remote', userclass: 120 });
+        assert.equal((await request('/', { headers: { cookie: remoteCookie } })).status, 200);
+        redirect(await request('/events/status', { headers: { cookie: remoteCookie } }), '/login');
+        for (const removed of ['/remoteMboard/', '/remoteMboard/reloadPosts/', '/tempLogin', '/tempLoginToApp']) {
+            assert.equal((await request(removed + '?token=valid-token')).status, 404);
         }
-        temporaryPasswordValid = false;
-        redirect(await request('/tempLogin?token=valid-token'), '/login?message=password%20invalid');
-        assert.equal(removedTokens, 0);
-        temporaryPasswordValid = true;
-        redirect(await request('/tempLogin?token=valid-token'), '/remoteMboard/');
-        redirect(await request('/tempLoginToApp?token=valid-token'), '/app');
-        assert.equal(removedTokens, 2);
-        process.env.TEMP_BOARD_PASS = '';
-        redirect(await request('/tempLogin?token=valid-token'), '/login');
-        assert.equal(removedTokens, 2);
+        const validCookie = await seedSession('active-staff', { userid: 'staff', userclass: 100 });
+        for (const action of ['insertPost', 'insertImage', 'pinPost', 'deletePost', 'presence/typing']) {
+            assert.equal((await request('/remoteMboard/' + action, {
+                method: 'POST', headers: { cookie: validCookie, 'content-type': 'application/json' }, body: '{}'
+            })).status, 404);
+        }
         const { entries } = await audit.list();
         assert.ok(entries.some(entry => entry.action === '/secretadminpanel/restart' && entry.status === 503 && entry.actor.staff === 'admin'));
         assert.ok(entries.some(entry => entry.action === '/login' && entry.outcome === 'authenticated' && entry.actor.staff === 'staff'));

@@ -3,7 +3,7 @@ function hasValidSession(session) {
     const userclass = session.userclass;
     if (typeof userclass !== 'number' && (typeof userclass !== 'string' || !userclass.trim())) return false;
     const value = Number(userclass);
-    return Number.isInteger(value) && value >= 0 && value <= 120;
+    return Number.isInteger(value) && value >= 0 && value <= 100;
 }
 
 function sessionClass(limit) {

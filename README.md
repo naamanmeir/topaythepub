@@ -12,6 +12,19 @@ line read
 
 Requires Node.js 22 or newer.
 
+## Application ports
+
+`npm start` uses the main port (`APP_PORT`, default 3000). Agents use
+`npm run start:agent`, which listens only on localhost using `APP_AGENT_PORT`
+(default 3091). Configure both in **Admin > Ports**; saved settings override
+the environment defaults and apply the next time each instance starts. The
+settings are local to this installation in `config/ports.json`. An occupied
+port must be freed or changed; the app does not stop other processes.
+
+A separate port does **not** isolate the database, sessions, files, scheduled
+jobs or external services. Use isolated test resources before starting the
+agent server or testing mutations. Automated tests should use `listen(0)`.
+
 ## Project specification
 
 See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for a code-derived overview of the
@@ -39,8 +52,8 @@ using Share > Add to Home Screen. An internet connection is required.
 Name selection is not identity verification: anyone can choose another person's
 name, place orders, view their order history, change their nickname and delete
 their last order. Personal users also have full access to the shared forum,
-including posting, pinning and deleting posts. Staff system posts and
-staff-login QR commands remain unavailable in personal mode. Do not treat personal mode as
+including posting, pinning and deleting posts. Staff system posts remain
+unavailable in personal mode. Do not treat personal mode as
 secure authentication. Language is stored on the device. Orders use
 current server prices, and a pending order can be retried safely after a
 connection failure. The startup schema creates an
@@ -128,8 +141,7 @@ Signed-in forum users can long-press an image and choose **Share image**.
 After confirmation, the app copies the image and shows a public link that can
 be copied or shared. Anyone with the link can view it without signing in.
 Links do not expire and remain accessible after the original post is deleted.
-The copy includes any image metadata. System images, including login QR codes,
-cannot be shared.
+The copy includes any image metadata. System images cannot be shared.
 
 Shared copies are stored in `log/shared-images/`; keep this directory on
 persistent storage and back it up if links must survive deployments. To revoke
@@ -280,8 +292,7 @@ a secret. An existing configuration directory must already have private
 permissions (0700). Use HTTPS to protect keys submitted through the panel.
 A saved key overrides its environment variable; deleting it falls
 back to the environment variable. Model and provider environment variables
-provide defaults until settings are saved in the panel. The remote board
-currently uses the Hebrew command settings.
+provide defaults until settings are saved in the panel.
 
 The same panel lets administrators customize the generic bot failure messages
 shown on the board in Hebrew and English. Detailed bot errors are recorded in

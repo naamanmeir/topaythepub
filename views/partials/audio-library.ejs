@@ -1,24 +1,43 @@
 <% const audioRecorderOnly = typeof recorderOnly !== 'undefined' && recorderOnly; %>
 <div class="audioLibraryManager" data-audio-library <%- audioRecorderOnly ? 'data-audio-send-recorder' : '' %>>
+    <% if (!audioRecorderOnly) { %>
+    <details class="mediaUpload">
+        <summary>העלאה והקלטה</summary>
+    <% } %>
     <label for="<%= audioPrefix %>-name">שם קובץ השמע</label>
     <input id="<%= audioPrefix %>-name" data-audio-name type="text" maxlength="80" class="textbox">
     <div class="row">
-        <input data-audio-file type="file" accept="audio/*" hidden>
-        <button type="button" data-audio-upload>העלאת קובץ שמע</button>
+        <input data-audio-file type="file" multiple hidden>
+        <button type="button" data-audio-upload>העלאת קובצי שמע</button>
         <button type="button" data-audio-record>התחלת הקלטה</button>
     </div>
+    <small>בהעלאת כמה קבצים ייעשה שימוש בשם של כל קובץ.</small>
     <% if (!audioRecorderOnly) { %>
-    <label for="<%= audioPrefix %>-sort">מיון הספרייה</label>
-    <select id="<%= audioPrefix %>-sort" data-audio-sort>
-        <option value="manual">סדר ידני</option>
-        <option value="name">שם א–ת</option>
-        <option value="name-desc">שם ת–א</option>
-        <option value="newest">חדשים תחילה</option>
-        <option value="oldest">ישנים תחילה</option>
-    </select>
+    <button type="button" data-audio-organize hidden>סידור שמות קבצים קיימים</button>
+    </details>
+    <div class="mediaToolbar">
+        <input type="search" class="textbox" data-audio-search placeholder="חיפוש לפי שם" aria-label="חיפוש צלילים לפי שם">
+        <select id="<%= audioPrefix %>-sort" data-audio-sort aria-label="מיון צלילים">
+            <option value="manual">סדר ידני</option>
+            <option value="name">שם א–ת</option>
+            <option value="name-desc">שם ת–א</option>
+            <option value="newest">חדשים תחילה</option>
+            <option value="oldest">ישנים תחילה</option>
+        </select>
+        <button type="button" class="outline" data-audio-refresh>רענן</button>
+        <button type="button" class="outline" data-audio-select-all>בחר הכל</button>
+        <button type="button" class="outline" data-audio-clear-selection>נקה בחירה</button>
+        <span class="hintText" data-audio-count></span>
+    </div>
+    <div class="mediaSelectionBar" data-audio-selection-bar hidden>
+        <span data-audio-selected-count></span>
+        <input type="text" class="textbox" data-audio-bulk-name maxlength="75" placeholder="שם משותף" aria-label="שם משותף לצלילים שנבחרו">
+        <button type="button" data-audio-bulk-rename>שינוי שמות</button>
+        <button type="button" data-audio-bulk-delete>הסרה</button>
+    </div>
     <% } %>
-    <p data-audio-status role="status" aria-live="polite"></p>
+    <p class="mediaMessage" data-audio-status role="status" aria-live="polite"></p>
     <% if (!audioRecorderOnly) { %>
-    <div data-audio-list role="region" aria-label="ספריית הצלילים" tabindex="0"></div>
+    <div class="mediaScroll audioScroll" role="region" aria-label="ספריית הצלילים" tabindex="0"><div class="mediaGrid audioGrid" data-audio-list></div></div>
     <% } %>
 </div>

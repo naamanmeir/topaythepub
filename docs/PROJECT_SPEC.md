@@ -24,8 +24,7 @@ that route's limit. In practice, lower numbers have more access.
 | Admin account management | 0 |
 | Management | 50 |
 | Accounting | 75 |
-| Main app, customer actions, in-person board | 100 |
-| Events and remote board | 120 |
+| Main app, customer actions, in-person board and events | 100 |
 
 The main login uses a username and password. Passwords are checked/stored with
 bcrypt, and successful logins use an Express session stored in MariaDB. The
@@ -38,7 +37,7 @@ single-use link. Anyone holding that link can impersonate its customer.
 Personal orders use the session's customer ID and cannot access staff or kiosk
 routes. Personal users can view that customer's history, change their nickname,
 delete their last order, and use the shared forum including pinning and deletion.
-Staff system posts and staff-login QR commands remain inaccessible to personal sessions.
+Staff system posts remain inaccessible to personal sessions.
 These permissions are not identity verified. Language is device-local. Order retries use a database
 request table and the order and balance update are transactional.
 The personal app shares the main shop layout, selected theme and background;
@@ -47,6 +46,8 @@ customer field is read-only and language, installation and logout are in the sid
 Personal-session SSE connections count as terminals and can receive manager
 terminal broadcasts, subject to personal-session validity. Personal streams
 receive the applicable shared notifications without obtaining staff access.
+Personal live-update streams reconnect every 30 seconds to revalidate the
+session; scheduled reconnects are not reported as connection errors.
 The management connections section shows storefront and personal connection
 counts separately and labels both types in the live event connection list.
 Reconnection refreshes the product list, and price or
@@ -96,13 +97,13 @@ customer is registered; protected personal endpoints still require a session.
 
 ### Staff login
 
-1. `/` shows the login page, or redirects a valid session to `/app` or the remote board according to its access class.
+1. `/` shows the login page, or redirects a valid session to `/app`.
 2. `POST /login` checks the credentials and starts a staff session.
 3. `/logout` removes the app's session record and ends the session.
 
 Missing or invalid sessions are redirected to `/login`. A valid session without
 access to a requested area returns to its permitted landing page. A valid
-session has a username and an integer access class from 0 to 120.
+session has a username and an integer access class from 0 to 100.
 
 ### Customer purchase
 
@@ -138,14 +139,14 @@ message counts are not filtered.
 
 ### Pub message boards
 
-The in-person board and remote board can show and post messages, upload images,
+The in-person and personal forums can show and post messages, upload images,
 pin or delete posts, and refresh content. Board text can trigger chatbot,
-image-generation, and one-time-link features where configured.
+and image-generation features where configured.
 In the admin panel, the in-person forum's inactivity close timer can be set
 from 1 to 7200 seconds or disabled with 0; it defaults to 90 seconds. Pointer,
 keyboard, typing and wheel activity renew the timer. Customer logout retains
 its separate inactivity timer and does not close an open forum. Changes are
-sent to connected shop terminals. Remote and personal forums are unaffected.
+sent to connected shop terminals. Personal forums are unaffected.
 Posts cannot be text-selected; their action menu still offers copying. The
 composer remains selectable and editable.
 The composer grows as text is entered and scrolls when it reaches its height
@@ -156,8 +157,8 @@ On touch devices, it fits the visible viewport while the on-screen keyboard is
 open and returns to its normal height when the keyboard closes. Tapping send
 posts without dismissing the keyboard, so another message can be entered.
 Forum text size can be set to small, medium or large for the current browser
-session. The adjacent help button offers basic guidance on both boards; the
-in-person board also lists configured commands when enabled. Tapping a forum
+session. The adjacent help button offers basic guidance and lists configured
+commands when enabled. Tapping a forum
 image opens a viewer with zoom, download and image
 copy controls; image copying depends on browser clipboard support.
 Forum image uploads accept JPEG, PNG, WebP and GIF up to 20 MiB and 40 million
@@ -249,7 +250,6 @@ prefix. `:data` is a path parameter.
 | --- | --- | --- |
 | `/` | `GET /`, `GET /login`, `POST /login`, `GET /logout` | Staff login/session |
 | `/` | `GET /lang/:lang` | Set session language (`he` or `en`) |
-| `/` | `GET /tempLogin`, `GET /tempLoginToApp` | One-time-token access flows |
 | `/app` | `GET /`, `/messages`, `/theme`, `/ui-config` | App shell, language data and appearance config |
 | `/app` | `GET /header`, `/topMenu`, `/sideMenu`, `/floatMenu`, `/content`, `/contentScript`, `/about`, `/footer` | App interface fragments |
 | `/app` | `GET /getProducts/`, `/getProductsJson/` | Product list for the ordering UI |
@@ -305,10 +305,9 @@ prefix. `:data` is a path parameter.
 | Prefix | Methods and paths | Purpose |
 | --- | --- | --- |
 | `/mboard` | `GET /openBoard`, `/reloadPosts/`, `/windowIsOpen/`, `/windowIsClose/`; `POST /insertPost/`, `/pinPost/`, `/deletePost/`, `/insertImage` | In-person board |
-| `/remoteMboard` | `GET /`, `/login`, `/reloadPosts/`, `/events/`, `/windowIsOpen/`, `/windowIsClose/`; `POST /insertPost/`, `/pinPost/`, `/deletePost/`, `/insertImage` | Remote board |
 | `/events` | `GET /`, `/status`, `/refreshClients`, `/audio/:id` | Server-sent events (SSE) and recipient-scoped audio |
 
-Both board prefixes also provide `GET /presence` (SSE) and
+The board prefix also provides `GET /presence` (SSE) and
 `POST /presence/typing` for authenticated, per-connection forum activity.
 The browser uses the existing `/events` stream for presence as well as other
 live events, avoiding a second long-lived connection for each open forum tab.
@@ -319,6 +318,10 @@ live events, avoiding a second long-lived connection for each open forum tab.
 - `POST /createUser` creates a staff account.
 - `POST /restart` requests a Nodemon restart; it is available only when the app
   was started with `npm start` under Nodemon.
+- `GET /port-settings` and `POST /port-settings` read and save distinct main
+  and localhost-only agent ports. Saved ports override the `APP_PORT` and
+  `APP_AGENT_PORT` environment defaults and apply on the next startup. The
+  agent port does not isolate shared application data.
 
 ## 5. Data stored
 
@@ -329,7 +332,6 @@ these tables at startup if they do not exist.
 | --- | --- | --- |
 | Users | `userId`, `class`, `user`, `password` | Staff accounts and access class |
 | Sessions | `sessionId`, `time`, `userClass`, `userName`, `session` | App session records |
-| Tokens | `tokenId`, `time`, `tokenClass`, `tokenName`, `tokenExp`, `token` | Temporary access links |
 | Customers | `id`, `last_action`, `sum`, `account`, `name`, `nick` | Customer identity and running balance |
 | Orders | `orderid`, `sign`, `time`, `info`, `sum`, `clientid`, `client` | Purchases and report status |
 | Products | `itemid`, `itemorder`, `stock`, `price`, `itemname`, `itemimgpath` | Shop products and image paths |
@@ -349,6 +351,8 @@ images are therefore included through `photobot`. Logic is in
 `module/tools/mediaLibrary.js` and `module/tools/mediaReferences.js`, served at
 `/manage/media` by `routes/router_manage_media.js` (staff session, same-origin
 writes). Images are identified by their path relative to `public/img`.
+The media page has separate image-library and sound-library tabs; image upload
+is a section inside the image-library tab.
 
 Actions are POST verbs (`upload`, `remove`, `rename`, `move`, `duplicate`,
 `edit`) with paths in the JSON body, so the audit middleware records
@@ -369,7 +373,7 @@ and removal; images used dynamically by code are not detected.
 
 ### Client audio
 
-The kiosk, personal app and remote board have a sound toggle in the top-right
+The kiosk and personal app have a sound toggle in the top-right
 header area. Sound defaults
 to on and the preference is stored in the browser, shared across these pages
 on the same origin. Muting stops current playback. Browser autoplay rules may
@@ -384,10 +388,13 @@ and reconnections do not themselves play it. Multiple tabs sharing a staff
 session are treated as the same sender. Settings are refreshed on reconnect
 and when changed.
 
-The design, messages and media pages provide the same library controls for
+The design and media pages provide the same library controls for
 uploading, recording, previewing, renaming and removing sounds. Managers can
 sort by name or upload order, or save a shared manual order using the up/down
-buttons. Stale manual-order changes are rejected and the list is refreshed.
+buttons. They can search and select multiple sounds, then remove them or rename
+them with a shared base name and sequential numbers. Batch operations use
+individual requests; failures are reported and remain selected for retry.
+Stale manual-order changes are rejected and the list is refreshed.
 Removing a sound resets any interactions using it to their default tones and
 notifies connected clients. Removed files are archived rather than erased so
 previously saved personal messages remain playable; they cannot be selected
@@ -411,19 +418,35 @@ Interaction previews play the current draft choice (including built-in tones)
 without saving it; the button is disabled for silence. Preview failures are
 shown in the corresponding status area.
 
-The browser must support the source format and Web Audio; microphone access
-also requires permission and HTTPS or localhost. Inputs are limited to 10 MiB
-and 10 seconds, and are converted in the browser to 16 kHz mono 16-bit PCM
-WAV. The library stores up to 200 active uploaded clips plus presets and an index under
+The browser converts supported source formats to 16 kHz mono 16-bit PCM WAV.
+If browser decoding is unavailable or fails, the server uses `ffmpeg` from
+PATH to decode the upload instead, subject to its installed codec support.
+FFmpeg is required for this fallback; errors are reported if it is unavailable
+or the file cannot be decoded. Microphone access requires permission and HTTPS
+or localhost. Inputs are limited to 10 MiB and 10 seconds; server decoding is
+bounded by time and concurrency. The library stores up to 200 active uploaded clips plus presets and an index under
 `data/audio/`, outside public static directories. It creates a `.gitignore`
 there on first write. The process needs write access to this directory; back
 it up together with the database and do not run multiple writer processes
 against the same library. Archived files are retained indefinitely, do not
 count toward the active limit, and increase disk usage; files and their index
 must be retained for saved messages.
+Nodemon ignores `data/audio/` so library writes do not restart the server or
+interrupt active connections. Changes to the Nodemon configuration require
+restarting Nodemon itself.
+Managers can select multiple audio files for sequential upload; each retains
+its own filename as its initial library name, and individual failures are
+reported without undoing successful uploads. A custom name applies to a single
+file or recording. Stored WAV filenames use a sanitized sound name with a
+number appended on collision. Renaming updates the stored filename while
+retaining its stable ID. A management button organizes legacy UUID-named files,
+including archived clips, without changing their IDs; it can be retried after
+an error. Built-in synthesized presets are generated in memory, not stored as
+files. Never expose the folder directly: saved messages and unassigned clips
+are served only through authorized endpoints.
 
 Managers can use `GET /manage/status/audio/recipients` for eligible connected
-kiosk, personal and remote-board recipients, then `POST /manage/status/audio`
+kiosk and personal recipients, then `POST /manage/status/audio`
 with JSON containing `audience` (`loggedIn` or `selected`), `ids` for selected
 connection IDs, and exactly one of `cue` (`interaction`, `order`, `message`)
 or `wav` (base64 WAV data) or `audioId` (a library file ID). The messages page
@@ -535,7 +558,7 @@ storage failures can leave gaps. Protect and retain the log appropriately.
 - Start command: `npm start` (runs `nodemon app.js`).
 - Required runtime configuration is supplied through environment variables:
   app name/port/mode, MariaDB connection and table names, session name/secret,
-  default staff credentials, temporary-login credentials, and external-service
+  default staff credentials and external-service
   keys where those integrations are used.
 - `express.json` and URL-encoded request bodies are limited to 1 MB. The app
   uses Helmet, a rate limiter, Express sessions, static assets and EJS views.

@@ -15,7 +15,6 @@ const tableOrders = process.env.DB_TABLE_ORDERS;
 const tableProducts = process.env.DB_TABLE_PRODUCTS;
 const tableUsers = process.env.DB_TABLE_USERS;
 const tableSessions = process.env.DB_TABLE_SESSIONS;
-const tableTokens = process.env.DB_TABLE_TOKENS;
 const tablePosts = process.env.DB_TABLE_POSTS;
 const tableFacts = process.env.DB_TABLE_FACTS;
 const tablePersonalOrders = tableOrders ? tableOrders + '_personal_requests' : null;
@@ -103,23 +102,6 @@ exports.createSessionTable = async function() {
         );
     } catch (err) {
         console.error("Error creating session table:", err);
-        throw err;
-    }
-};
-
-exports.createTokenTable = async function() {
-    try {
-        return await pool.query("CREATE TABLE IF NOT EXISTS `" + tableTokens +
-            "`(`tokenId` INT NOT NULL AUTO_INCREMENT," +
-            "`time` DATE DEFAULT NOW()," +
-            "`tokenClass` INT NOT NULL DEFAULT '100'," +
-            "`tokenName` VARCHAR(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'token'," +
-            "`tokenExp` INT NOT NULL DEFAULT '15'," +
-            "`token` TEXT(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin ," +
-            "PRIMARY KEY (`tokenId`));"
-        );
-    } catch (err) {
-        console.error("Error creating token table:", err);
         throw err;
     }
 };
@@ -292,7 +274,6 @@ async function ensureDatabase() {
 const schemaSteps = [
     { name: "users table", run: () => exports.createUserTable() },
     { name: "sessions table", run: () => exports.createSessionTable() },
-    { name: "tokens table", run: () => exports.createTokenTable() },
     { name: "clients table", run: () => exports.dbCreateTableClients() },
     { name: "orders table", run: () => exports.dbCreateTableOrders() },
     { name: "products table", run: () => exports.dbCreateTableProducts() },
@@ -510,28 +491,6 @@ exports.removeSession = async function removeSession(sessionId) {
 exports.dbGetActiveSessions = async function() {
     const sessions = quoteTable(tableSessions);
     return await pool.query(`SELECT sessionId, time, userClass, userName, session FROM ${sessions};`);
-};
-
-//-------------------------------LOGIN TOKENS----------------//
-
-exports.dbInsertToken = async function(token, tokenClass, tokenName, tokenExp) {
-    if (tokenClass == null) { tokenClass = 100 };
-    let sql = ('INSERT INTO ' + tableTokens + ' (token, tokenClass, tokenName, tokenExp) VALUES (?);');
-    let values = [
-        [token, tokenClass, tokenName, tokenExp]
-    ];
-    return await pool.query(sql, values);
-};
-
-exports.dbFindToken = async function(token) {
-    const sql = `SELECT tokenId FROM ${tableTokens} WHERE token = ?`;
-    let results = await pool.query(sql, [token]);
-    return (results.length === 1);
-};
-
-exports.dbRemoveToken = async function(token) {
-    const sql = `DELETE FROM ${tableTokens} WHERE token = ?;`;
-    return await pool.query(sql, [token]);
 };
 
 //-----------------------GET PRODUCTS IF YESH----------------------//
@@ -1763,11 +1722,6 @@ exports.dbReplaceProductImage = async function(oldPath, newPath) {
 exports.dbReplacePostImage = async function(oldImg, newImg) {
     return await pool.query(`UPDATE ${tablePosts} SET img = ? WHERE img = ? AND (user IS NULL OR user <> 77);`,
         [newImg === null ? '0' : newImg, oldImg]);
-};
-
-exports.dbDeletePostByUsername = async function(user) {
-    let sql = ('DELETE FROM ' + tablePosts + ' WHERE user = ?;');
-    return await pool.query(sql, [user]);
 };
 
 //-------------------------CHATBOT FACTS----------------------//

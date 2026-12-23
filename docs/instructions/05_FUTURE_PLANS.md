@@ -4,7 +4,7 @@
 
 ### Short Term (This Week)
 - [ ] **Integrate Refactored Routers**: Complete the switch for Client, Accountant, and Manage routers.
-- [ ] **Refactor Remaining Routers**: Admin, MessageBoard, RemoteMessageBoard.
+- [ ] **Refactor Remaining Routers**: Admin, MessageBoard.
 - [ ] **Testing**: Add unit and integration tests.
 
 ### Medium Term (Next Month)

@@ -22,7 +22,7 @@ require.cache[sqlStorePath] = {
 };
 for (const [modulePath, exports] of [
     ['../module/database/db.js', { dbInitSchema: async () => {}, dbRunNextPersonalSchedule: async () => false }],
-    ['../module/tools/startupClean.js', {}]
+    ['../module/tools/portConfig', { getConfig: () => ({ mainPort: 0, agentPort: 3091 }) }]
 ]) {
     const filename = require.resolve(modulePath);
     require.cache[filename] = { id: filename, filename, loaded: true, exports };
@@ -45,7 +45,7 @@ try {
 }
 
 test('all full pages reference the root favicon', () => {
-    for (const page of ['login', 'index', 'manage', 'infotables', 'accountant', 'remoteMessage', 'admin']) {
+    for (const page of ['login', 'index', 'manage', 'infotables', 'accountant', 'admin']) {
         const html = fs.readFileSync(path.join(root, 'views', `${page}.ejs`), 'utf8');
         assert.match(html, /<link\s+rel="icon"\s+type="image\/x-icon"\s+href="\/favicon\.ico"\s*>/);
     }

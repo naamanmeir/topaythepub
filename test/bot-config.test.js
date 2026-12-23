@@ -368,7 +368,6 @@ test('configured chatbot posts its reply or a generic failure with detailed admi
 });
 
 test('saved follow-up settings take effect on the next post without restarting', async () => {
-    app.use('/remote-board', require('../routes/router_messageRemote'));
     const originalSettings = store.getSettings();
     const originalFetch = global.fetch;
     const realNow = Date.now;
@@ -412,7 +411,7 @@ test('saved follow-up settings take effect on the next post without restarting',
         assert.doesNotMatch(JSON.stringify(requests.at(-1)), /relevance priority/);
         settings.chatbot.followUpEnabled = true;
         await update();
-        await send('remote-board', 'continue', 'live-a');
+        await send('board', 'continue', 'live-a');
         assert.equal(calls, 2);
         assert.match(JSON.stringify(requests.at(-1)), /relevance priority 10 out of 10/);
         assert.match(JSON.stringify(requests.at(-1)), /Test reply/);
@@ -430,7 +429,7 @@ test('saved follow-up settings take effect on the next post without restarting',
 
         settings.chatbot.followUpEnabled = false;
         await update();
-        await send('remote-board', 'disabled', 'live-b');
+        await send('board', 'disabled', 'live-b');
         assert.equal(calls, 3);
         settings.chatbot.followUpEnabled = true;
         settings.chatbot.followUpPosts = 1;
@@ -439,7 +438,7 @@ test('saved follow-up settings take effect on the next post without restarting',
         assert.equal(calls, 3);
         settings.chatbot.followUpPosts = 3;
         await update();
-        await send('remote-board', 'inside three-post limit', 'live-b');
+        await send('board', 'inside three-post limit', 'live-b');
         assert.equal(calls, 4);
 
         now += 61000;
@@ -449,7 +448,7 @@ test('saved follow-up settings take effect on the next post without restarting',
         assert.equal(calls, 4);
         settings.chatbot.followUpMinutes = 2;
         await update();
-        await send('remote-board', 'inside two minutes', 'live-b');
+        await send('board', 'inside two minutes', 'live-b');
         assert.equal(calls, 5);
     } finally {
         Date.now = realNow;

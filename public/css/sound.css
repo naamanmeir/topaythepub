@@ -48,10 +48,3 @@
         padding-right: 106px;
     }
 }
-
-.remote-sound-menu {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 1;
-}

@@ -358,13 +358,16 @@ body.staff-panel {
 .broadcastTargets { list-style: none; margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; overflow-wrap: anywhere; }
 .broadcastTargets li { padding: 6px 0; }
 .broadcastTargets label { display: flex; align-items: center; gap: 6px; min-height: 2.5rem; }
-.staff-panel .audioLibraryManager { display: grid; gap: 8px; width: 100%; max-width: 720px; min-width: 0; }
+.staff-panel .audioLibraryManager { display: grid; gap: 8px; width: 100%; min-width: 0; }
 .staff-panel .audioLibraryManager > input, .staff-panel .audioLibraryManager > select { box-sizing: border-box; max-width: 100%; min-width: 0; }
-.staff-panel [data-audio-list] { max-height: min(60vh, 480px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid #dfe8e1; background: #fff; }
-.staff-panel .audioLibraryItem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border: 1px solid #dfe8e1; margin-bottom: 8px; min-width: 0; overflow-wrap: anywhere; }
-.staff-panel .audioLibraryItem input { flex: 1 1 180px; min-width: 0; }
+.staff-panel .mediaScroll.audioScroll { max-height: min(60vh, 480px); overscroll-behavior: contain; }
+.staff-panel .mediaGrid.audioGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.staff-panel .audioLibraryItem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.staff-panel .audioLibraryItem[hidden], .staff-panel [data-audio-selection-bar][hidden] { display: none; }
+.staff-panel .audioLibraryItem input[type="text"] { flex: 1 1 100%; min-width: 0; }
+.staff-panel .audioLibraryItem input[type="checkbox"] { position: static; flex: 0 0 auto; width: 20px; height: 20px; }
 .staff-panel .audioLibraryItem button { min-height: 40px; }
-.staff-panel .audioLibraryItem audio { max-width: 100%; }
+.staff-panel .audioLibraryItem audio { width: 100%; max-width: 100%; }
 .staff-panel .audioSettingField { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .staff-panel .audioSettingField > label { grid-column: 1 / -1; }
 .staff-panel .audioSelectRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -373,7 +376,7 @@ body.staff-panel {
 @media (max-width: 600px) {
     .staff-panel .audioLibraryManager .row { flex-wrap: wrap; }
     .staff-panel .audioLibraryManager .row button { flex: 1 1 140px; min-width: 0; }
-    .staff-panel .audioLibraryItem input, .staff-panel .audioLibraryItem audio { flex: 1 1 100%; width: 100%; }
+    .staff-panel .audioLibraryItem input[type="text"], .staff-panel .audioLibraryItem audio { flex: 1 1 100%; width: 100%; }
     .staff-panel .audioLibraryItem button { flex: 1 1 40%; }
 }
 @media (max-width: 600px) { .broadcastForm .row button { flex: 1 1 100%; } }

@@ -129,12 +129,8 @@
             "boardPeopleTyping": "{count} אנשים מקלידים...",
             "chatbotBusy": "לא יכולתי לענות בזמן שהייתי עסוק. אפשר לנסות שוב.",
             "photobotBusy": "לא יכולתי ליצור את התמונה בזמן שהייתי עסוק. אפשר לנסות שוב.",
-            "remoteMessageBoardHeader": "להשאיר הודעה בפאב",
-            "remoteMessageBoardPlaceholder": "כיתבו פה משהו",
-            "remoteMessageBoardButtonSendMessage": "שלח",
-            "remoteMessageBoardButtonErrorMessage": "לא",
-            "remoteMessageBoardButtonAddPicture": "צרף תמונה",
-            "remoteMessageBoardButtonRemovePicture": "בטל תמונה",
+            "boardButtonAddPicture": "צרף תמונה",
+            "boardButtonRemovePicture": "בטל תמונה",
             "chatbotName1": "דייויד",
             "chatbotName1Variations": [
                 "דייויד",
@@ -163,11 +159,7 @@
             "photobotCodeActivate": "צייר תמונה של",
             "photobotCodeActivatePainting": "צייר ציור של",
             "photobotCodeActivateItemImage": "צייר מוצר שנראה כמו",
-            "photobotCodeActivateItemImagePainting": "ציור של",
-            "createQrToRemoteBoard": "הצג קישור ללוח מודעות",
-            "createQrToRemoteApp": "הצג קישור",
-            "qRmessageToRemoteBoard": "קישור חד פעמי זה תקף למשך 3 דקות מעכשיו",
-            "createQrToRemoteBoardLinkExpired": "תוקף קישור זה פג אז זהו הקיצר איפשר לכנס צריך לנסות שוב תעשו אחורה או משהו תנסו שוב עזבו אותכם קחו קצת פופקורן"
+            "photobotCodeActivateItemImagePainting": "ציור של"
         }
     ],
     "sideMenu": [

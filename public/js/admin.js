@@ -8,6 +8,11 @@
     const forumForm = document.getElementById('forumSettingsForm');
     const forumSeconds = document.getElementById('forumAutoCloseSeconds');
     const forumStatus = document.getElementById('forumSettingsStatus');
+    const portForm = document.getElementById('portSettingsForm');
+    const mainPort = document.getElementById('mainPort');
+    const agentPort = document.getElementById('agentPort');
+    const portStatus = document.getElementById('portSettingsStatus');
+    const activePortStatus = document.getElementById('activePortStatus');
     const classes = JSON.parse(document.getElementById('classData').textContent);
 
     function show(message, ok) {
@@ -149,6 +154,27 @@
         forumStatus.textContent = result.ok ? 'Saved.' : result.error;
     });
 
+    async function loadPortSettings() {
+        const result = await api('/port-settings');
+        if (!result.ok) {
+            portStatus.textContent = result.error;
+            return;
+        }
+        mainPort.value = result.mainPort;
+        agentPort.value = result.agentPort;
+        activePortStatus.textContent = `This instance: ${result.activeRole} port ${result.activePort}.`;
+        portStatus.textContent = '';
+    }
+
+    portForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!portForm.reportValidity()) return;
+        const result = await api('/port-settings', {
+            mainPort: Number(mainPort.value), agentPort: Number(agentPort.value)
+        });
+        portStatus.textContent = result.ok ? 'Saved. Restart each instance to apply.' : result.error;
+    });
+
     const tabs = document.querySelectorAll('button.admin-tab');
     function openTab(name) {
         if (!document.getElementById('tab-' + name)) name = 'users';
@@ -165,6 +191,7 @@
         }
         if (name === 'users') loadUsers(true);
         if (name === 'forum') loadForumSettings();
+        if (name === 'ports') loadPortSettings();
         history.replaceState(null, '', '#' + name);
     }
     tabs.forEach(t => t.addEventListener('click', () => openTab(t.dataset.tab)));

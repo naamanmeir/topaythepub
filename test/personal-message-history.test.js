@@ -48,6 +48,7 @@ test('personal SSE shows manager broadcasts and keeps shared product updates', (
     class EventSource {
         constructor(url) { this.url = url; source = this; }
         close() {}
+        addEventListener(name, handler) { this[name] = handler; }
     }
     const context = {
         personalEvents: null, personalEventsConnected: false, broadcastMessages: [],
@@ -70,6 +71,35 @@ test('personal SSE shows manager broadcasts and keeps shared product updates', (
     assert.equal(shown, 2);
     source.onmessage({ data: JSON.stringify('reloadItems') });
     assert.equal(refreshes, 1);
+});
+
+test('personal SSE reports unexpected errors but not scheduled reconnects', () => {
+    const script = fs.readFileSync(require.resolve('../public/personal/personal.js'), 'utf8');
+    const warnings = [];
+    class EventSource {
+        constructor() { source = this; }
+        addEventListener(name, handler) { this[name] = handler; }
+        close() {}
+    }
+    let source;
+    const context = {
+        personalEvents: null, personalEventsConnected: false,
+        EventSource, window: { EventSource }, console: { warn: (...args) => warnings.push(args) },
+        queueProductRefresh() {}, loadPersonalMessages: async () => {}
+    };
+    vm.runInNewContext(script.slice(script.indexOf('function connectPersonalEvents()'),
+        script.indexOf('async function loadShop()')), context);
+    context.connectPersonalEvents();
+    source.onopen();
+    source.reconnect();
+    source.onerror({});
+    assert.equal(context.personalEventsConnected, false);
+    assert.equal(warnings.length, 0);
+    source.onerror({});
+    assert.equal(warnings.length, 1);
+    source.onopen();
+    source.onerror({});
+    assert.equal(warnings.length, 2);
 });
 
 test('saved audio messages expose playback and stop it when dismissed', async () => {

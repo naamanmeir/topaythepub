@@ -9,13 +9,16 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "nodemon app.js",
+    "start:agent": "APP_PORT_ROLE=agent node app.js",
     "init-db": "node scripts/db-init.js"
   },
   "nodemonConfig": {
     "ignore": [
       "./public/*",
       "./module/*",
-      "./config/ui-config.json"
+      "./data/audio/**",
+      "./config/ui-config.json",
+      "./config/ports.json*"
     ]
   },
   "keywords": [],
@@ -47,10 +50,9 @@
     "nodemon": "^3.1.10",
     "openai": "^5.15.0",
     "path": "^0.12.7",
-    "qrcode": "^1.5.3",
     "querystring": "^0.2.1",
-    "sharp": "^0.34.5",
     "serve-favicon": "^2.5.0",
+    "sharp": "^0.34.5",
     "stream": "^0.0.2",
     "string-sanitizer": "^2.0.2",
     "upgrade": "^1.1.0",

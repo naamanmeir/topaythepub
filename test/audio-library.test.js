@@ -6,6 +6,15 @@ const path = require('node:path');
 const { decodeWav } = require('../module/tools/audioClips');
 const { createAudioLibrary, defaults } = require('../module/tools/audioLibrary');
 
+test('nodemon ignores audio storage without ignoring server routes', () => {
+    const match = require('nodemon/lib/monitor/match');
+    const rules = match.rulesToMonitor(['*.*'], require('../package.json').nodemonConfig.ignore, { dirs: [] });
+    const watched = file => match([file], [...rules], 'js,mjs,cjs,json').result.length > 0;
+    assert.equal(watched('data/audio/library.json'), false);
+    assert.equal(watched('data/audio/nested/library.json'), false);
+    assert.equal(watched('routes/router_manage_audio.js'), true);
+});
+
 function wav() {
     const data = Buffer.alloc(8044);
     data.write('RIFF', 0);
@@ -183,6 +192,88 @@ test('presets do not reduce the existing upload limit', async () => {
         assert.ok((await library.list()).files.length > 200);
         await library.add(wav().toString('base64'), 'Final upload');
         await assert.rejects(library.add(wav().toString('base64'), 'Over limit'), RangeError);
+    } finally {
+        for (const file of await fs.readdir(directory)) await fs.unlink(path.join(directory, file));
+        await fs.rmdir(directory);
+    }
+});
+
+test('named uploads and renames avoid collisions and preserve stable IDs and saved audio', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audio-names-'));
+    try {
+        const library = createAudioLibrary(directory);
+        const encoded = wav().toString('base64');
+        await fs.writeFile(path.join(directory, 'קופה.wav'), 'existing');
+        const [first, second] = await Promise.all([
+            library.add(encoded, 'קופה'), library.add(encoded, 'קופה.wav')
+        ]);
+        assert.equal(await fs.readFile(path.join(directory, 'קופה.wav'), 'utf8'), 'existing');
+        assert.deepEqual(await fs.readFile(path.join(directory, 'קופה (2).wav')), wav());
+        assert.deepEqual(await fs.readFile(path.join(directory, 'קופה (3).wav')), wav());
+        await library.saveEvents({ ...defaults, order: `file:${first.id}` });
+        await library.rename(first.id, '../new/name');
+        assert.deepEqual(await fs.readFile(path.join(directory, '_new_name.wav')), wav());
+        const [readWhileRenaming] = await Promise.all([
+            library.read(first.id), library.rename(first.id, 'Moved'), library.read(first.id)
+        ]);
+        assert.deepEqual(readWhileRenaming, wav());
+        await library.rename(first.id, '../new/name');
+        assert.equal((await library.list()).events.order, `file:${first.id}`);
+        assert.deepEqual(await library.read(first.id, true), wav());
+        await library.archive(first.id);
+        assert.deepEqual(await createAudioLibrary(directory).readSaved(first.id), wav());
+        assert.deepEqual(await library.read(second.id), wav());
+        const afterArchive = await library.add(encoded, '../new/name');
+        assert.deepEqual(await fs.readFile(path.join(directory, '_new_name (2).wav')), wav());
+        assert.deepEqual(await library.read(afterArchive.id), wav());
+    } finally {
+        for (const file of await fs.readdir(directory)) await fs.unlink(path.join(directory, file));
+        await fs.rmdir(directory);
+    }
+});
+
+test('stored paths in the index cannot escape the sound folder', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audio-paths-'));
+    try {
+        const id = '12345678-1234-4234-8234-123456789abc';
+        for (const storageName of ['../outside.wav', '/outside.wav', 'a\\b.wav']) {
+            await fs.writeFile(path.join(directory, 'library.json'), JSON.stringify({
+                files: [{ id, name: 'Test', storageName }], events: defaults
+            }));
+            await assert.rejects(createAudioLibrary(directory).read(id), /Invalid audio library index/);
+        }
+    } finally {
+        await fs.unlink(path.join(directory, 'library.json'));
+        await fs.rmdir(directory);
+    }
+});
+
+test('organizing legacy files includes archived sounds, preserves IDs and is retryable', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audio-organize-'));
+    try {
+        const active = '12345678-1234-4234-8234-123456789abc';
+        const archived = '22345678-1234-4234-8234-123456789abc';
+        const index = { files: [{ id: active, name: 'Bell' }, { id: archived, name: 'Bell', archived: true }],
+            events: { ...defaults, order: `file:${active}` }, order: [active] };
+        await fs.writeFile(path.join(directory, 'library.json'), JSON.stringify(index));
+        await fs.writeFile(path.join(directory, `${active}.wav`), wav());
+        await fs.chmod(path.join(directory, `${active}.wav`), 0o644);
+        const library = createAudioLibrary(directory);
+        assert.equal((await library.list()).legacyFiles, 2);
+        await assert.rejects(library.organize(), { code: 'ENOENT' });
+        assert.equal((await library.list()).legacyFiles, 1);
+        assert.deepEqual(await library.read(active, true), wav());
+        await fs.writeFile(path.join(directory, `${archived}.wav`), wav());
+        assert.deepEqual(await library.organize(), { organized: 1 });
+        assert.deepEqual(await library.organize(), { organized: 0 });
+        assert.deepEqual(await fs.readFile(path.join(directory, 'Bell.wav')), wav());
+        assert.equal((await fs.stat(path.join(directory, 'Bell.wav'))).mode & 0o777, 0o600);
+        assert.deepEqual(await fs.readFile(path.join(directory, 'Bell (2).wav')), wav());
+        const reopened = createAudioLibrary(directory);
+        assert.equal((await reopened.list()).legacyFiles, 0);
+        assert.deepEqual(await reopened.read(active, true), wav());
+        assert.deepEqual(await reopened.readSaved(archived), wav());
+        assert.equal(await reopened.read(archived), null);
     } finally {
         for (const file of await fs.readdir(directory)) await fs.unlink(path.join(directory, file));
         await fs.rmdir(directory);

@@ -29,13 +29,34 @@ test.after(() => server.close());
 test('instructions panel embeds and links to the same guide', () => {
     const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
     assert.match(template, /data-target="instructions"[^>]*>הוראות<\/button>/);
-    const navigation = template.split('id="navbar"')[1].split('</nav>')[0];
-    assert.match(navigation, /href="\/app"[^>]*>מסך משתמש<\/a>\s*<button[^>]*data-target="instructions"[^>]*>הוראות<\/button>\s*<\/div>/);
     const panel = template.split('id="instructions">')[1].split('</iframe>')[0];
     const guide = '/manage/instructions/personal-user-guide';
     assert.ok(panel.includes(`href="${guide}"`));
     assert.ok(panel.includes(`src="${guide}"`));
     assert.match(panel, /<iframe[^>]+title=/s);
+});
+
+test('management navigation has the requested right-to-left order and destinations', () => {
+    const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
+    const navigation = template.split('id="navbar"')[1].split('</nav>')[0];
+    const items = [...navigation.matchAll(/<(button|a)\b([^>]*)>([^<]*)<\/\1>/g)]
+        .map(([, , attributes, label]) => [
+            label.trim().replace(/\s+/g, ' '),
+            attributes.match(/(?:data-target|href)="([^"]+)"/)[1]
+        ]);
+    assert.deepEqual(items, [
+        ['מוצרים', 'products'],
+        ['משתמשים', 'clients'],
+        ['אפליקציה אישית', 'personalSettings'],
+        ['עיצוב חנות', 'shopTheme'],
+        ['ספריית מדיה', 'media'],
+        ['הודעות', 'messages'],
+        ['ניהול', 'manage'],
+        ['אוטומטים', 'chatbot'],
+        ['הנהלת חשבונות', '/accountant'],
+        ['משתמש', '/app'],
+        ['הוראות', 'instructions']
+    ]);
 });
 
 test('navigation opens the instructions panel and deactivates the previous tab', () => {

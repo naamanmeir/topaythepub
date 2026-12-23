@@ -7,7 +7,7 @@ const app = express();
 app.use(express.json());
 app.use((req, res, next) => { req.sessionID = req.get('x-session'); next(); });
 app.use('/local/presence', presence.router);
-app.use('/remote/presence', presence.router);
+app.use('/personal/presence', presence.router);
 let server;
 let base;
 const connections = [];
@@ -59,16 +59,16 @@ async function typing(route, session, token, active, sequence, origin = base) {
 
 test('presence counts other tabs across boards, rejects forged updates and handles disconnect and reconnect', async () => {
     const a = await connect('local', 'same-session');
-    const b = await connect('remote', 'same-session');
+    const b = await connect('personal', 'same-session');
     assert.notEqual(a.initial.id, b.initial.id);
     assert.equal((await typing('local', 'same-session', a.initial.id, true, 0)).status, 204);
     assert.equal((await a.read()).others, 0);
     assert.equal((await b.read()).others, 1);
-    const c = await connect('remote', 'another-session');
+    const c = await connect('personal', 'another-session');
     assert.equal(c.initial.others, 1);
     assert.equal((await typing('local', 'another-session', a.initial.id, false, 1)).status, 404);
     assert.equal((await typing('local', 'same-session', a.initial.id, false, 1, 'https://other.invalid')).status, 403);
-    assert.equal((await typing('remote', 'same-session', b.initial.id, true, 0)).status, 204);
+    assert.equal((await typing('personal', 'same-session', b.initial.id, true, 0)).status, 204);
     assert.equal((await a.read()).others, 1);
     assert.equal((await b.read()).others, 1);
     assert.equal((await c.read()).others, 2);
@@ -76,7 +76,7 @@ test('presence counts other tabs across boards, rejects forged updates and handl
     b.controller.abort();
     assert.equal((await a.read()).others, 0);
     assert.equal((await c.read()).others, 1);
-    const reconnected = await connect('remote', 'same-session');
+    const reconnected = await connect('personal', 'same-session');
     assert.equal(reconnected.initial.others, 1);
     assert.notEqual(reconnected.initial.id, b.initial.id);
     a.controller.abort();
@@ -92,7 +92,7 @@ test('new clients see independent bot activity and stale typing expires', { time
     presence.setBotTyping('painter', true, 2);
     assert.equal((await a.read()).chatbot, true);
     assert.equal((await a.read()).painter, true);
-    const b = await connect('remote', 'b');
+    const b = await connect('personal', 'b');
     assert.equal(b.initial.chatbot, true);
     assert.equal(b.initial.painter, true);
     assert.equal(b.initial.painterMode, 2);

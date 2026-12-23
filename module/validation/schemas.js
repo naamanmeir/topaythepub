@@ -174,7 +174,7 @@ const validators = {
             .isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
         body('class')
             .isInt().withMessage('User class must be an integer')
-            .isIn([0, 50, 75, 100, 120]).withMessage('User class must be one of: 0 (admin), 50 (manager), 75 (accountant), 100 (staff), 120 (remote)')
+            .isIn([0, 50, 75, 100]).withMessage('User class must be one of: 0 (admin), 50 (manager), 75 (accountant), 100 (staff)')
     ],
 
     /**

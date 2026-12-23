@@ -36,9 +36,9 @@ exports.buildHtml = function (messageUi,posts) {
         <div class="postInputTypes">
             <div class="uploadImg">
                 <input id="imageSelector" type="file" name="imgUpload" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;">
-                <input type="button" class="mboardButton" value="${messageUi.remoteMessageBoardButtonAddPicture}"
+                <input type="button" class="mboardButton" value="${messageUi.boardButtonAddPicture}"
                     onclick="document.getElementById('imageSelector').click();" id="imageAddButton" style="display: block;" />
-                <input type="button" class="mboardButton" value="${messageUi.remoteMessageBoardButtonRemovePicture}" id="imageRemoveButton" style="display: none;" />
+                <input type="button" class="mboardButton" value="${messageUi.boardButtonRemovePicture}" id="imageRemoveButton" style="display: none;" />
             </div>            
             <button type="button" class="mboardButton" id="mboardSend" onclick="postSend()">${messageUi.mBoardButtonSend}</button>
             <div class="mboardButtonError" id="mboardSendError">${messageUi.mBoardButtonSendError}</div>

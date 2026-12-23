@@ -63,7 +63,6 @@ class User {
         if (this.userClass === 50) return 'manager';
         if (this.userClass === 75) return 'accountant';
         if (this.userClass === 100) return 'staff';
-        if (this.userClass === 120) return 'remote';
         return 'unknown';
     }
 
@@ -102,14 +101,6 @@ class User {
     }
 
     /**
-     * Check if user is remote only
-     * @returns {boolean}
-     */
-    isRemote() {
-        return this.userClass === 120;
-    }
-
-    /**
      * Validate user data
      * @returns {Object} - { valid: boolean, errors: string[] }
      */
@@ -124,7 +115,7 @@ class User {
             errors.push('Username must be alphanumeric');
         }
 
-        const validClasses = [0, 50, 75, 100, 120];
+        const validClasses = [0, 50, 75, 100];
         if (!validClasses.includes(this.userClass)) {
             errors.push('Invalid user class');
         }

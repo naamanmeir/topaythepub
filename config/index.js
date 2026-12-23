@@ -7,7 +7,7 @@ require('dotenv').config();
 
 const config = {
     app: {
-        port: parseInt(process.env.APP_PORT) || 3000,
+        port: require('../module/tools/portConfig').getConfig().mainPort,
         name: process.env.APP_NAME || 'ToPayThePub',
         mode: process.env.APP_MODE || 'development',
         isProduction: process.env.APP_MODE === 'production',
@@ -27,7 +27,6 @@ const config = {
             products: process.env.DB_TABLE_PRODUCTS || 'products',
             users: process.env.DB_TABLE_USERS || 'users',
             sessions: process.env.DB_TABLE_SESSIONS || 'sessions',
-            tokens: process.env.DB_TABLE_TOKENS || 'tokens',
             posts: process.env.DB_TABLE_POSTS || 'posts',
             facts: process.env.DB_TABLE_FACTS || 'facts'
         }
@@ -63,11 +62,6 @@ const config = {
             password: process.env.DEFAULTADMINPASS || 'changeme',
             class: 0
         }
-    },
-
-    remote: {
-        boardAddress: process.env.addressRemoteBoard || 'https://yourdomain.com/remoteBoard',
-        appAddress: process.env.addressRemoteApp || 'https://yourdomain.com/app'
     },
 
     /**

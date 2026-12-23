@@ -87,7 +87,7 @@ test('only recognized cues and same-origin clip identifiers are played', () => {
 });
 
 test('all client pages load the shared tone player before sound playback', () => {
-    for (const page of ['../views/index.ejs', '../views/remoteMessage.ejs', '../public/personal/index.html']) {
+    for (const page of ['../views/index.ejs', '../public/personal/index.html']) {
         const html = fs.readFileSync(require.resolve(page), 'utf8');
         const shared = html.indexOf('/audio-tone.js');
         const sound = html.indexOf('/sound.js');

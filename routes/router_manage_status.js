@@ -130,11 +130,10 @@ router.get('/current', async (req, res) => {
 
 const MAX_MESSAGE_LENGTH = 2000;
 
-async function getMessageRecipients(req, includeRemote = false) {
+async function getMessageRecipients(req) {
     const store = req.app.locals.sessionStore;
     if (!store || typeof store.get !== 'function') throw new Error('Session store is unavailable');
-    const connections = clientEvents.getConnectedClients().filter(client => client.sessionId &&
-        (client.shop || (includeRemote && /^\/remoteMboard\/?$/.test(client.page))));
+    const connections = clientEvents.getConnectedClients().filter(client => client.sessionId && client.shop);
     const sessions = new Map(await Promise.all(
         [...new Set(connections.map(client => client.sessionId))].map(async id => [id, await getStoredSession(store, id)])
     ));
@@ -158,7 +157,7 @@ async function getMessageRecipients(req, includeRemote = false) {
                 Date.now() - (session.personalLastActivity || 0) < personalSettings.settings.sessionDays * 86400000);
         }
         return sessionClass.hasValidSession(session) && session.userid === client.user &&
-            Number(session.userclass) <= (client.shop ? 100 : 120);
+            Number(session.userclass) <= 100;
     }).map(client => {
         const login = logins.get(client.sessionId);
         return {
@@ -208,7 +207,7 @@ router.post('/message', async (req, res) => {
 
 router.get('/audio/recipients', async (req, res) => {
     try {
-        return res.json({ recipients: await getMessageRecipients(req, true) });
+        return res.json({ recipients: await getMessageRecipients(req) });
     } catch (error) {
         console.error('Unable to load audio recipients:', error.message);
         return res.status(503).json({ error: 'Unable to load audio recipients' });
@@ -255,7 +254,7 @@ router.post('/audio/saved', async (req, res) => {
             for (const id of ids) clientEvents.sendPersonalEvent('messagesChanged', id);
             try {
                 const selected = new Set(ids);
-                const recipients = await getMessageRecipients(req, true);
+                const recipients = await getMessageRecipients(req);
                 const eligible = new Set(recipients.filter(client => client.personal).map(client => client.id));
                 const connections = clientEvents.getConnectedClients().filter(client =>
                     client.personal && eligible.has(client.id) && selected.has(client.customerId));
@@ -308,7 +307,7 @@ router.post('/audio', async (req, res) => {
             data = await audioLibrary.read(audioId);
             if (!data) return res.status(400).json({ error: 'Invalid audio file' });
         }
-        const recipients = await getMessageRecipients(req, true);
+        const recipients = await getMessageRecipients(req);
         const selected = audience === 'selected' ? new Set(ids) : null;
         const wanted = new Set(recipients.filter(client => !selected || selected.has(client.id)).map(client => client.id));
         if (!wanted.size) return res.json({ sent: 0 });

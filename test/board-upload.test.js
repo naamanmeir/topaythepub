@@ -130,48 +130,45 @@ test('returning from image selection catches up without disturbing the draft or 
     assert.equal(ui.refreshes(), 5);
 });
 
-for (const remote of [false, true]) {
-    test(`${remote ? 'remote' : 'local'} board receives bot posts while an image is selected or uploading`, async () => {
-        const ui = fixture();
-        const posts = Object.assign(element(), { isConnected: true, scrollHeight: 100, innerHTML: '' });
-        const dummy = Object.assign(element(), { style: {} });
-        const postsId = remote ? 'divPosts' : 'messageBoardDivPosts';
-        ui.document.getElementById = id => id === postsId ? posts : dummy;
-        ui.window.parent = ui.window;
-        ui.window.requestDisplayInfoRefresh = () => {};
-        let serverPosts = 'old posts';
-        ui.context.fetch = async () => ({ ok: true, text: async () => JSON.stringify(serverPosts) });
-        ui.context.console = console;
-        ui.context.setTimeout = () => 1;
-        ui.context.clearTimeout = () => {};
-        vm.runInContext(fs.readFileSync(require.resolve('../public/js/board-tools.js'), 'utf8'), ui.context);
-        vm.runInContext(fs.readFileSync(require.resolve(remote ? '../public/js/script_remoteBoard.js' : '../public/js/script_mboard.js'), 'utf8'), ui.context);
-        if (!remote) vm.runInContext(fs.readFileSync(require.resolve('../public/js/script_main.js'), 'utf8'), ui.context);
-        vm.runInContext(`postsDiv = document.getElementById('${postsId}')`, ui.context);
-        ui.onResume(() => ui.context.messageBoardRefreshPostsNoScroll());
-        const file = { size: 100 };
-        ui.select(file);
-        await new Promise(resolve => setImmediate(resolve));
-        assert.equal(posts.innerHTML, 'old posts');
+test('board receives bot posts while an image is selected or uploading', async () => {
+    const ui = fixture();
+    const posts = Object.assign(element(), { isConnected: true, scrollHeight: 100, innerHTML: '' });
+    const dummy = Object.assign(element(), { style: {} });
+    const postsId = 'messageBoardDivPosts';
+    ui.document.getElementById = id => id === postsId ? posts : dummy;
+    ui.window.parent = ui.window;
+    ui.window.requestDisplayInfoRefresh = () => {};
+    let serverPosts = 'old posts';
+    ui.context.fetch = async () => ({ ok: true, text: async () => JSON.stringify(serverPosts) });
+    ui.context.console = console;
+    ui.context.setTimeout = () => 1;
+    ui.context.clearTimeout = () => {};
+    vm.runInContext(fs.readFileSync(require.resolve('../public/js/board-tools.js'), 'utf8'), ui.context);
+    vm.runInContext(fs.readFileSync(require.resolve('../public/js/script_mboard.js'), 'utf8'), ui.context);
+    vm.runInContext(fs.readFileSync(require.resolve('../public/js/script_main.js'), 'utf8'), ui.context);
+    vm.runInContext(`postsDiv = document.getElementById('${postsId}')`, ui.context);
+    ui.onResume(() => ui.context.messageBoardRefreshPostsNoScroll());
+    const file = { size: 100 };
+    ui.select(file);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(posts.innerHTML, 'old posts');
 
-        ui.uploader.send();
-        serverPosts = 'bot reply';
-        ui.context.eventHandler({ data: JSON.stringify('reloadPosts') });
-        await new Promise(resolve => setImmediate(resolve));
-        assert.equal(posts.innerHTML, 'bot reply');
-        assert.equal(ui.input.value, 'draft');
-        assert.equal(ui.selector.files[0], file);
-        assert.equal(ui.preview.src, 'blob:preview');
-        assert.equal(ui.status.textContent, 'uploading');
+    ui.uploader.send();
+    serverPosts = 'bot reply';
+    ui.context.eventHandler({ data: JSON.stringify('reloadPosts') });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(posts.innerHTML, 'bot reply');
+    assert.equal(ui.input.value, 'draft');
+    assert.equal(ui.selector.files[0], file);
+    assert.equal(ui.preview.src, 'blob:preview');
+    assert.equal(ui.status.textContent, 'uploading');
 
-        serverPosts = 'missed while picker was open';
-        ui.selector.fire('cancel');
-        await new Promise(resolve => setImmediate(resolve));
-        assert.equal(posts.innerHTML, 'missed while picker was open');
-        assert.equal(ui.selector.files[0], file);
-    });
-}
-
+    serverPosts = 'missed while picker was open';
+    ui.selector.fire('cancel');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(posts.innerHTML, 'missed while picker was open');
+    assert.equal(ui.selector.files[0], file);
+});
 test('rejects oversized selections and does not treat an unexpected response as success', () => {
     const ui = fixture();
     ui.select({ size: 20 * 1024 * 1024 + 1 });

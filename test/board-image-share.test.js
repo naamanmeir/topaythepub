@@ -19,11 +19,11 @@ const sessionClass = require('../module/session/sessionClass');
 const app = express();
 app.use(express.json());
 app.use((req, res, next) => {
-    if (req.get('x-test-session') === 'valid') req.session = { userid: 'test', userclass: 120 };
+    if (req.get('x-test-session') === 'valid') req.session = { userid: 'test', userclass: 100 };
     next();
 });
 app.use('/shared-image', publicRouter);
-app.use('/forum-image-share', sessionClass(120), shareRouter);
+app.use('/forum-image-share', sessionClass(100), shareRouter);
 const postDir = path.resolve(__dirname, '../public/img/posts');
 const shareDir = path.resolve(__dirname, '../log/shared-images');
 const filename = `test-${randomUUID()}.png`;

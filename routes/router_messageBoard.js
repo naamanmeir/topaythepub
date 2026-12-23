@@ -29,24 +29,6 @@ routerMessageBoard.use('/presence', forumPresence.router);
 
 let chatbot = require("../module/outsource/chatbot");
 let photobot = require("../module/outsource/photobot")
-let qrTools = require("../module/tools/qrTools");
-
-//------------------------REMOTE CLIENT BOARD-------------------//
-
-// routerMessageBoard.get('/remoteMboard/', async function (req, res) {
-//     res.render('remoteMessage',{
-//         msgHeader:messageUi.remoteMessageBoardHeader,
-//         msgButtonSend:messageUi.remoteMessageBoardButtonSendMessage,
-//         msgButtonSendError:messageUi.remoteMessageBoardButtonErrorMessage,
-//         msgInputPlaceholder:messageUi.remoteMessageBoardPlaceholder,
-//         msgOtherSideIsTypingMessage:messageUi.otherSideIsTypingMessage,
-//         msgButtonAddPicture:messageUi.remoteMessageBoardButtonAddPicture,
-//         msgButtonRemovePicture:messageUi.remoteMessageBoardButtonRemovePicture,
-//         msgButtonSendError:messageUi.remoteMessageBoardButtonErrorMessage
-//     });
-// });
-
-
 //------------------------CLIENT MESSAGEBOARD UI-------------------//
 
 routerMessageBoard.get('/openBoard', async function(req, res) {
@@ -79,24 +61,12 @@ routerMessageBoard.post('/insertPost/', async(req, res) => {
         return res.status(500).send('Unable to load bot settings');
     }
     const messageUi = botSettings.ui;
-    if (req.personalClient && (findReferences(post, messageUi.createQrToRemoteBoard) ||
-        findReferences(post, messageUi.createQrToRemoteApp))) {
-        return res.status(403).json({ error: 'staff_only' });
-    }
     const chatBusyAtArrival = chatbot.chatbotIsBusy == 1;
     const chatGeneration = busyNotice.current('chatbot');
     const painterBusyAtArrival = photobot.photobotIsBusy == 1;
     const painterGeneration = busyNotice.current('painter');
 
     const instruction = boardInstructions.findInstruction(post, botSettings.instructions);
-    if (findReferences(post, messageUi.createQrToRemoteBoard) == true) {
-        createQrToRemoteBoard(messageUi);
-        req.body.user = 77;
-    };
-    if (findReferences(post, messageUi.createQrToRemoteApp) == true) {
-        createQrToRemoteApp(messageUi);
-        req.body.user = 77;
-    };
     var img;
     let user = req.body.user;
     let dbResponse = await db.dbInsertPost(post, user, img);
@@ -222,49 +192,6 @@ routerMessageBoard.post('/insertImage', async(req, res) => {
     res.status(201).json({ ok: true });
     notifyNewPost(req.sessionID);
 });
-
-async function insertPostDirect(post, image, user) {
-    if (user == null) { user = 77; }
-    if (post == null) { post = ''; }
-    if (image != null){
-        image = JSON.stringify(image);
-    };    
-    let dbResponse = await db.dbInsertPost(post, user, image);
-    var funcTime = getTime();
-    // messageBoardLogger.clientMessageBoard(`
-    // time: ${funcTime} 
-    // "INSERTED POST DIRECTLY TO BOARD"
-    // `);     
-    notifyNewPost(undefined, Number(user) === 77);
-    return;
-};
-
-async function insertImageDirect(image, user) {
-    if (user == null) { user = 77; }
-    if (post == null) { post = ''; }
-    if (image == null) { image = ''; }
-    image = JSON.stringify(image);
-    let dbResponse = await db.dbInsertPost(post, user, image);
-    var funcTime = getTime();
-    // messageBoardLogger.clientMessageBoard(`
-    // time: ${funcTime} 
-    // "INSERTED IMAGE DIRECTLY TO BOARD"
-    // `);     
-    notifyNewPost(undefined, Number(user) === 77);
-    return;
-};
-
-async function removePostDirectByUser(user) {
-    if (user == null) { return; }
-    let dbResponse = await db.dbDeletePostByUsername(user);
-    var funcTime = getTime();
-    // messageBoardLogger.clientMessageBoard(`
-    // time: ${funcTime} 
-    // "DELETE POST DIRECTLY FROM BOARD"
-    // `);     
-    sendRefreshPostsEventToAllClients();
-    return;
-};
 
 function findReferences(source, target) {
     return (Array.isArray(target) ? target : [target]).some(value => source.includes(value));
@@ -435,33 +362,6 @@ async function sendRemoveAllFactsToChatbot() {
     let dbResponse = await db.dbRemoveAllFacts();
     adminEvents.notify('factsChanged');
     return dbResponse;
-};
-
-async function createQrToRemoteBoard(messageUi) {
-    let qrImg = await qrTools.createQrToRemoteBoard();
-    qrImg = '../qrCode/' + qrImg;
-    let qRpost = messageUi.qRmessageToRemoteBoard;
-    insertPostDirect(qRpost, qrImg, 77);
-    let time = 3 * 60 * 1000;
-    let timer = setTimeout(() => {
-        removePostDirectByUser(77)
-    }, time);
-    return;
-};
-
-async function createQrToRemoteApp(messageUi) {
-    let qrData = await qrTools.createQrToRemoteApp();    
-    let link = qrData.link;
-    let qrImg = qrData.filename;
-    qrImg = '../qrCode/' + qrImg;
-    let qrPost = messageUi.qRmessageToRemoteBoard;
-    insertPostDirect(link, qrImg, 77);
-    insertPostDirect(qrPost, null, 77);
-    let time = 3 * 60 * 1000;
-    let timer = setTimeout(() => {
-        removePostDirectByUser(77)
-    }, time);
-    return;
 };
 
 function notifyNewPost(senderSessionId, staffOnly = false) {

@@ -9,7 +9,7 @@ test('all audio libraries and interaction settings stay synchronized across mana
     const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
     const partial = fs.readFileSync(require.resolve('../views/partials/audio-library.ejs'), 'utf8');
     const script = fs.readFileSync(require.resolve('../public/js/audio-manager.js'), 'utf8');
-    assert.equal((template.match(/include\('\.\/partials\/audio-library'/g) || []).length, 4);
+    assert.equal((template.match(/include\('\.\/partials\/audio-library'/g) || []).length, 3);
     assert.equal((template.match(/include\('\.\/partials\/audio-settings'/g) || []).length, 2);
     const ids = [...script.matchAll(/\$\('([^']+)'\)/g)].map(match => match[1]);
     class Element {
@@ -20,6 +20,7 @@ test('all audio libraries and interaction settings stay synchronized across mana
             this.dataset = {};
             this.value = '';
             this.files = [];
+            this.classList = { toggle() {} };
         }
         addEventListener(name, callback) { this.listeners[name] = callback; }
         emit(name, event = {}) { return this.listeners[name]?.(event); }
@@ -62,7 +63,9 @@ test('all audio libraries and interaction settings stay synchronized across mana
         return [id, new Element()];
     }));
     function createPanel(recorderOnly = false) {
-        const fields = Object.fromEntries(['name', 'file', 'upload', 'record', 'sort', 'status', 'list']
+        const fields = Object.fromEntries(['name', 'file', 'upload', 'record', 'sort', 'status', 'list', 'organize',
+            'search', 'count', 'refresh', 'select-all', 'clear-selection', 'selection-bar', 'selected-count',
+            'bulk-name', 'bulk-rename', 'bulk-delete']
             .map(name => {
                 assert.ok(partial.includes(`data-audio-${name}`));
                 return [name, new Element()];
@@ -73,11 +76,13 @@ test('all audio libraries and interaction settings stay synchronized across mana
             root.dataset.audioSendRecorder = '';
             fields.sort = null;
             fields.list = null;
+            fields.organize = null;
+            fields.search = null;
         }
         root.querySelector = selector => fields[selector.slice('[data-audio-'.length, -1)];
         return { root, ...fields };
     }
-    const panels = [createPanel(), createPanel(), createPanel(), createPanel(true)];
+    const panels = [createPanel(), createPanel(), createPanel(true)];
     function createSettingsPanel() {
         const fields = { rows: new Element(), save: new Element(), status: new Element() };
         const root = new Element();
@@ -102,6 +107,7 @@ test('all audio libraries and interaction settings stay synchronized across mana
         createTextNode: text => ({ textContent: text })
     };
     let duration = 1;
+    let failDecode = false;
     const oscillators = [];
     class AudioContext {
         constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
@@ -111,7 +117,7 @@ test('all audio libraries and interaction settings stay synchronized across mana
             return oscillator;
         }
         createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
-        async decodeAudioData() { return { duration }; }
+        async decodeAudioData() { if (failDecode) throw new Error('unsupported'); return { duration }; }
         async close() {}
     }
     let failPreview = false;
@@ -150,17 +156,22 @@ test('all audio libraries and interaction settings stay synchronized across mana
     let orderConflict = true;
     let failUpload = false;
     let failNextLoad = false;
+    let failOrganize = false;
+    let failedRenameId;
+    let failedDeleteId;
+    const errors = [];
+    let legacyFiles = 2;
     let holdNextLoad = false;
     let releaseLoad;
     const fetch = async (url, options) => {
-        const body = options.body && JSON.parse(options.body);
+        const body = options.body && !(options.body instanceof Blob) ? JSON.parse(options.body) : undefined;
         requests.push({ url, body });
         if (url === '/manage/audio' && !body) {
             if (failNextLoad) {
                 failNextLoad = false;
-                return { ok: false, status: 500, json: async () => ({ error: 'failed' }) };
+                return { ok: false, status: 502, json: async () => { throw new SyntaxError('HTML response'); } };
             }
-            const snapshot = { files: files.map(file => ({ ...file })), events: { ...serverEvents } };
+            const snapshot = { files: files.map(file => ({ ...file })), events: { ...serverEvents }, legacyFiles };
             if (holdNextLoad) {
                 holdNextLoad = false;
                 return new Promise(resolve => { releaseLoad = () => resolve({ ok: true, json: async () => snapshot }); });
@@ -173,6 +184,13 @@ test('all audio libraries and interaction settings stay synchronized across mana
             return { ok: true, json: async () => ({ events: serverEvents }) };
         }
         if (url === '/manage/audio/upload') {
+            if (options.body instanceof Blob) {
+                assert.equal(options.headers['Content-Type'], 'application/octet-stream');
+                const file = { id: 'b2345678-1234-4234-8234-123456789abc',
+                    name: decodeURIComponent(options.headers['X-Audio-Name']), uploadedOrder: files.length + 2 };
+                files.push(file);
+                return { ok: true, json: async () => ({ file }) };
+            }
             decodeWav(body.wav);
             if (failUpload) return { ok: false, status: 500, json: async () => ({ error: 'failed' }) };
             const file = { id: `${files.length + 4}2345678-1234-4234-8234-123456789abc`,
@@ -181,6 +199,7 @@ test('all audio libraries and interaction settings stay synchronized across mana
             return { ok: true, json: async () => ({ file }) };
         }
         if (url === '/manage/audio/rename') {
+            if (body.id === failedRenameId) return { ok: false, status: 500 };
             files.find(file => file.id === body.id).name = body.name;
             return { ok: true, json: async () => ({}) };
         }
@@ -195,8 +214,14 @@ test('all audio libraries and interaction settings stay synchronized across mana
             return { ok: true, json: async () => ({}) };
         }
         if (url === '/manage/audio/delete') {
+            if (body.id === failedDeleteId) return { ok: false, status: 500 };
             files.splice(files.findIndex(file => file.id === body.id), 1);
             return { ok: true, json: async () => ({}) };
+        }
+        if (url === '/manage/audio/organize') {
+            if (failOrganize) return { ok: false, status: 405, json: async () => { throw new SyntaxError('HTML response'); } };
+            legacyFiles = 0;
+            return { ok: true, json: async () => ({ organized: 2 }) };
         }
         if (url === '/manage/status/audio/users') return { ok: true, json: async () => ({
             users: failSaved ? [{ id: 7 }, { id: 8 }] : [{ id: 7 }, { id: 8 }, { id: 9 }]
@@ -207,7 +232,8 @@ test('all audio libraries and interaction settings stay synchronized across mana
         }
         throw new Error(`Unexpected request ${url}`);
     };
-    const window = { AudioContext, OfflineAudioContext, MediaRecorder, addEventListener() {}, confirm: () => true };
+    let confirmRemoval = true;
+    const window = { AudioContext, OfflineAudioContext, MediaRecorder, addEventListener() {}, confirm: () => confirmRemoval };
     let denyMicrophone = false;
     const navigator = { mediaDevices: { getUserMedia: async () => {
         if (denyMicrophone) throw new Error('microphone denied');
@@ -217,11 +243,12 @@ test('all audio libraries and interaction settings stay synchronized across mana
     vm.runInNewContext(script, {
         window, document, navigator, MediaRecorder, Audio, Blob, Uint8Array, ArrayBuffer, DataView,
         crypto: webcrypto, btoa: value => Buffer.from(value, 'binary').toString('base64'),
-        fetch, setTimeout: () => 1, clearTimeout() {}, console: { error() {} }
+        fetch, setTimeout: () => 1, clearTimeout() {}, console: { error: (...args) => errors.push(args) }
     });
 
     const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)); };
     await window.loadAudioManager();
+    assert.equal(panels[0].organize.hidden, false);
     assert.equal(settings[0].rows.children.length, 5);
     assert.equal(settings[1].rows.children.length, 5);
     for (const panel of settings) {
@@ -289,64 +316,62 @@ test('all audio libraries and interaction settings stay synchronized across mana
     assert.equal(serverEvents.order, 'off');
     assert.equal(panels[0].list.children.length, 2);
     assert.equal(panels[1].list.children.length, 2);
-    assert.equal(panels[2].list.children.length, 2);
-    panels[2].sort.value = 'name';
-    panels[2].sort.emit('change');
-    assert.equal(panels[2].list.children[0].children[0].value, 'Alpha');
-    assert.equal(panels[2].list.children[0].children[4].disabled, true);
-    panels[2].sort.value = 'name-desc';
-    panels[2].sort.emit('change');
-    assert.equal(panels[2].list.children[0].children[0].value, 'Zulu');
-    panels[2].sort.value = 'newest';
-    panels[2].sort.emit('change');
-    assert.equal(panels[2].list.children[0].children[0].value, 'Alpha');
-    panels[2].sort.value = 'oldest';
-    panels[2].sort.emit('change');
-    assert.equal(panels[2].list.children[0].children[0].value, 'Zulu');
-    panels[2].sort.value = 'manual';
-    panels[2].sort.emit('change');
-    panels[2].list.children[1].children[4].emit('click');
-    await flush();
-    assert.match(panels[2].status.textContent, /רועננה/);
-    panels[2].list.children[1].children[4].emit('click');
-    await flush();
+    panels[1].sort.value = 'name';
+    panels[1].sort.emit('change');
     assert.equal(panels[1].list.children[0].children[0].value, 'Alpha');
-    assert.equal(panels[2].list.children[0].children[4].disabled, true);
-    const renameItem = panels[2].list.children[0];
+    assert.equal(panels[1].list.children[0].children[4].disabled, true);
+    panels[1].sort.value = 'name-desc';
+    panels[1].sort.emit('change');
+    assert.equal(panels[1].list.children[0].children[0].value, 'Zulu');
+    panels[1].sort.value = 'newest';
+    panels[1].sort.emit('change');
+    assert.equal(panels[1].list.children[0].children[0].value, 'Alpha');
+    panels[1].sort.value = 'oldest';
+    panels[1].sort.emit('change');
+    assert.equal(panels[1].list.children[0].children[0].value, 'Zulu');
+    panels[1].sort.value = 'manual';
+    panels[1].sort.emit('change');
+    panels[1].list.children[1].children[4].emit('click');
+    await flush();
+    assert.match(panels[1].status.textContent, /רועננה/);
+    panels[1].list.children[1].children[4].emit('click');
+    await flush();
+    assert.equal(panels[0].list.children[0].children[0].value, 'Alpha');
+    assert.equal(panels[1].list.children[0].children[4].disabled, true);
+    const renameItem = panels[1].list.children[0];
     renameItem.children[0].value = 'Renamed';
     renameItem.children[2].emit('click');
     await flush();
     assert.equal(panels[0].list.children[0].children[0].value, 'Renamed');
     assert.ok(settings[1].rows.children[1].children[1].children.some(option => option.textContent === 'Renamed'));
-    panels[2].list.children[0].children[3].emit('click');
+    panels[1].list.children[0].children[3].emit('click');
     await flush();
     assert.equal(panels[0].list.children.length, 1);
     assert.equal(panels[1].list.children.length, 1);
-    assert.equal(panels[2].list.children.length, 1);
     const file = new Blob(['source']);
     file.name = 'Upload';
-    panels[2].file.files = [file];
-    panels[2].file.emit('change');
+    panels[1].file.files = [file];
+    panels[1].file.emit('change');
     await flush();
     assert.equal(requests.filter(request => request.url === '/manage/audio/upload').length, 1);
-    assert.equal(panels[2].status.textContent, 'קובץ השמע נשמר.');
+    assert.equal(panels[1].status.textContent, 'קובץ השמע נשמר.');
     assert.equal(panels[0].list.children.length, 2);
-    await panels[2].record.emit('click');
     await panels[1].record.emit('click');
+    await panels[0].record.emit('click');
     await flush();
     assert.equal(trackStopped, true);
     assert.equal(requests.filter(request => request.url === '/manage/audio/upload').length, 2);
     duration = 11;
-    panels[2].file.emit('change');
+    panels[1].file.emit('change');
     await flush();
     assert.equal(requests.filter(request => request.url === '/manage/audio/upload').length, 2);
     duration = 1;
-    panels[3].name.value = 'Direct recording';
-    await panels[3].record.emit('click');
+    panels[2].name.value = 'Direct recording';
+    await panels[2].record.emit('click');
     assert.equal(elements.audioBroadcastSend.disabled, true);
     await form.emit('submit', { preventDefault() {} });
     assert.equal(requests.filter(request => request.url === '/manage/status/audio/saved').length, 0);
-    await panels[3].record.emit('click');
+    await panels[2].record.emit('click');
     await flush();
     const recorded = files.find(file => file.name === 'Direct recording');
     assert.ok(recorded);
@@ -356,7 +381,7 @@ test('all audio libraries and interaction settings stay synchronized across mana
     await elements.audioBroadcastPlay.emit('click');
     assert.equal(elements.audioBroadcastPreview.plays, 1);
     assert.equal(elements.audioBroadcastSend.disabled, false);
-    assert.match(panels[3].status.textContent, /נבחר לשליחה/);
+    assert.match(panels[2].status.textContent, /נבחר לשליחה/);
     radios.audioDelivery[0].checked = false;
     radios.audioDelivery[1].checked = true;
     await form.emit('submit', { preventDefault() {} });
@@ -368,21 +393,21 @@ test('all audio libraries and interaction settings stay synchronized across mana
     assert.equal(sends[0].body.requestId, sends[1].body.requestId);
     assert.deepEqual(sends[1].body.ids, [7, 8]);
     duration = 12;
-    await panels[3].record.emit('click');
-    await panels[3].record.emit('click');
+    await panels[2].record.emit('click');
+    await panels[2].record.emit('click');
     await flush();
     assert.equal(elements.audioBroadcastFile.value, recorded.id);
-    assert.match(panels[3].status.textContent, /10 שניות/);
+    assert.match(panels[2].status.textContent, /10 שניות/);
     duration = 1;
     denyMicrophone = true;
-    await panels[3].record.emit('click');
-    assert.match(panels[3].status.textContent, /מיקרופון/);
+    await panels[2].record.emit('click');
+    assert.match(panels[2].status.textContent, /מיקרופון/);
     assert.equal(elements.audioBroadcastSend.disabled, false);
     failUpload = true;
-    panels[3].file.files = [file];
-    panels[3].file.emit('change');
+    panels[2].file.files = [file];
+    panels[2].file.emit('change');
     await flush();
-    assert.match(panels[3].status.textContent, /לא ניתן לשמור/);
+    assert.match(panels[2].status.textContent, /לא ניתן לשמור/);
     assert.equal(elements.audioBroadcastFile.value, recorded.id);
 
     const draftInput = panels[0].list.children[0].children[0];
@@ -416,8 +441,89 @@ test('all audio libraries and interaction settings stay synchronized across mana
     failNextLoad = true;
     await window.refreshAudioManager();
     assert.match(panels[0].status.textContent, /לא ניתן לטעון/);
+    assert.ok(errors.some(args => args[1]?.status === 502 && args[1].message === 'HTTP 502'));
     await window.refreshAudioManager();
     assert.match(panels[0].status.textContent, /עודכנה/);
+    failOrganize = true;
+    await panels[0].organize.emit('click');
+    await flush();
+    assert.ok(errors.some(args => args[1]?.status === 405 && args[1].message === 'HTTP 405'));
+    assert.equal(panels[0].organize.hidden, false);
+    failOrganize = false;
+    await panels[0].organize.emit('click');
+    await flush();
+    assert.equal(panels[0].organize.hidden, true);
+    assert.equal(panels[1].organize.hidden, true);
+    failUpload = false;
+    const firstUpload = new Blob(['one']);
+    const invalidUpload = new Blob([]);
+    const secondUpload = new Blob(['two']);
+    firstUpload.name = 'First.mp3';
+    invalidUpload.name = 'Bad.wav';
+    secondUpload.name = 'Second.wav';
+    panels[1].name.value = 'Ignored for bulk';
+    panels[1].file.files = [firstUpload, invalidUpload, secondUpload];
+    panels[1].file.emit('change');
+    await flush();
+    const bulk = requests.filter(request => request.url === '/manage/audio/upload').slice(-2);
+    assert.deepEqual(bulk.map(request => request.body.name), ['First', 'Second']);
+    assert.match(panels[1].status.textContent, /נשמרו 2/);
+    assert.match(panels[1].status.textContent, /Bad/);
+    assert.ok(panels[0].list.children.some(item => item.children[0].value === 'Second'));
+    assert.ok(settings[0].rows.children[0].children[1].children.some(option => option.textContent === 'First'));
+    assert.ok(elements.audioBroadcastFile.children.some(option => option.textContent === 'Second'));
+    failDecode = true;
+    const fallbackFile = new Blob(['unknown encoding']);
+    fallbackFile.name = 'Fallback.aac';
+    panels[1].file.files = [fallbackFile];
+    panels[1].name.value = '';
+    panels[1].file.emit('change');
+    await flush();
+    assert.ok(files.some(entry => entry.name === 'Fallback'));
+    assert.match(panels[1].status.textContent, /נשמר/);
+    failDecode = false;
+    const soundPanel = panels[1];
+    soundPanel.search.value = 'First';
+    soundPanel.search.emit('input');
+    soundPanel['select-all'].emit('click');
+    assert.equal(soundPanel['selected-count'].textContent, '1 נבחרו');
+    assert.equal(soundPanel.list.children.find(item => item.children[0].value === 'Second').hidden, true);
+    await window.refreshAudioManager();
+    assert.equal(soundPanel['selected-count'].textContent, '1 נבחרו');
+    assert.equal(soundPanel.list.children.find(item => item.children[0].value === 'First').children[4].disabled, true);
+    soundPanel['clear-selection'].emit('click');
+    assert.equal(soundPanel['selection-bar'].hidden, true);
+    soundPanel.search.value = '';
+    soundPanel.search.emit('input');
+    soundPanel['select-all'].emit('click');
+    const selectedBefore = [...files];
+    const unsavedInput = soundPanel.list.children.find(item => item.children[0].value === selectedBefore[0].name).children[0];
+    unsavedInput.value = 'Unsaved bulk draft';
+    soundPanel['bulk-name'].value = 'Group';
+    failedRenameId = selectedBefore[1].id;
+    await soundPanel['bulk-rename'].emit('click');
+    await flush();
+    assert.equal(files.find(entry => entry.id === selectedBefore[0].id).name, 'Group 1');
+    assert.equal(unsavedInput.value, 'Unsaved bulk draft');
+    assert.equal(files.find(entry => entry.id === selectedBefore[1].id).name, selectedBefore[1].name);
+    assert.equal(soundPanel['selected-count'].textContent, '1 נבחרו');
+    assert.match(soundPanel.status.textContent, /לא אושרה/);
+    assert.ok(settings[0].rows.children[0].children[1].children.some(option => option.textContent === 'Group 1'));
+    confirmRemoval = false;
+    const deleteCount = requests.filter(request => request.url === '/manage/audio/delete').length;
+    await soundPanel['bulk-delete'].emit('click');
+    assert.equal(requests.filter(request => request.url === '/manage/audio/delete').length, deleteCount);
+    confirmRemoval = true;
+    failedDeleteId = selectedBefore[1].id;
+    soundPanel['select-all'].emit('click');
+    await soundPanel['bulk-delete'].emit('click');
+    assert.equal(soundPanel['selected-count'].textContent, '1 נבחרו');
+    assert.match(soundPanel.status.textContent, /לא אושרה/);
+    assert.equal(files.length, 1);
+    failedDeleteId = null;
+    await soundPanel['bulk-delete'].emit('click');
+    assert.equal(soundPanel['selection-bar'].hidden, true);
+    assert.ok(!files.some(entry => entry.id === selectedBefore[1].id));
 });
 
 test('manager event stream refreshes audio changes and reconnects', () => {
@@ -450,19 +556,29 @@ test('manager event stream refreshes audio changes and reconnects', () => {
 test('opening the media page loads its audio management controls', async () => {
     const ejs = require('ejs');
     const html = await ejs.renderFile(require.resolve('../views/manage.ejs'), { appVersion: '' });
+    const media = html.slice(html.indexOf('id="media"'), html.indexOf('<dialog class="mediaViewer"'));
+    assert.equal((media.match(/<details class="staff-section/g) || []).length, 2);
+    assert.match(media, /<summary>ספריית תמונות<\/summary>\s*<details class="mediaUpload">[\s\S]*id="mediaFile"/);
+    assert.match(media, /<summary>ספריית צלילים<\/summary>/);
     const section = html.slice(html.indexOf('id="mediaAudioSection"'), html.indexOf('<dialog class="mediaViewer"'));
     assert.match(section, /data-audio-library/);
     assert.match(section, /data-audio-settings/);
     assert.match(section, /id="media-audio-name"/);
-    const sendSection = html.slice(html.indexOf('id="audioBroadcastSection"'), html.indexOf('id="audioMessageLibrarySection"'));
+    const sendSection = html.slice(html.indexOf('id="audioBroadcastSection"'), html.indexOf('id="personalAutomationsSection"'));
+    assert.doesNotMatch(html, /id="audioMessageLibrarySection"|message-audio-name/);
+    const designSection = html.slice(html.indexOf('id="audioDesignSection"'));
+    assert.match(designSection, /id="design-audio-name"/);
+    assert.match(designSection, /data-audio-list/);
     assert.match(sendSection, /data-audio-send-recorder/);
     assert.match(sendSection, /id="send-audio-name"/);
     assert.match(sendSection, /data-audio-record/);
+    assert.match(sendSection, /data-audio-file[^>]*multiple/);
     assert.match(sendSection, /id="audioBroadcastPlay"[^>]*disabled/);
     assert.doesNotMatch(sendSection, /data-audio-sort|data-audio-list/);
-    assert.match(html, /data-audio-list role="region" aria-label="ספריית הצלילים" tabindex="0"/);
+    assert.match(html, /role="region" aria-label="ספריית הצלילים" tabindex="0"><div class="mediaGrid audioGrid" data-audio-list/);
     const css = fs.readFileSync(require.resolve('../public/css/staff.css'), 'utf8');
-    assert.match(css, /\[data-audio-list\]\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto/s);
+    assert.match(css, /\.mediaScroll\.audioScroll\s*\{[^}]*max-height:/s);
+    assert.match(css, /\.audioLibraryItem\[hidden\][^{]*\[data-audio-selection-bar\]\[hidden\]\s*\{\s*display:\s*none/);
     const script = fs.readFileSync(require.resolve('../public/js/script-manage.js'), 'utf8');
     let audioLoads = 0;
     let mediaLoads = 0;

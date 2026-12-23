@@ -24,8 +24,7 @@ the active handlers unless explicitly mounted.
 ├── admin/               # System admin operations
 │   └── adminController.js
 ├── messageBoard/        # Message board operations
-│   ├── postController.js
-│   └── remoteBoardController.js
+│   └── postController.js
 └── events/              # SSE events
     └── sseController.js
 ```

@@ -32,16 +32,15 @@ const rateLimitMain = rateLimit({
     }
 });
 
-const startupTools = require('./module/tools/startupClean.js');
 const db = require('./module/database/db.js');
 const validateToken = require("./module/session/tokenVal");
 const sessionClassMW = require("./module/session/sessionClass.js");
 const validatorClient = require("./module/input/inputValidatorClient.js");
-const clientEvents = require('./routes/router_client_events');
 // const rateLimitMiddle = require("./module/input/inputThresh.js");
 const { errorLogger } = require('./module/logger');
 const auditLog = require('./module/tools/auditLog');
 const personalAutomationScheduler = require('./module/tools/personalAutomationScheduler');
+const portConfig = require('./module/tools/portConfig');
 
 const localizationService = require('./module/localization/LocalizationService');
 let messagesJson = localizationService.getMessages();
@@ -56,13 +55,15 @@ const routerClient = require('./routes/router_client');
 const routerClientEvents = require('./routes/router_client_events');
 const routerApp = require('./routes/router_app');
 const routerMessageBoard = require('./routes/router_messageBoard');
-const routerRemoteMessageBoard = require('./routes/router_messageRemote');
 const imageShare = require('./routes/router_imageShare');
 const routerPersonal = require('./routes/router_personal');
 const appPackage = require('./package.json');
 
 
-const appPort = process.env.APP_PORT;
+const portRole = process.env.APP_PORT_ROLE || 'main';
+if (!['main', 'agent'].includes(portRole)) throw new Error('APP_PORT_ROLE must be main or agent');
+const ports = portConfig.getConfig();
+const appPort = portRole === 'agent' ? ports.agentPort : ports.mainPort;
 const appName = process.env.APP_NAME;
 const appMode = process.env.APP_MODE;
 const production = process.env.APP_MODE === "production";
@@ -81,6 +82,8 @@ const app = express();
 const port = appPort;
 
 app.locals.appVersion = appVersion;
+app.locals.portRole = portRole;
+app.locals.configuredPort = port;
 
 app.set('trust proxy', 1);
 
@@ -182,19 +185,19 @@ app.use(rateLimitMain);
 var now = new Date();
 
 app.use('/shared-image', imageShare.publicRouter);
-app.use('/forum-image-share', sessionClassMW(120), imageShare.shareRouter);
+app.use('/forum-image-share', sessionClassMW(100), imageShare.shareRouter);
 app.use(express.static(__dirname + 'public'));
 app.use('/install', express.static(__dirname + '/public/install'));
 app.use('/css', express.static(__dirname + '/public/css'));
-app.use('/js', sessionClassMW(120), express.static(__dirname + '/public/js'));
-app.use('/img', sessionClassMW(120), express.static(__dirname + '/public/img'));
+app.use('/js', sessionClassMW(100), express.static(__dirname + '/public/js'));
+app.use('/img', sessionClassMW(100), express.static(__dirname + '/public/img'));
 app.use('/photobot', express.static(__dirname + '/public/img/photobot'));
-app.use('/qrCode', sessionClassMW(120), express.static(__dirname + '/public/img/qrCode'));
-app.use('/posts', sessionClassMW(120), express.static(__dirname + '/public/img/posts'));
-app.use('/fonts', sessionClassMW(120), express.static(__dirname + '/public/fonts'));
-app.use('/report', sessionClassMW(120), express.static(__dirname + '/public/report'));
-app.use('/items', sessionClassMW(120), express.static(__dirname + '/public/img/items'));
-app.use('/posts', sessionClassMW(120), express.static(__dirname + '/public/img/posts'));
+app.use('/qrCode', sessionClassMW(100), express.static(__dirname + '/public/img/qrCode'));
+app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
+app.use('/fonts', sessionClassMW(100), express.static(__dirname + '/public/fonts'));
+app.use('/report', sessionClassMW(100), express.static(__dirname + '/public/report'));
+app.use('/items', sessionClassMW(100), express.static(__dirname + '/public/img/items'));
+app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
 app.set('views', './views');
 app.set('view engine', 'ejs');
 
@@ -214,13 +217,12 @@ async function dbInit() {
         process.exit(1);
     }
 };
-dbInit();
 
 //------------------------------USER SESSION-------------------------------------//
 app.get('/', async(req, res) => {
     if (!req || req == null) { res.sendStatus(401).end(); };
     if (sessionClassMW.hasValidSession(req.session)) {
-        res.redirect(Number(req.session.userclass) > 100 ? '/remoteMboard/' : '/app');
+        res.redirect('/app');
         return;
     } else {
         res.render('login.ejs', {
@@ -263,7 +265,7 @@ app.post("/login", async(req, res, next) => {
     }
 });
 
-async function loginAction(req, res, reply, user, remoteBoard = false, onSuccess) {
+async function loginAction(req, res, reply, user) {
     if (reply[0] == 0) {
         const query = querystring.stringify({ "message": "username invalid" });
         res.redirect('/login?' + query);
@@ -281,43 +283,12 @@ async function loginAction(req, res, reply, user, remoteBoard = false, onSuccess
         return res.redirect('/login');
     }
     const sessionId = await db.storeSession(user, userClass, req.sessionID);
-    if (onSuccess) await onSuccess();
     req.session.userid = user;
     req.session.userclass = Number(userClass);
     req.session.sessionid = Number(sessionId);
     req.auditOutcome = 'authenticated';
-    res.redirect(remoteBoard || Number(userClass) > 100 ? '/remoteMboard/' : '/app');
+    res.redirect('/app');
 };
-
-async function temporaryLogin(req, res, next, user, password, remoteBoard) {
-    req.auditOutcome = 'denied';
-    try {
-        const token = req.query.token;
-        if (typeof token !== 'string' || !token || !await db.dbFindToken(token)) {
-            return res.status(400).send(messageUi.createQrToRemoteBoardLinkExpired);
-        }
-        if (!user || !password) {
-            console.error('Temporary login denied: credentials are not configured');
-            return res.redirect('/login');
-        }
-        const dbResponse = await db.userLogin(user, password);
-        await loginAction(req, res, dbResponse, user, remoteBoard, async () => {
-            await db.dbRemoveToken(token);
-            await db.dbDeletePostByUsername(77);
-            sendRefreshPostsEventToAllClients();
-        });
-    } catch (error) {
-        next(error);
-    }
-}
-
-app.get('/tempLogin', (req, res, next) => {
-    return temporaryLogin(req, res, next, process.env.TEMP_BOARD_USER, process.env.TEMP_BOARD_PASS, true);
-});
-
-app.get('/tempLoginToApp', (req, res, next) => {
-    return temporaryLogin(req, res, next, process.env.TEMP_MASOF_USER, process.env.TEMP_MASOF_PASS, false);
-});
 
 app.get("/logout", async(req, res, next) => {
     if (req.session == null) { res.redirect('/login'); return; }
@@ -341,23 +312,32 @@ app.use('/manage', sessionClassMW(50), routerManage);
 app.use('/accountant', sessionClassMW(75), routerAccountant);
 app.use('/app', sessionClassMW(100), routerApp);
 app.use('/client', sessionClassMW(100), validatorClient(), routerClient);
-app.use('/events', sessionClassMW(120), routerClientEvents);
+app.use('/events', sessionClassMW(100), routerClientEvents);
 app.use('/mboard', sessionClassMW(100), validatorClient(), routerMessageBoard);
-app.use('/remoteMboard', sessionClassMW(120), validatorClient(), routerRemoteMessageBoard);
 
 
 //-------------------------SERVER-----------------------------------//
-app.listen(port, () => console.info(`App ${appName} is listening on port ${port} at ${appMode} mode`));
+const server = portRole === 'agent'
+    ? app.listen(port, '127.0.0.1', onListening)
+    : app.listen(port, onListening);
+function onListening() {
+    app.locals.configuredPort = server.address().port;
+    console.info(`App ${appName} is listening on port ${server.address().port} (${portRole}) at ${appMode} mode`);
+    dbInit();
+}
+server.on('error', error => {
+    if (error.code === 'EADDRINUSE') {
+        console.error(`Port ${port} (${portRole}) is already in use. Stop the conflicting process or change ports in the admin panel.`);
+    } else {
+        console.error('Unable to start the application server:', error);
+    }
+    process.exit(1);
+});
 
 //-------------------------SOME UTILITIES-----------------------------------//
 
 function getTime() {
     return new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
-};
-
-function sendRefreshPostsEventToAllClients() {
-    clientEvents.sendEvents("reloadPosts");
-    return;
 };
 
 //-----A simple dataSource that changes over time-----------------//

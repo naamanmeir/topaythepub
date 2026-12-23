@@ -1,19 +1,8 @@
-.messageBoardWindow,
-.remoteMboardPage {
+.messageBoardWindow {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
     min-height: 0;
-}
-
-.remote-board-body {
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-}
-
-.remoteMboardPage {
-    flex: 1 1 auto;
 }
 
 .messageBoardWindow {
@@ -22,32 +11,12 @@
     height: calc(100dvh - 1.2rem);
 }
 
-html.remote-board-shell {
-    background-color: var(--bg01, #121212);
-}
-
-@media (pointer: coarse) {
-    .remote-board-body {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-    }
-}
-
-.messageBoardWindow.boardKeyboardOpen,
-.remote-board-body.boardKeyboardOpen {
+.messageBoardWindow.boardKeyboardOpen {
     position: fixed;
     top: var(--board-viewport-top);
     height: var(--board-viewport-height);
     max-height: none;
     margin-top: 0;
-}
-
-.remote-board-body.boardKeyboardOpen {
-    left: 0;
-    width: 100%;
-    overflow: hidden;
 }
 
 .messageBoardWindow .closeButton {
@@ -73,8 +42,7 @@ html.remote-board-shell {
     padding-inline: 5rem;
 }
 
-.messageBoardWindow .posts,
-.remoteMboardPage .posts {
+.messageBoardWindow .posts {
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
@@ -85,8 +53,7 @@ html.remote-board-shell {
     overscroll-behavior: contain;
 }
 
-.messageBoardWindow .postInputDiv,
-.remoteMboardPage .postInputDiv {
+.messageBoardWindow .postInputDiv {
     position: relative;
     flex: 0 0 auto;
     bottom: auto;
@@ -96,8 +63,7 @@ html.remote-board-shell {
     align-items: flex-end;
 }
 
-.messageBoardWindow .postInput,
-.remoteMboardPage .postInput {
+.messageBoardWindow .postInput {
     flex: 1 1 auto;
     min-width: 0;
     width: auto;
@@ -126,8 +92,7 @@ html.remote-board-shell {
     outline-offset: 2px;
 }
 
-.messageBoardWindow .postInputTypes,
-.remoteMboardPage .postInputTypes {
+.messageBoardWindow .postInputTypes {
     position: relative;
     flex: 0 0 auto;
     bottom: auto;
@@ -139,14 +104,11 @@ html.remote-board-shell {
 }
 
 .messageBoardWindow #imageAddButton,
-.messageBoardWindow #imageRemoveButton,
-.remoteMboardPage #imageAddButton,
-.remoteMboardPage #imageRemoveButton {
+.messageBoardWindow #imageRemoveButton {
     color: #fff;
 }
 
-.messageBoardWindow .mboardButton,
-.remoteMboardPage .mboardButton {
+.messageBoardWindow .mboardButton {
     min-height: 44px;
     padding: 0.45rem 0.8rem;
     margin: 0;
@@ -162,8 +124,7 @@ html.remote-board-shell {
     outline-offset: 2px;
 }
 
-.messageBoardWindow .progressBarDiv,
-.remoteMboardPage .progressBarDiv {
+.messageBoardWindow .progressBarDiv {
     flex: 0 0 auto;
     box-sizing: border-box;
     height: 4px;
@@ -171,8 +132,7 @@ html.remote-board-shell {
     margin: 0.2rem auto 0;
 }
 
-.messageBoardWindow .progressBar,
-.remoteMboardPage .progressBar {
+.messageBoardWindow .progressBar {
     height: 100%;
 }
 
@@ -296,28 +256,23 @@ html.remote-board-shell {
     display: none;
 }
 
-.messageBoardWindow,
-.remoteMboardPage {
+.messageBoardWindow {
     --board-text-size: 16px;
 }
 
-.messageBoardWindow[data-font-size="small"],
-.remoteMboardPage[data-font-size="small"] {
+.messageBoardWindow[data-font-size="small"] {
     --board-text-size: 14px;
 }
 
-.messageBoardWindow[data-font-size="large"],
-.remoteMboardPage[data-font-size="large"] {
+.messageBoardWindow[data-font-size="large"] {
     --board-text-size: 21px;
 }
 
-.messageBoardWindow .postDisplay p,
-.remoteMboardPage .postDisplay p {
+.messageBoardWindow .postDisplay p {
     font-size: var(--board-text-size);
 }
 
-.messageBoardWindow .postInput,
-.remoteMboardPage .postInput {
+.messageBoardWindow .postInput {
     font-size: max(16px, var(--board-text-size));
 }
 

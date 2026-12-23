@@ -407,9 +407,11 @@ function connectPersonalEvents() {
         return;
     }
     const source = new EventSource('/personal/api/events');
+    let reconnectExpected = false;
     personalEvents = source;
     source.onopen = () => {
         if (personalEvents !== source) return;
+        reconnectExpected = false;
         window.pubSound?.refresh();
         personalEventsConnected = true;
         queueProductRefresh();
@@ -444,10 +446,14 @@ function connectPersonalEvents() {
             window.dispatchEvent(new CustomEvent('personal-board-refresh', { detail: message === 'reloadPosts' }));
         } else if (message === 'refresh') location.reload();
     };
+    source.addEventListener('reconnect', () => {
+        reconnectExpected = true;
+    });
     source.onerror = error => {
         if (personalEvents !== source) return;
         personalEventsConnected = false;
-        console.warn('Live personal updates connection interrupted:', error);
+        if (!reconnectExpected) console.warn('Live personal updates connection interrupted:', error);
+        reconnectExpected = false;
     };
 }
 

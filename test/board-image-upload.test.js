@@ -64,7 +64,6 @@ const app = express();
 app.use(express.json());
 app.use((req, res, next) => { req.session = { lang: 'he' }; req.sessionID = 'image-test'; next(); });
 app.use('/local', require('../routes/router_messageBoard'));
-app.use('/remote', require('../routes/router_messageRemote'));
 const outputDir = path.resolve(__dirname, '../public/img/posts');
 let server;
 let base;
@@ -95,7 +94,7 @@ test('image captions can continue chatbot conversations but image-only posts do 
     const source = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#abc' } }).png().toBuffer();
     followUpEnabled = true;
     try {
-        for (const route of ['local', 'remote']) {
+        for (const route of ['local']) {
             const before = chatCalls;
             const previousSounds = soundEvents.length;
             assert.equal((await upload(route, source, { post: 'דייויד שלום' })).status, 201);
@@ -120,7 +119,7 @@ test('image captions can continue chatbot conversations but image-only posts do 
     }
 });
 
-test('both upload routes validate, optimize and publish images', async () => {
+test('the upload route validates, optimizes and publishes images', async () => {
     const width = 800;
     const height = 600;
     const pixels = Buffer.alloc(width * height * 3);
@@ -133,7 +132,7 @@ test('both upload routes validate, optimize and publish images', async () => {
         }
     }
     const source = await sharp(pixels, { raw: { width, height, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer();
-    for (const route of ['local', 'remote']) {
+    for (const route of ['local']) {
         const response = await upload(route, source, { name: '../../unsafe.html' });
         assert.equal(response.status, 201);
         assert.deepEqual(await response.json(), { ok: true });
@@ -152,7 +151,7 @@ test('both upload routes validate, optimize and publish images', async () => {
         mse /= pixels.length;
         assert.ok(10 * Math.log10(255 ** 2 / mse) >= 35, `PSNR too low: ${mse}`);
     }
-    assert.equal(events.filter(event => event === 'reloadPosts').length, 2);
+    assert.equal(events.filter(event => event === 'reloadPosts').length, 1);
 });
 
 test('large dimensions are resized, orientation applied and transparency preserved', async () => {
@@ -165,7 +164,7 @@ test('large dimensions are resized, orientation applied and transparency preserv
     assert.equal(rotated.orientation, undefined);
 
     const png = await sharp({ create: { width: 20, height: 20, channels: 4, background: '#ff000080' } }).png().toBuffer();
-    assert.equal((await upload('remote', png)).status, 201);
+    assert.equal((await upload('local', png)).status, 201);
     const transparent = await sharp(path.join(outputDir, JSON.parse(posts.at(-1).image))).metadata();
     assert.equal(transparent.hasAlpha, true);
 });
@@ -200,7 +199,7 @@ test('animated GIFs retain their frames', async () => {
     const secondFrame = Buffer.from(gif.subarray(start, -1));
     secondFrame[secondFrame.length - 2] = 0x4c;
     const animated = Buffer.concat([gif.subarray(0, start), gif.subarray(start, -1), secondFrame, Buffer.from([0x3b])]);
-    assert.equal((await upload('remote', animated, { type: 'image/gif', name: 'animation.gif' })).status, 201);
+    assert.equal((await upload('local', animated, { type: 'image/gif', name: 'animation.gif' })).status, 201);
     const metadata = await sharp(path.join(outputDir, JSON.parse(posts.at(-1).image)), { animated: true }).metadata();
     assert.equal(metadata.pages, 2);
 });
@@ -214,7 +213,7 @@ test('image-only posts are accepted', async () => {
 test('invalid, oversized and extra uploads are rejected without posts', async () => {
     const count = posts.length;
     const small = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'red' } }).png().toBuffer();
-    for (const route of ['local', 'remote']) {
+    for (const route of ['local']) {
         assert.equal((await upload(route, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).status, 415);
         assert.equal((await upload(route, Buffer.from('not an image'))).status, 415);
         assert.equal((await upload(route, small, { extra: true })).status, 400);
@@ -230,7 +229,7 @@ test('invalid, oversized and extra uploads are rejected without posts', async ()
         method: 'POST', headers: { Origin: base, 'Content-Type': 'multipart/form-data; boundary=test' }, body: oversizedBody
     })).status, 413);
     const hugeDimensions = await sharp({ create: { width: 8000, height: 6000, channels: 3, background: 'white' } }).png().toBuffer();
-    assert.equal((await upload('remote', hugeDimensions)).status, 413);
+    assert.equal((await upload('local', hugeDimensions)).status, 413);
     const form = new FormData();
     form.append('post', '');
     form.append('img', new Blob([small], { type: 'image/png' }), 'image.png');
@@ -251,7 +250,7 @@ test('concurrent image processing is bounded and later uploads can retry', async
     const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'blue' } }).png().toBuffer();
     const blocked = new Promise(resolve => { notifyBlocked = resolve; });
     blockInsert = true;
-    const uploads = [upload('local', image), upload('remote', image)];
+    const uploads = [upload('local', image), upload('local', image)];
     let timer;
     try {
         await Promise.race([blocked, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('uploads did not start')), 5000); })]);
@@ -266,5 +265,5 @@ test('concurrent image processing is bounded and later uploads can retry', async
         const responses = await Promise.all(uploads);
         for (const response of responses) assert.equal(response.status, 201);
     }
-    assert.equal((await upload('remote', image)).status, 201);
+    assert.equal((await upload('local', image)).status, 201);
 });

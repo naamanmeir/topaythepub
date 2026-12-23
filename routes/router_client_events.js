@@ -15,14 +15,14 @@ const personalEvents = new Set(['reloadItems', 'reloadPosts', 'reloadPostsNoScro
 let heartbeat;
 let eventStatus = 1;
 
-routerClientEvents.get('/status', sessionClassMW(120), (req, res) => res.json({ clients: clients.length + personalClients.size }));
+routerClientEvents.get('/status', sessionClassMW(100), (req, res) => res.json({ clients: clients.length + personalClients.size }));
 
-routerClientEvents.get('/sound-config', sessionClassMW(120), async (req, res, next) => {
+routerClientEvents.get('/sound-config', sessionClassMW(100), async (req, res, next) => {
     try { return res.set('Cache-Control', 'no-store').json((await audioLibrary.list()).events); }
     catch (error) { return next(error); }
 });
 
-routerClientEvents.get('/sound/:id', sessionClassMW(120), async (req, res, next) => {
+routerClientEvents.get('/sound/:id', sessionClassMW(100), async (req, res, next) => {
     try {
         const audio = await audioLibrary.read(req.params.id, true);
         if (!audio) return res.sendStatus(404);
@@ -30,13 +30,13 @@ routerClientEvents.get('/sound/:id', sessionClassMW(120), async (req, res, next)
     } catch (error) { return next(error); }
 });
 
-routerClientEvents.get('/audio/:id', sessionClassMW(120), (req, res) => {
+routerClientEvents.get('/audio/:id', sessionClassMW(100), (req, res) => {
     const audio = audioClips.read(req.params.id, `staff:${req.sessionID}`);
     if (!audio) return res.sendStatus(404);
     return res.set('Cache-Control', 'no-store').type('audio/wav').send(audio);
 });
 
-routerClientEvents.get('/', sessionClassMW(120), function (req, res) {    
+routerClientEvents.get('/', sessionClassMW(100), function (req, res) {
     res.writeHead(200, {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache, no-transform',
@@ -123,7 +123,7 @@ routerClientEvents.registerPersonal = function (req, res) {
         if (!res.destroyed && !res.writableEnded) res.write(': heartbeat\n\n');
     }, 15000);
     heartbeat.unref();
-    const timer = setTimeout(() => res.end(), 30000);
+    const timer = setTimeout(() => res.end('event: reconnect\ndata: {}\n\n'), 30000);
     timer.unref();
     const remove = () => {
         clearTimeout(timer);

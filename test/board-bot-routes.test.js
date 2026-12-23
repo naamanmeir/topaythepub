@@ -88,7 +88,6 @@ const app = express();
 app.use(express.json());
 app.use((req, res, next) => { req.session = { lang: 'he' }; req.sessionID = req.get('x-session') || 'session-a'; next(); });
 app.use('/local', require('../routes/router_messageBoard'));
-app.use('/remote', require('../routes/router_messageRemote'));
 let server;
 let base;
 
@@ -112,8 +111,8 @@ async function submit(route, post, session = 'session-a') {
     assert.equal(photobot.photobotIsBusy, 0);
 }
 
-test('new text posts notify other sessions with a sound on both boards', async () => {
-    for (const route of ['local', 'remote']) {
+test('new text posts notify other sessions with a sound on the board', async () => {
+    for (const route of ['local']) {
         await submit(route, 'hello', 'sender');
         const sound = soundEvents.at(-1);
         assert.deepEqual(sound.event, { type: 'sound', cue: 'postReceived' });
@@ -133,7 +132,7 @@ test('staff-only forum posts do not sound on personal sessions', async () => {
     assert.equal(sound.filter({ sessionId: 'other', personal: false }), true);
 });
 
-test('follow-up conversations respect scope, rolling time, post limit and painter triggers on both boards', async () => {
+test('follow-up conversations respect scope, rolling time, post limit and painter triggers on the board', async () => {
     const realNow = Date.now;
     let now = realNow();
     Date.now = () => now;
@@ -143,13 +142,13 @@ test('follow-up conversations respect scope, rolling time, post limit and painte
         await submit('local', 'דייויד שלום', 'follow-a');
         assert.equal(chatCalls, ++count);
         assert.equal(chatInputs.at(-1).followUp, false);
-        await submit('remote', 'unrelated', 'follow-b');
+        await submit('local', 'unrelated', 'follow-b');
         assert.equal(chatCalls, count);
         // The unrelated post displaced the last bot reply from the one-post window.
         await submit('local', 'continue', 'follow-a');
         assert.equal(chatCalls, count);
 
-        await submit('remote', 'דייויד שלום', 'follow-a');
+        await submit('local', 'דייויד שלום', 'follow-a');
         assert.equal(chatCalls, ++count);
         now += 59000;
         await submit('local', 'continue', 'follow-a');
@@ -157,7 +156,7 @@ test('follow-up conversations respect scope, rolling time, post limit and painte
         assert.equal(chatInputs.at(-1).followUp, true);
         assert.equal(chatInputs.at(-1).postId, posts.findLast(row => row.post === 'continue').postid);
         now += 59000;
-        await submit('remote', 'continue again', 'follow-a');
+        await submit('local', 'continue again', 'follow-a');
         assert.equal(chatCalls, ++count);
         assert.equal(chatInputs.at(-1).followUp, true);
         now += 60001;
@@ -168,13 +167,13 @@ test('follow-up conversations respect scope, rolling time, post limit and painte
         await submit('local', 'דייויד שלום', 'follow-a');
         assert.equal(chatCalls, ++count);
         const images = photoCalls;
-        await submit('remote', 'continue from another session', 'follow-b');
+        await submit('local', 'continue from another session', 'follow-b');
         assert.equal(chatCalls, ++count);
         assert.equal(photoCalls, images);
         await submit('local', 'צייר תמונה של חתול', 'follow-b');
         assert.equal(photoCalls, images + 1);
         assert.equal(chatCalls, count);
-        await submit('remote', 'not recent', 'follow-b');
+        await submit('local', 'not recent', 'follow-b');
         assert.equal(chatCalls, count);
     } finally {
         Date.now = realNow;
@@ -216,7 +215,7 @@ test('failed and busy chatbot requests do not renew follow-up windows', async ()
         await submit('local', 'דייויד שלום', 'failure-session');
         now += 59000;
         chatFails = true;
-        await submit('remote', 'דייויד retry', 'failure-session');
+        await submit('local', 'דייויד retry', 'failure-session');
         chatFails = false;
         const afterFailure = chatCalls;
         now += 2000;
@@ -226,7 +225,7 @@ test('failed and busy chatbot requests do not renew follow-up windows', async ()
         await submit('local', 'דייויד שלום', 'busy-session');
         now += 59000;
         chatbot.chatbotIsBusy = 1;
-        const response = await fetch(`${base}/remote/insertPost/`, {
+        const response = await fetch(`${base}/local/insertPost/`, {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session': 'busy-session' },
             body: JSON.stringify({ post: 'דייויד retry', user: 1 })
         });
@@ -234,7 +233,7 @@ test('failed and busy chatbot requests do not renew follow-up windows', async ()
         chatbot.chatbotIsBusy = 0;
         const afterBusy = chatCalls;
         now += 2000;
-        await submit('remote', 'late follow-up', 'busy-session');
+        await submit('local', 'late follow-up', 'busy-session');
         assert.equal(chatCalls, afterBusy);
     } finally {
         Date.now = realNow;
@@ -245,7 +244,7 @@ test('failed and busy chatbot requests do not renew follow-up windows', async ()
     }
 });
 
-for (const route of ['local', 'remote']) {
+for (const route of ['local']) {
     test(`${route} board handles picture, painting and product commands`, async () => {
         calls.length = 0;
         const presence = require('../module/html/messageBoard/presence');
@@ -356,7 +355,7 @@ async function send(route, post) {
 
 for (const bot of ['chatbot', 'painter']) {
     for (const mode of ['during', 'after', 'delay', 'ignore']) {
-        test(`${bot} ${mode} busy notices work across local and remote boards without queuing requests`, async () => {
+        test(`${bot} ${mode} busy notices work on the board without queuing requests`, async () => {
             posts.length = 0;
             const current = gate();
             const isChat = bot === 'chatbot';
@@ -372,7 +371,7 @@ for (const bot of ['chatbot', 'painter']) {
             try {
                 await send('local', command);
                 await waitFor(() => isChat ? chatbot.chatbotIsBusy : photobot.photobotIsBusy);
-                await send('remote', command);
+                await send('local', command);
                 assert.equal(isChat ? chatCalls : photoCalls, initialCalls + 1);
                 const notices = () => posts.filter(entry => entry.user === user && entry.post.includes('בזמן שהייתי עסוק'));
                 if (mode === 'during') await waitFor(() => notices().length === 1);
@@ -409,7 +408,7 @@ for (const bot of ['chatbot', 'painter']) {
         try {
             await send('local', command);
             blockedInsert = insert;
-            const pending = send('remote', `${command} rejected`);
+            const pending = send('local', `${command} rejected`);
             await waitFor(() => insert.entered);
             current.release();
             await waitFor(() => !(isChat ? chatbot.chatbotIsBusy : photobot.photobotIsBusy));

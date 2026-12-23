@@ -4,7 +4,6 @@ const express = require('express');
 const session = require('express-session');
 
 const defaults = require('../module/tools/personalSettings').defaults;
-const ui = require('../ui/he.json').ui[0];
 const posts = [
     { postid: 1, user: 0, post: 'Normal post', img: 0, pin: 0 },
     { postid: 2, user: 77, post: 'https://example.invalid/?token=private', img: 0, pin: 1 }
@@ -48,7 +47,7 @@ test.before(async () => {
 });
 test.after(() => server.close());
 
-test('personal forum excludes staff system posts and cannot generate staff login links', async () => {
+test('personal forum excludes staff system posts and treats old link commands as ordinary posts', async () => {
     const cookie = (await fetch(base + '/personal/bootstrap')).headers.get('set-cookie').split(';')[0];
     const headers = { cookie };
     const html = await (await fetch(base + '/personal/api/board/reloadPosts', { headers })).json();
@@ -62,16 +61,15 @@ test('personal forum excludes staff system posts and cannot generate staff login
         method: 'POST', headers: { cookie, origin: base, 'content-type': 'application/json' },
         body: JSON.stringify(body)
     });
-    for (const command of [ui.createQrToRemoteApp, ui.createQrToRemoteBoard]) {
+    for (const command of ['הצג קישור', 'הצג קישור ללוח מודעות']) {
         const response = await post('/personal/api/board/insertPost', { post: command });
-        assert.equal(response.status, 403);
-        assert.equal((await response.json()).error, 'staff_only');
+        assert.equal(response.status, 200);
     }
-    assert.equal(inserted, 0);
+    assert.equal(inserted, 2);
     assert.equal((await post('/personal/api/board/pinPost', { postid: '2' })).status, 404);
     const afterDelete = await (await post('/personal/api/board/deletePost', { postid: '1' })).json();
     assert.doesNotMatch(afterDelete, /token=private/);
     assert.equal((await fetch(base + '/personal/api/board-images/qrCode/test.png', { headers })).status, 404);
     assert.equal((await post('/personal/api/board/insertPost', { post: 'Hello' })).status, 200);
-    assert.equal(inserted, 1);
+    assert.equal(inserted, 3);
 });

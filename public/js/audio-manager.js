@@ -14,7 +14,19 @@
         file: root.querySelector('[data-audio-file]'),
         upload: root.querySelector('[data-audio-upload]'),
         record: root.querySelector('[data-audio-record]'),
+        organize: root.querySelector('[data-audio-organize]'),
         sort: root.querySelector('[data-audio-sort]'),
+        search: root.querySelector('[data-audio-search]'),
+        count: root.querySelector('[data-audio-count]'),
+        refresh: root.querySelector('[data-audio-refresh]'),
+        selectAll: root.querySelector('[data-audio-select-all]'),
+        clearSelection: root.querySelector('[data-audio-clear-selection]'),
+        selectionBar: root.querySelector('[data-audio-selection-bar]'),
+        selectedCount: root.querySelector('[data-audio-selected-count]'),
+        bulkName: root.querySelector('[data-audio-bulk-name]'),
+        bulkRename: root.querySelector('[data-audio-bulk-rename]'),
+        bulkDelete: root.querySelector('[data-audio-bulk-delete]'),
+        selected: new Set(),
         status: root.querySelector('[data-audio-status]'),
         list: root.querySelector('[data-audio-list]')
     }));
@@ -62,13 +74,12 @@
         const response = await fetch(url, body === undefined ? { cache: 'no-store' } : {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
         });
-        const data = await response.json();
         if (!response.ok) {
-            const error = new Error(data.error || `HTTP ${response.status}`);
+            const error = new Error(`HTTP ${response.status}`);
             error.status = response.status;
             throw error;
         }
-        return data;
+        return response.json();
     }
 
     function option(value, label) {
@@ -164,7 +175,9 @@
     function renderLibrary(panel) {
         if (!panel.list) return;
         if (!panel.items) panel.items = new Map();
-        const scrollTop = panel.list.scrollTop;
+        const scroll = panel.list.parentElement || panel.list;
+        const scrollTop = scroll.scrollTop;
+        const term = panel.search.value.trim().toLocaleLowerCase('he');
         const sorted = [...files];
         switch (panel.sort.value) {
             case 'name': sorted.sort((a, b) => a.name.localeCompare(b.name, 'he')); break;
@@ -173,6 +186,10 @@
             case 'oldest': sorted.sort((a, b) => a.uploadedOrder - b.uploadedOrder); break;
         }
         const present = new Set(sorted.map(file => file.id));
+        for (const id of panel.selected) if (!present.has(id)) panel.selected.delete(id);
+        const visible = sorted.filter(file => file.name.toLocaleLowerCase('he').includes(term));
+        panel.count.textContent = `${visible.length} מתוך ${files.length} צלילים`;
+        updateSelection(panel);
         for (const [id, entry] of panel.items) {
             if (!present.has(id)) {
                 entry.item.remove();
@@ -188,7 +205,7 @@
             let entry = panel.items.get(file.id);
             if (!entry) {
                 const item = document.createElement('div');
-                item.className = 'audioLibraryItem';
+                item.className = 'mediaCard audioLibraryItem';
                 const name = document.createElement('input');
                 name.type = 'text';
                 name.maxLength = 80;
@@ -222,8 +239,17 @@
                         changeLibrary(panel, button, '/manage/audio/order', { ids, expected }, 'סדר הצלילים נשמר.');
                     });
                 }
-                item.append(name, audio, rename, remove, up, down);
-                entry = { item, name, rename, remove, up, down, serverName: file.name };
+                const check = document.createElement('input');
+                check.type = 'checkbox';
+                check.className = 'mediaCheck';
+                check.addEventListener('change', () => {
+                    if (check.checked) panel.selected.add(file.id);
+                    else panel.selected.delete(file.id);
+                    item.classList.toggle('is-selected', check.checked);
+                    updateSelection(panel);
+                });
+                item.append(name, audio, rename, remove, up, down, check);
+                entry = { item, name, rename, remove, up, down, check, serverName: file.name };
                 name.value = file.name;
                 panel.items.set(file.id, entry);
             }
@@ -234,13 +260,73 @@
             entry.remove.setAttribute('aria-label', `הסרה: ${file.name}`);
             entry.up.setAttribute('aria-label', `למעלה: ${file.name}`);
             entry.down.setAttribute('aria-label', `למטה: ${file.name}`);
-            entry.up.disabled = panel.sort.value !== 'manual' || position === 0;
-            entry.down.disabled = panel.sort.value !== 'manual' || position === sorted.length - 1;
+            entry.check.checked = panel.selected.has(file.id);
+            entry.check.setAttribute('aria-label', `בחירת ${file.name}`);
+            entry.item.classList.toggle('is-selected', entry.check.checked);
+            entry.item.hidden = !file.name.toLocaleLowerCase('he').includes(term);
+            entry.up.disabled = Boolean(term) || panel.sort.value !== 'manual' || position === 0;
+            entry.down.disabled = Boolean(term) || panel.sort.value !== 'manual' || position === sorted.length - 1;
             if (panel.list.children[position] !== entry.item) {
                 panel.list.insertBefore(entry.item, panel.list.children[position] || null);
             }
         }
-        if (panel.list.scrollTop !== scrollTop) panel.list.scrollTop = scrollTop;
+        if (scroll.scrollTop !== scrollTop) scroll.scrollTop = scrollTop;
+    }
+
+    function updateSelection(panel) {
+        panel.selectionBar.hidden = panel.selected.size === 0;
+        panel.selectedCount.textContent = `${panel.selected.size} נבחרו`;
+    }
+
+    async function changeSelected(panel, action) {
+        if (libraryMutation) {
+            panel.status.textContent = 'פעולה אחרת בספרייה עדיין מתבצעת.';
+            return;
+        }
+        if (!panel.selected.size) return;
+        const selected = files.filter(file => panel.selected.has(file.id));
+        const base = panel.bulkName.value.trim();
+        if (action === 'rename' && (!base || /[\u0000-\u001f\u007f]/.test(base))) {
+            panel.status.textContent = 'יש להזין שם משותף תקין.';
+            return;
+        }
+        if (action === 'delete' && !window.confirm(`להסיר ${selected.length} צלילים? פעולות שמשתמשות בהם יחזרו לברירת המחדל, והודעות שנשלחו יישמרו.`)) return;
+        libraryMutation = true;
+        panel.bulkRename.disabled = true;
+        panel.bulkDelete.disabled = true;
+        let changed = 0;
+        const failed = [];
+        panel.status.textContent = 'שומר...';
+        try {
+            for (const [index, file] of selected.entries()) {
+                const suffix = ` ${index + 1}`;
+                const name = `${base.slice(0, 80 - suffix.length)}${suffix}`;
+                const entry = panel.items.get(file.id);
+                const previousName = entry?.name.value;
+                try {
+                    await request(action === 'rename' ? '/manage/audio/rename' : '/manage/audio/delete',
+                        action === 'rename' ? { id: file.id, name } : { id: file.id });
+                    if (action === 'rename' && entry && previousName === entry.serverName && entry.name.value === previousName) {
+                        entry.name.value = name;
+                    }
+                    panel.selected.delete(file.id);
+                    changed++;
+                } catch (error) {
+                    console.error('Unable to change selected audio:', error);
+                    failed.push(file.name);
+                }
+            }
+            if (loadingLibrary) await loadingLibrary;
+            const refreshed = await loadAudioManager();
+            panel.status.textContent = `${action === 'rename' ? 'שונו' : 'הוסרו'} ${changed} צלילים.` +
+                (failed.length ? ` לא אושרה הפעולה עבור: ${failed.join(', ')}.` : '') +
+                (!refreshed ? ' רענון הספרייה נכשל.' : '');
+        } finally {
+            libraryMutation = false;
+            panel.bulkRename.disabled = false;
+            panel.bulkDelete.disabled = false;
+            renderLibrary(panel);
+        }
     }
 
     function syncOptions(select, options, value) {
@@ -272,7 +358,7 @@
                 const refreshed = await loadAudioManager();
                 panel.status.textContent = refreshed
                     ? 'לא ניתן לאשר את השינוי. הרשימה רועננה; בדקו ונסו שוב.'
-                    : 'לא ניתן לאשר את השינוי או לרענן את הספרייה.';
+                    : 'לא ניתן לאשר את השינוי או לרענן את הספרייה. ייתכן שהשרת אינו זמין; בדקו לפני ניסיון חוזר.';
             }
         } finally {
             button.disabled = false;
@@ -356,6 +442,9 @@
                     files.some(file => file.id === currentFile) ? currentFile : '');
                 updatePreview();
                 panels.forEach(renderLibrary);
+                panels.forEach(panel => {
+                    if (panel.organize) panel.organize.hidden = !data.legacyFiles;
+                });
                 if (libraryChanged || libraryLoadFailed) {
                     panels.forEach(panel => { panel.status.textContent = 'ספריית הצלילים עודכנה.'; });
                     $('audioBroadcastStatus').textContent = currentFile && !picker.value
@@ -415,11 +504,20 @@
         if (!blob.size || blob.size > 10 * 1024 * 1024) throw new Error('audio_size');
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-        if (!AudioContext || !OfflineContext) throw new Error('audio_unsupported');
-        const context = new AudioContext();
+        if (!AudioContext || !OfflineContext) throw new Error('audio_decode');
+        let context;
+        try {
+            context = new AudioContext();
+        } catch (error) {
+            throw new Error('audio_decode', { cause: error });
+        }
         let decoded;
         try {
-            decoded = await context.decodeAudioData(await blob.arrayBuffer());
+            try {
+                decoded = await context.decodeAudioData(await blob.arrayBuffer());
+            } catch (error) {
+                throw new Error('audio_decode', { cause: error });
+            }
         } finally {
             await context.close();
         }
@@ -471,36 +569,68 @@
         $('audioBroadcastSend').disabled = Boolean(uploadingPanel || recorder || startingRecording || broadcastSending);
     }
 
-    async function upload(panel, blob, fallbackName, recording = false) {
+    async function upload(panel, blobs, recording = false) {
         if (uploadingPanel || recorder) return;
         uploadingPanel = panel;
         updateRecordingControls();
         panel.status.textContent = 'מעבד ושומר...';
+        const saved = [];
+        const failed = [];
         try {
-            const wav = await toWav(blob, recording);
-            const name = panel.name.value.trim() || fallbackName;
-            const result = await request('/manage/audio/upload', { name: name.slice(0, 80), wav });
-            panel.name.value = '';
+            for (const blob of blobs) {
+                const fallback = recording ? 'הקלטה' : (blob.name.replace(/\.[^.]+$/, '') || blob.name);
+                const name = blobs.length === 1 ? panel.name.value.trim() || fallback : fallback;
+                try {
+                    let result;
+                    try {
+                        const wav = await toWav(blob, recording);
+                        result = await request('/manage/audio/upload', { name: name.slice(0, 80), wav });
+                    } catch (error) {
+                        if (error.message !== 'audio_decode') throw error;
+                        const response = await fetch('/manage/audio/upload', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/octet-stream', 'X-Audio-Name': encodeURIComponent(name.slice(0, 80)) },
+                            body: blob
+                        });
+                        if (!response.ok) {
+                            const details = await response.json().catch(() => ({}));
+                            throw new Error(details.error || `HTTP ${response.status}`);
+                        }
+                        result = await response.json();
+                    }
+                    if (!result.file || !result.file.id) throw new Error('invalid_upload_response');
+                    saved.push(result.file);
+                } catch (error) {
+                    console.error('Unable to upload audio:', error);
+                    failed.push({ name, duration: error.message === 'audio_duration', format: error.message === 'audio_format',
+                        decoder: error.message === 'audio_decoder_unavailable', busy: error.message === 'audio_busy' });
+                }
+            }
+            if (saved.length && !failed.length) panel.name.value = '';
             if (loadingLibrary) await loadingLibrary;
             const loaded = await loadAudioManager();
             if (!loaded) {
-                panel.status.textContent = 'הקובץ נשמר, אך רענון הספרייה נכשל.';
-            } else if (panel.root.dataset.audioSendRecorder !== undefined) {
-                if (!result.file || !files.some(file => file.id === result.file.id)) {
+                panel.status.textContent = `נשמרו ${saved.length} קבצים; רענון הספרייה נכשל.${failed.length ? ` לא אושרה שמירת ${failed.length}: ${failed.map(file => file.name).join(', ')}.` : ''}`;
+            } else if (failed.length) {
+                panel.status.textContent = blobs.length === 1
+                    ? (failed[0].duration ? 'יש לבחור קובץ באורך של עד 10 שניות.' :
+                        failed[0].decoder ? 'מפענח השמע אינו מותקן בשרת.' :
+                        failed[0].busy ? 'שרת השמע עסוק. נסו שוב בעוד רגע.' :
+                        failed[0].format ? 'פורמט השמע אינו נתמך או שהקובץ פגום.' : 'לא ניתן לשמור את השמע. בדקו את הקובץ או הרשאות ההקלטה.')
+                    : `נשמרו ${saved.length} קבצים. לא אושרה שמירת ${failed.length}: ${failed.map(file => file.name).join(', ')}. בדקו את הקבצים ונסו שוב.`;
+            } else if (saved.length === 1 && panel.root.dataset.audioSendRecorder !== undefined) {
+                if (!files.some(file => file.id === saved[0].id)) {
                     panel.status.textContent = 'הקובץ נשמר, אך לא ניתן לבחור אותו. רעננו את הספרייה.';
                 } else {
-                    $('audioBroadcastFile').value = result.file.id;
+                    $('audioBroadcastFile').value = saved[0].id;
                     updatePreview();
                     panel.status.textContent = 'קובץ השמע נשמר ונבחר לשליחה.';
                 }
+            } else if (saved.length > 1) {
+                panel.status.textContent = `נשמרו ${saved.length} קובצי שמע.`;
             } else {
                 panel.status.textContent = 'קובץ השמע נשמר.';
             }
-        } catch (error) {
-            console.error('Unable to upload audio:', error);
-            panel.status.textContent = error.message === 'audio_duration'
-                ? 'יש לבחור קובץ באורך של עד 10 שניות.'
-                : 'לא ניתן לשמור את השמע. בדקו את הקובץ או הרשאות ההקלטה.';
         } finally {
             uploadingPanel = null;
             updateRecordingControls();
@@ -518,11 +648,28 @@
 
     for (const panel of panels) {
         if (panel.sort) panel.sort.addEventListener('change', () => renderLibrary(panel));
+        if (panel.search) {
+            panel.search.addEventListener('input', () => renderLibrary(panel));
+            panel.refresh.addEventListener('click', async () => {
+                if (loadingLibrary) await loadingLibrary;
+                await loadAudioManager();
+            });
+            panel.selectAll.addEventListener('click', () => {
+                const term = panel.search.value.trim().toLocaleLowerCase('he');
+                files.filter(file => file.name.toLocaleLowerCase('he').includes(term)).forEach(file => panel.selected.add(file.id));
+                renderLibrary(panel);
+            });
+            panel.clearSelection.addEventListener('click', () => { panel.selected.clear(); renderLibrary(panel); });
+            panel.bulkRename.addEventListener('click', () => changeSelected(panel, 'rename'));
+            panel.bulkDelete.addEventListener('click', () => changeSelected(panel, 'delete'));
+        }
         panel.upload.addEventListener('click', () => panel.file.click());
         panel.file.addEventListener('change', () => {
-            const file = panel.file.files[0];
-            if (file) upload(panel, file, file.name);
+            const selected = Array.from(panel.file.files);
+            if (selected.length) upload(panel, selected);
         });
+        if (panel.organize) panel.organize.addEventListener('click', () =>
+            changeLibrary(panel, panel.organize, '/manage/audio/organize', {}, 'שמות הקבצים הקיימים סודרו.'));
         panel.record.addEventListener('click', async () => {
             if (recorder && recorder.state === 'recording') {
                 recorder.stop();
@@ -553,7 +700,7 @@
                     if (recorder !== activeRecorder) return;
                     const blob = new Blob(chunks, { type: activeRecorder.mimeType });
                     releaseRecording();
-                    if (!failed && !leavingPage) upload(panel, blob, 'הקלטה', true);
+                    if (!failed && !leavingPage) upload(panel, [blob], true);
                 }, { once: true });
                 activeRecorder.start();
                 panel.status.textContent = 'מקליט...';

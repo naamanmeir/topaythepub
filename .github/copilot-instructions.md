@@ -12,3 +12,12 @@
 - Follow the field contract and limitations in
   [the project specification](../docs/PROJECT_SPEC.md#action-auditing), and
   test new audit behavior.
+
+# Local server testing
+
+- Never start or stop the user's main application. Use `npm run start:agent`
+  for a test server, and stop only the process you started. Unit tests should
+  use an OS-assigned port (`listen(0)`).
+- The agent port does not isolate the database, sessions, files, scheduled
+  jobs, or external services. Use isolated test resources before starting the
+  application or making changes through it; do not mutate live data.

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const { EventEmitter } = require('node:events');
 
 function mock(relativePath, exports) {
     const filename = require.resolve(relativePath);
@@ -37,6 +38,27 @@ app.use((req, res, next) => {
 app.use('/events', events);
 app.use('/client', clientRouter);
 app.use('/manage/status', require('../routes/router_manage_status'));
+
+test('personal streams announce scheduled session revalidation before closing', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const req = new EventEmitter();
+    req.personalClient = { id: 1, name: 'Customer' };
+    req.sessionID = 'session-one';
+    const res = new EventEmitter();
+    res.writeHead = () => {};
+    res.write = () => {};
+    let ending;
+    res.end = data => { ending = data; };
+    events.registerPersonal(req, res);
+    try {
+        t.mock.timers.tick(29999);
+        assert.equal(ending, undefined);
+        t.mock.timers.tick(1);
+        assert.equal(ending, 'event: reconnect\ndata: {}\n\n');
+    } finally {
+        req.emit('close');
+    }
+});
 
 test('disconnecting one live-events client leaves the others connected', async () => {
     const server = app.listen(0, '127.0.0.1');

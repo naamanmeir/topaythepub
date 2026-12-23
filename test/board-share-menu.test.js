@@ -43,7 +43,7 @@ function longPress(script, systemPost) {
     return { calls, board, currentMenu };
 }
 
-for (const script of ['script_mboard.js', 'script_remoteBoard.js']) {
+for (const script of ['script_mboard.js']) {
     test(`${script} offers sharing for a long-pressed image but not a system QR`, () => {
         const normal = longPress(script, false);
         assert.equal(normal.calls.length, 1);

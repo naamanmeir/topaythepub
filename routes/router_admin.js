@@ -4,20 +4,20 @@ const db = require('../module/database/db');
 const bcrypt = require("bcrypt");
 const { getNodemonParentPid, requestRestartAfterResponse } = require('../module/tools/nodemonRestart');
 const uiConfigStore = require('../module/tools/uiConfigStore');
+const portConfig = require('../module/tools/portConfig');
 const clientEvents = require('./router_client_events');
 
 const USER_CLASSES = [
     { value: 0, name: 'Admin', description: 'Full access, including this admin panel' },
     { value: 50, name: 'Manager', description: 'Products, clients and shop management (/manage)' },
     { value: 75, name: 'Accountant', description: 'Reports and accounting (/accountant)' },
-    { value: 100, name: 'Staff', description: 'Order taking, clients and message board (/app, /client, /mboard)' },
-    { value: 120, name: 'Basic', description: 'Basic access to static content only' }
+    { value: 100, name: 'Staff', description: 'Order taking, clients and message board (/app, /client, /mboard)' }
 ];
 
 function parseClass(value) {
     if (value === undefined || value === null || String(value).trim() === '') return null;
     const n = Number(value);
-    return Number.isInteger(n) && n >= 0 && n <= 120 ? n : null;
+    return Number.isInteger(n) && n >= 0 && n <= 100 ? n : null;
 }
 
 function cleanName(value) {
@@ -35,6 +35,42 @@ function fail(res, status, error) {
 
 routerAdmin.get('/', (req, res) => {
     res.render('admin', { username: req.session.userid, classes: USER_CLASSES });
+});
+
+routerAdmin.get('/port-settings', (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store').json({
+            ok: true, ...portConfig.getConfig(),
+            activeRole: req.app.locals.portRole,
+            activePort: req.app.locals.configuredPort
+        });
+    } catch (error) {
+        console.error('Unable to load port settings:', error);
+        fail(res, 500, 'Could not load port settings');
+    }
+});
+
+routerAdmin.post('/port-settings', (req, res) => {
+    let origin;
+    try {
+        origin = new URL(req.get('origin'));
+    } catch (error) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+    if (!['http:', 'https:'].includes(origin.protocol) || origin.host !== req.get('host') || !req.is('application/json')) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+    const { mainPort, agentPort } = req.body || {};
+    if (!Number.isInteger(mainPort) || mainPort < 1 || mainPort > 65535 ||
+        !Number.isInteger(agentPort) || agentPort < 1 || agentPort > 65535 || mainPort === agentPort) {
+        return fail(res, 400, 'Ports must be distinct whole numbers from 1 to 65535');
+    }
+    try {
+        return res.json({ ok: true, ...portConfig.setConfig({ mainPort, agentPort }) });
+    } catch (error) {
+        console.error('Unable to save port settings:', error);
+        return fail(res, 500, 'Could not save port settings');
+    }
 });
 
 routerAdmin.get('/forum-settings', (req, res) => {
@@ -104,7 +140,7 @@ routerAdmin.post('/createUser', async (req, res) => {
         const userclass = parseClass(req.body.class);
         if (!username) return fail(res, 400, 'Username is required (max 45 characters)');
         if (!validPassword(req.body.password)) return fail(res, 400, 'Password is required (max 72 characters)');
-        if (userclass === null) return fail(res, 400, 'User class must be a whole number from 0 to 120');
+        if (userclass === null) return fail(res, 400, 'User class must be a whole number from 0 to 100');
 
         const hash = await bcrypt.hash(req.body.password, 10);
         const dbResponse = await db.createUser(username, hash, userclass);
@@ -130,7 +166,7 @@ routerAdmin.post('/users/:id/update', async (req, res) => {
         }
         if (req.body.class !== undefined && parseClass(req.body.class) !== existing.class) {
             const userclass = parseClass(req.body.class);
-            if (userclass === null) return fail(res, 400, 'User class must be a whole number from 0 to 120');
+            if (userclass === null) return fail(res, 400, 'User class must be a whole number from 0 to 100');
             if (existing.class === 0 && await db.countUsersInClass(0) <= 1) {
                 return fail(res, 400, 'Cannot change the class of the last admin');
             }

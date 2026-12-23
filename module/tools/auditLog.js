@@ -12,13 +12,13 @@ const readOnlyPosts = new Set([
     '/personal/api/invite-preview'
 ]);
 const getActions = new Set([
-    '/logout', '/tempLogin', '/tempLoginToApp',
+    '/logout',
     '/manage/removeOldBackups', '/manage/resetClientsDataAfterRead', '/manage/retable',
     '/accountant/removeOldBackups', '/accountant/resetClientsDataAfterRead',
     '/accountant/createFileReportOrders', '/accountant/createFileReportClients',
     '/events/refreshClients'
 ]);
-const presenceActions = new Set(['/mboard/presence', '/remoteMboard/presence', '/personal/api/board/presence']);
+const presenceActions = new Set(['/mboard/presence', '/personal/api/board/presence']);
 
 function actionPath(url) {
     const parts = url.split('?')[0].split('/').filter(Boolean);
@@ -28,7 +28,7 @@ function actionPath(url) {
         count = parts[2] === 'board' ? 4 : 3;
     } else if (parts[0] === 'manage' && ['personal', 'status', 'message-board', 'media', 'audio'].includes(parts[1])) {
         count = 3;
-    } else if (['login', 'logout', 'tempLogin', 'tempLoginToApp', 'lang', 'forum-image-share'].includes(parts[0])) {
+    } else if (['login', 'logout', 'lang', 'forum-image-share'].includes(parts[0])) {
         count = 1;
     }
     return '/' + parts.slice(0, count).map(part => /^[a-zA-Z][a-zA-Z-]{0,50}$/.test(part) ? part : ':value').join('/');

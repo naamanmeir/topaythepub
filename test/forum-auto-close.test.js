@@ -41,7 +41,11 @@ test('admin forum setting validates, persists, broadcasts and is audited', async
     const audit = require('../module/tools/auditLog').createAuditLog(path.join(directory, 'audit.jsonl'));
     let config = { forumAutoCloseSeconds: 90, theme: 'existing' };
     const events = [];
-    mock('../module/database/db', {});
+    mock('../module/database/db', {
+        createUser: async () => [1],
+        listUsers: async () => [],
+        getUserById: async () => ({ user: 'testuser', class: 100 })
+    });
     mock('../module/tools/uiConfigStore', {
         getConfig: () => ({ ...config }),
         setConfig: next => { config = next; return config; }
@@ -64,6 +68,21 @@ test('admin forum setting validates, persists, broadcasts and is audited', async
         body: JSON.stringify(body), redirect: 'manual'
     });
     try {
+        const create = classValue => fetch(base + '/secretadminpanel/createUser', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: 'testuser', password: 'valid', class: classValue })
+        });
+        for (const classValue of [101, 120]) {
+            assert.equal((await create(classValue)).status, 400);
+        }
+        assert.equal((await create(100)).status, 200);
+        const users = await (await fetch(base + '/secretadminpanel/users')).json();
+        assert.deepEqual(users.classes.map(entry => entry.value), [0, 50, 75, 100]);
+        const update = await fetch(base + '/secretadminpanel/users/1/update', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ class: 120 })
+        });
+        assert.equal(update.status, 400);
         assert.deepEqual(await (await fetch(base + '/secretadminpanel/forum-settings')).json(), { ok: true, autoCloseSeconds: 90 });
         assert.equal((await post({ autoCloseSeconds: 5 }, { 'x-class': '50' })).status, 302);
         assert.equal((await post({ autoCloseSeconds: 5 }, { Origin: 'https://other.invalid' })).status, 403);
@@ -98,16 +117,18 @@ test('admin forum tab loads and saves the timeout', async () => {
         replaceChildren() {}, reportValidity: () => true
     });
     const ids = ['adminStatus', 'userRows', 'createUserForm', 'restartApp', 'restartStatus',
-        'forumSettingsForm', 'forumAutoCloseSeconds', 'forumSettingsStatus', 'classData', 'tab-users', 'tab-forum'];
+        'forumSettingsForm', 'forumAutoCloseSeconds', 'forumSettingsStatus', 'portSettingsForm',
+        'mainPort', 'agentPort', 'portSettingsStatus', 'activePortStatus', 'classData', 'tab-users', 'tab-forum', 'tab-ports'];
     const elements = Object.fromEntries(ids.map(id => [id, makeElement()]));
     elements.classData.textContent = '[]';
     const forumTab = { ...makeElement(), dataset: { tab: 'forum' } };
-    const pages = [Object.assign(elements['tab-users'], { id: 'tab-users' }), Object.assign(elements['tab-forum'], { id: 'tab-forum' })];
+    const portsTab = { ...makeElement(), dataset: { tab: 'ports' } };
+    const pages = ['tab-users', 'tab-forum', 'tab-ports'].map(id => Object.assign(elements[id], { id }));
     let submitted;
     const context = {
         document: {
             getElementById: id => elements[id],
-            querySelectorAll: selector => selector === 'button.admin-tab' ? [forumTab] : pages
+            querySelectorAll: selector => selector === 'button.admin-tab' ? [forumTab, portsTab] : pages
         },
         window: { addEventListener() {} }, history: { replaceState() {} },
         fetch: async (url, options) => {
@@ -115,6 +136,9 @@ test('admin forum tab loads and saves the timeout', async () => {
             if (options.method === 'POST') {
                 submitted = JSON.parse(options.body);
                 return { json: async () => ({ ok: true }) };
+            }
+            if (url.endsWith('/port-settings')) {
+                return { json: async () => ({ ok: true, mainPort: 3090, agentPort: 3091, activeRole: 'main', activePort: 3090 }) };
             }
             return { json: async () => ({ ok: true, autoCloseSeconds: 90 }) };
         }
@@ -127,6 +151,16 @@ test('admin forum tab loads and saves the timeout', async () => {
     await elements.forumSettingsForm.listeners.submit({ preventDefault() {} });
     assert.equal(submitted.autoCloseSeconds, 0);
     assert.equal(elements.forumSettingsStatus.textContent, 'Saved.');
+    portsTab.listeners.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(elements.mainPort.value, 3090);
+    assert.equal(elements.agentPort.value, 3091);
+    assert.match(elements.activePortStatus.textContent, /main port 3090/);
+    elements.agentPort.value = '4001';
+    await elements.portSettingsForm.listeners.submit({ preventDefault() {} });
+    assert.equal(submitted.mainPort, 3090);
+    assert.equal(submitted.agentPort, 4001);
+    assert.match(elements.portSettingsStatus.textContent, /Restart/);
 });
 
 test('forum timer resets on activity, applies changes and can be disabled', () => {

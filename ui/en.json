@@ -129,12 +129,8 @@
             "boardPeopleTyping": "{count} people are typing...",
             "chatbotBusy": "I couldn't respond while I was busy. Please try again.",
             "photobotBusy": "I couldn't create your image while I was busy. Please try again.",
-            "remoteMessageBoardHeader": "Leave a message at the pub",
-            "remoteMessageBoardPlaceholder": "Write something here",
-            "remoteMessageBoardButtonSendMessage": "Send",
-            "remoteMessageBoardButtonErrorMessage": "No",
-            "remoteMessageBoardButtonAddPicture": "Add Picture",
-            "remoteMessageBoardButtonRemovePicture": "Cancel Picture",
+            "boardButtonAddPicture": "Add Picture",
+            "boardButtonRemovePicture": "Cancel Picture",
             "chatbotName1": "David",
             "chatbotName1Variations": [
                 "David",
@@ -163,11 +159,7 @@
             "photobotCodeActivate": "paint a picture of",
             "photobotCodeActivatePainting": "paint a painting of",
             "photobotCodeActivateItemImage": "paint a product that looks like",
-            "photobotCodeActivateItemImagePainting": "painting of",
-            "createQrToRemoteBoard": "Show link to message board",
-            "createQrToRemoteApp": "Show link",
-            "qRmessageToRemoteBoard": "This one time link is valid for 3 minutes from now",
-            "createQrToRemoteBoardLinkExpired": "This link expired so thats it basically impossible to enter try again go back or something try again leave it take some popcorn"
+            "photobotCodeActivateItemImagePainting": "painting of"
         }
     ],
     "sideMenu": [

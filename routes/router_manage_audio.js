@@ -1,5 +1,6 @@
 const express = require('express');
 const library = require('../module/tools/audioLibrary');
+const { convertAudio } = require('../module/tools/audioConvert');
 const clientEvents = require('./router_client_events');
 
 const router = express.Router();
@@ -14,7 +15,8 @@ router.use((req, res, next) => {
         return res.status(403).json({ error: 'invalid_origin' });
     }
     if (origin.host !== req.get('host') || origin.protocol !== `${req.protocol}:` ||
-        (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin') || !req.is('application/json')) {
+        (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin') ||
+        !(req.is('application/json') || (req.path === '/upload' && req.is('application/octet-stream')))) {
         return res.status(403).json({ error: 'invalid_origin' });
     }
     return next();
@@ -22,6 +24,11 @@ router.use((req, res, next) => {
 
 function fail(res, error) {
     if (error.code === 'AUDIO_ORDER_CHANGED') return res.status(409).json({ error: 'audio_order_changed' });
+    if (error.code === 'AUDIO_BUSY') return res.status(503).json({ error: 'audio_busy' });
+    if (error.code === 'ENOENT' && error.syscall === 'spawn ffmpeg') {
+        console.error('Audio decoder is not installed:', error);
+        return res.status(503).json({ error: 'audio_decoder_unavailable' });
+    }
     if (error instanceof TypeError || error instanceof RangeError) {
         return res.status(400).json({ error: error.message });
     }
@@ -46,13 +53,31 @@ router.get('/file/:id', async (req, res) => {
     } catch (error) { return fail(res, error); }
 });
 
-router.post('/upload', async (req, res) => {
+router.post('/upload', express.raw({ type: 'application/octet-stream', limit: '10mb' }), async (req, res) => {
     try {
-        const file = await library.add(req.body?.wav, req.body?.name);
+        let name = req.body?.name;
+        let wav = req.body?.wav;
+        if (Buffer.isBuffer(req.body)) {
+            try { name = decodeURIComponent(req.get('x-audio-name') || ''); }
+            catch (error) { throw new TypeError('Invalid audio name'); }
+            if (!name.trim() || name.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(name)) {
+                throw new TypeError('Invalid audio name');
+            }
+            wav = await convertAudio(req.body);
+        }
+        const file = await library.add(wav, name);
         notifyLibraryChanged();
         return res.status(201).json({ file });
     }
     catch (error) { return fail(res, error); }
+});
+
+router.post('/organize', async (req, res) => {
+    try {
+        const result = await library.organize();
+        if (result.organized) notifyLibraryChanged();
+        return res.json(result);
+    } catch (error) { return fail(res, error); }
 });
 
 router.post('/settings', async (req, res) => {

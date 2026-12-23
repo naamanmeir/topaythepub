@@ -145,23 +145,23 @@ test('cancelled or failed sharing does not display a public link', async () => {
     assert.equal(ui.status.textContent, 'Sharing failed');
 });
 
-test('both boards render forum images as accessible viewer buttons', () => {
+test('the board renders forum images as accessible viewer buttons', () => {
     const ui = { boardOpenImage: 'Open "image"' };
     const posts = [{ postid: 1, user: 77, post: '', img: JSON.stringify('17165331468788eaaa9c02fd04e21.png') }];
-    for (const name of ['postsDiv', 'postsDivRemote']) {
+    for (const name of ['postsDiv']) {
         const html = require(`../module/html/messageBoard/${name}`).buildHtml(ui, posts);
         assert.match(html, /<button type="button" class="postDisplayImg" aria-label="Open &quot;image&quot;">/);
         assert.match(html, /qrCode\/17165331468788eaaa9c02fd04e21\.png/);
     }
 });
 
-test('both boards retain captions without rendering removed images', () => {
+test('the board retains captions without rendering removed images', () => {
     const posts = [
         { postid: 1, user: 0, post: 'caption', img: '0' },
         { postid: 2, user: 76, post: '', img: '0' },
         { postid: 3, user: 77, post: 'system caption', img: '0' }
     ];
-    for (const name of ['postsDiv', 'postsDivRemote']) {
+    for (const name of ['postsDiv']) {
         const html = require(`../module/html/messageBoard/${name}`).buildHtml({}, posts);
         assert.match(html, /caption/);
         assert.match(html, /system caption/);
@@ -169,7 +169,7 @@ test('both boards retain captions without rendering removed images', () => {
     }
 });
 
-test('both boards mark pinned robot and image posts while leaving unpinned posts unmarked', t => {
+test('the board marks pinned robot and image posts while leaving unpinned posts unmarked', t => {
     const statSync = fs.statSync;
     t.mock.method(fs, 'statSync', (file, ...args) =>
         file.endsWith('/photobot/photo.png') ? { isFile: () => true } : statSync(file, ...args));
@@ -180,7 +180,7 @@ test('both boards mark pinned robot and image posts while leaving unpinned posts
         { postid: 4, user: 0, post: 'pinned user', img: '0', pin: '1' },
         { postid: 5, user: 77, post: 'pinned system', img: '0', pin: 1 }
     ];
-    for (const name of ['postsDiv', 'postsDivRemote']) {
+    for (const name of ['postsDiv']) {
         const html = require(`../module/html/messageBoard/${name}`).buildHtml({}, posts);
         assert.match(html, /class="postDisplay chatbotPost postPind" id="post1"/);
         assert.match(html, /class="postDisplay chatbotPost " id="post2"/);
@@ -190,8 +190,8 @@ test('both boards mark pinned robot and image posts while leaving unpinned posts
     }
 });
 
-test('pinned background takes precedence over robot and system backgrounds on both boards', () => {
-    for (const name of ['style.css', 'remoteMboard.css']) {
+test('pinned background takes precedence over robot and system backgrounds on the board', () => {
+    for (const name of ['style.css']) {
         const css = fs.readFileSync(require.resolve(`../public/css/${name}`), 'utf8');
         const pinned = css.indexOf('.postPind {');
         assert.ok(pinned > css.indexOf('.chatbotPost {') && css.includes('.chatbotPost {'));
@@ -199,8 +199,8 @@ test('pinned background takes precedence over robot and system backgrounds on bo
     }
 });
 
-test('both boards disable post selection without re-enabling it on message text', () => {
-    for (const name of ['style.css', 'remoteMboard.css']) {
+test('the board disables post selection without re-enabling it on message text', () => {
+    for (const name of ['style.css']) {
         const css = fs.readFileSync(require.resolve(`../public/css/${name}`), 'utf8');
         const rule = selector => css.match(new RegExp(`\\${selector} \\{([^}]*)\\}`))?.[1] || '';
         assert.match(rule('.postDisplay'), /(?:^|;)\s*user-select:\s*none\s*;/);

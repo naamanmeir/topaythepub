@@ -8,9 +8,9 @@ function resizeBoardComposer(input) {
 function setupBoardKeyboardViewport(input) {
     const viewport = window.visualViewport;
     if (!viewport || !window.matchMedia('(pointer: coarse)').matches) return () => {};
-    const board = input.closest('.messageBoardWindow, .remoteMboardPage');
+    const board = input.closest('.messageBoardWindow');
     if (!board) return () => {};
-    const container = board.classList.contains('remoteMboardPage') ? document.body : board;
+    const container = board;
     const send = board.querySelector('#mboardSend');
     let initialHeight;
 

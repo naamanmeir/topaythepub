@@ -5,7 +5,7 @@ This is a first-pass map of core runtime, workflows, and code style based on cur
 ## Snapshot
 
 - Stack: Node.js, Express, MariaDB, EJS templates, SSE
-- Data model: clients, orders, products, users, sessions, tokens, posts, facts
+- Data model: clients, orders, products, users, sessions, posts, facts
 - Architecture state: legacy routers are active; refactored controller/service pattern exists in parallel but is not fully integrated
 - Localization: session-based language switch with JSON files in ui/
 
@@ -29,8 +29,7 @@ This is a first-pass map of core runtime, workflows, and code style based on cur
 - /client: client search, login, order flows
 - /manage: product and client management, reporting utilities
 - /accountant: reports, archive data, backups
-- /mboard: message board (posts, images, bots, QR)
-- /remoteMboard: remote board access (session-gated)
+- /mboard: message board (posts, images, bots)
 - /events: SSE channel for live refresh events
 - /secretadminpanel: admin user creation
 
@@ -88,7 +87,6 @@ This is a first-pass map of core runtime, workflows, and code style based on cur
 2. POST /mboard/insertPost adds a post and triggers SSE reload
 3. POST /mboard/insertImage uploads image and posts
 4. Bots: chatbot and photobot are triggered by special text markers
-5. QR flow creates temporary remote login links
 
 ## Code Style and Patterns
 

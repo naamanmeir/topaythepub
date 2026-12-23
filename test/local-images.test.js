@@ -6,23 +6,31 @@ const path = require('node:path');
 const images = require('../module/utils/localImages');
 
 const fixture = path.join(__dirname, '..', 'public', 'img', 'library', 'zz-local-images-test.png');
-test.before(() => fs.writeFileSync(fixture, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')));
-test.after(() => fs.rmSync(fixture, { force: true }));
+const postFixture = path.join(__dirname, '..', 'public', 'img', 'posts', 'zz-local-images-test.png');
+test.before(() => {
+    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    fs.writeFileSync(fixture, image);
+    fs.writeFileSync(postFixture, image);
+});
+test.after(() => {
+    fs.rmSync(fixture, { force: true });
+    fs.rmSync(postFixture, { force: true });
+});
 
-test('both boards omit missing images and retain text while rendering existing images', () => {
+test('the board omits missing images and retains text while rendering existing images', () => {
     const posts = [
         { postid: 1, user: 0, post: 'missing caption', img: '"missing-image.webp"' },
         { postid: 2, user: 77, post: 'system caption', img: '"missing-qr.png"' },
-        { postid: 3, user: 0, post: '', img: '"112233.jpg"' },
+        { postid: 3, user: 0, post: '', img: '"zz-local-images-test.png"' },
         { postid: 4, user: 76, post: '', img: '"../photobot/rainbow.jpg"' },
         { postid: 5, user: 77, post: '', img: '"17165331468788eaaa9c02fd04e21.png"' }
     ];
-    for (const board of ['postsDiv', 'postsDivRemote']) {
+    for (const board of ['postsDiv']) {
         const html = require(`../module/html/messageBoard/${board}`).buildHtml({ boardOpenImage: 'Open' }, posts);
         assert.match(html, /missing caption/);
         assert.match(html, /system caption/);
         assert.doesNotMatch(html, /missing-image|missing-qr/);
-        assert.match(html, /\/img\/posts\/112233\.jpg/);
+        assert.match(html, /\/img\/posts\/zz-local-images-test\.png/);
         assert.match(html, /\/img\/photobot\/rainbow\.jpg/);
         assert.match(html, /\/img\/qrCode\/17165331468788eaaa9c02fd04e21\.png/);
     }
