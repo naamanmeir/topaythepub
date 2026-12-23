@@ -99,5 +99,9 @@ test('the illustrated guide is available only through management access', async 
         const html = await response.text();
         assert.match(html, /הוספת משתמש ושליחת קישור לפאב האישי/);
         assert.equal((html.match(/src="data:image\/png;base64,/g) || []).length, 3);
+        for (const id of ['text-messages', 'audio-messages', 'automatic-messages', 'forum-touch', 'forum', 'sounds', 'products', 'shop-design']) {
+            assert.ok(html.includes(`href="#${id}"`));
+            assert.ok(html.includes(`id="${id}"`));
+        }
     }
 });
