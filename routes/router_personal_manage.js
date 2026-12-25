@@ -185,7 +185,7 @@ router.post('/message', wrap(async (req, res) => {
     }
     await db.dbSendPersonalMessage(clientId, message.trim());
     clientEvents.sendPersonalEvent('messagesChanged', clientId);
-    clientEvents.sendEventTo({ type: 'sound', cue: 'messageReceived' },
+    await clientEvents.sendEventTo({ type: 'sound', cue: 'messageReceived' },
         client => client.personal && client.customerId === clientId);
     return res.json({ ok: true });
 }));

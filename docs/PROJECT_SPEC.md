@@ -98,12 +98,19 @@ customer is registered; protected personal endpoints still require a session.
 ### Staff login
 
 1. `/` shows the login page, or redirects a valid session to `/app`.
-2. `POST /login` checks the credentials and starts a staff session.
+2. `POST /login` checks the credentials and regenerates the staff session ID.
 3. `/logout` removes the app's session record and ends the session.
 
 Missing or invalid sessions are redirected to `/login`. A valid session without
 access to a requested area returns to its permitted landing page. A valid
-session has a username and an integer access class from 0 to 100.
+session has a username and an integer access class from 0 to 100. Staff sessions
+are checked against the account ID and session version on each request. Changing
+a staff username, role, or password invalidates that account's existing
+sessions, as does deleting the account. Sessions created before this change
+must sign in again. Startup adds the `session_version` column to the configured
+staff user table; the database account needs the existing schema-migration
+permissions. Upgrade all app instances together so older instances cannot
+continue accepting or updating sessions without version checks.
 
 ### Customer purchase
 

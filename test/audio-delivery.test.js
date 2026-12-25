@@ -12,6 +12,9 @@ function mock(relativePath, exports) {
 }
 const sessionClass = require('../module/session/sessionClass');
 mock('../module/database/db', {
+    getStaffSessionState: async id => id === 1
+        ? { user: 'manager', class: 50, session_version: 0 }
+        : { user: 'staff', class: 100, session_version: 0 },
     dbPersonalSettings: async () => ({ settings: { enabled: true, sessionDays: 30 }, sessionVersion: 0 }),
     dbPersonalProfile: async () => ({ sessionVersion: 0 }),
     dbPersonalDirectoryEntry: async () => ({ blocked: false }),
@@ -25,9 +28,9 @@ mock('../module/logger', {
 const events = require('../routes/router_client_events');
 const audit = require('../module/tools/auditLog');
 const sessions = new Map([
-    ['manager', { userid: 'manager', userclass: 50 }],
-    ['staff-one', { userid: 'staff', userclass: 100 }],
-    ['staff-two', { userid: 'staff', userclass: 100 }],
+    ['manager', { userid: 'manager', userclass: 50, staffUserId: 1, staffSessionVersion: 0 }],
+    ['staff-one', { userid: 'staff', userclass: 100, staffUserId: 2, staffSessionVersion: 0 }],
+    ['staff-two', { userid: 'staff', userclass: 100, staffUserId: 2, staffSessionVersion: 0 }],
     ['personal-one', { personalClientId: 7, personalLastActivity: Date.now(), cookie: {} }]
 ]);
 
@@ -58,6 +61,7 @@ test('manager audio targets valid personal and kiosk sessions and audits the req
     app.use((req, res, next) => {
         req.sessionID = req.get('x-session') || 'manager';
         req.session = sessions.get(req.sessionID) || {};
+        req.sessionStore = app.locals.sessionStore;
         next();
     });
 
@@ -93,7 +97,12 @@ test('manager audio targets valid personal and kiosk sessions and audits the req
             fetch(origin + '/personal/api/events', { headers: { 'x-session': 'personal-one' }, signal: controllers[2].signal })
         ]);
         const readers = streams.map(response => response.body.getReader());
-        await Promise.all(readers.map(reader => reader.read()));
+        const initial = await Promise.all(readers.map(reader => reader.read()));
+        for (let i = 0; i < 2; i++) {
+            if (!new TextDecoder().decode(initial[i].value).includes('event: forum-presence')) {
+                await readEvent(readers[i]);
+            }
+        }
         const recipients = (await (await fetch(origin + '/manage/status/audio/recipients')).json()).recipients;
         assert.equal(recipients.length, 3);
         assert.ok(recipients.every(recipient => !('sessionId' in recipient)));

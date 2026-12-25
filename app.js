@@ -35,6 +35,7 @@ const rateLimitMain = rateLimit({
 const db = require('./module/database/db.js');
 const validateToken = require("./module/session/tokenVal");
 const sessionClassMW = require("./module/session/sessionClass.js");
+const staffSessionAuth = require("./module/session/staffSession.js");
 const validatorClient = require("./module/input/inputValidatorClient.js");
 // const rateLimitMiddle = require("./module/input/inputThresh.js");
 const { errorLogger } = require('./module/logger');
@@ -144,6 +145,22 @@ app.use((req, res, next) => {
 });
 
 app.use(auditLog.middleware);
+
+app.use(async (req, res, next) => {
+    if (req.path === '/personal' || req.path.startsWith('/personal/') || !req.session?.userid) return next();
+    try {
+        if (await staffSessionAuth.isCurrent(req.session)) return next();
+        const lang = req.session.lang;
+        if (req.session.sessionid != null) await db.removeSession(req.session.sessionid);
+        req.session.regenerate(error => {
+            if (error) return next(error);
+            if (lang) req.session.lang = lang;
+            return next();
+        });
+    } catch (error) {
+        next(error);
+    }
+});
 
 app.get('/lang/:lang', (req, res) => {
     const lang = req.params.lang;
@@ -277,15 +294,24 @@ async function loginAction(req, res, reply, user) {
         return;
     } // WRONG PASS
     if (reply[0] != 2) throw new Error('Unexpected login result');
-    const userClass = await db.getUserClassByName(user);
-    if (!sessionClassMW.hasValidSession({ userid: user, userclass: userClass })) {
+    const identity = reply[3];
+    if (!identity || !Number.isSafeInteger(identity.userId) || identity.userId <= 0 ||
+        !Number.isSafeInteger(identity.sessionVersion) || identity.sessionVersion < 0 ||
+        !sessionClassMW.hasValidSession({ userid: user, userclass: identity.userclass })) {
         console.error('Login denied: invalid user access class');
         return res.redirect('/login');
     }
-    const sessionId = await db.storeSession(user, userClass, req.sessionID);
+    const previousSessionId = req.session.sessionid;
+    const lang = req.session.lang;
+    await new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
+    if (previousSessionId != null) await db.removeSession(previousSessionId);
+    const sessionId = await db.storeSession(user, identity.userclass, req.sessionID);
+    if (lang) req.session.lang = lang;
     req.session.userid = user;
-    req.session.userclass = Number(userClass);
+    req.session.userclass = identity.userclass;
     req.session.sessionid = Number(sessionId);
+    req.session.staffUserId = identity.userId;
+    req.session.staffSessionVersion = identity.sessionVersion;
     req.auditOutcome = 'authenticated';
     res.redirect('/app');
 };

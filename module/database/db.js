@@ -82,6 +82,7 @@ exports.createUserTable = async function() {
             "`class` INT NOT NULL DEFAULT '100'," +
             "`user` VARCHAR(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'user'," +
             "`password` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'pass'," +
+            "`session_version` INT UNSIGNED NOT NULL DEFAULT 0," +
             "PRIMARY KEY (`userId`));"
         );
     } catch (err) {
@@ -347,7 +348,9 @@ const schemaSteps = [
     { name: "personal message audio", run: () => pool.query(`ALTER TABLE ${quoteTable(tablePersonalMessages)}
         ADD COLUMN IF NOT EXISTS audio_file CHAR(36) DEFAULT NULL,
         ADD COLUMN IF NOT EXISTS audio_request_id CHAR(36) DEFAULT NULL,
-        ADD UNIQUE INDEX IF NOT EXISTS personal_audio_request (audio_request_id, client_id)`) }
+        ADD UNIQUE INDEX IF NOT EXISTS personal_audio_request (audio_request_id, client_id)`) },
+    { name: "staff session version", run: () => pool.query(`ALTER TABLE ${quoteTable(tableUsers)}
+        ADD COLUMN IF NOT EXISTS session_version INT UNSIGNED NOT NULL DEFAULT 0`) }
 ];
 
 async function ensureDefaultAdmin() {
@@ -424,8 +427,10 @@ exports.updateUser = async function(id, fields) {
     if (fields.class !== undefined) { sets.push('class = ?'); values.push(fields.class); }
     if (fields.password !== undefined) { sets.push('password = ?'); values.push(fields.password); }
     if (!sets.length) return { ok: false, error: 'Nothing to update' };
+    sets.push('session_version = session_version + 1');
     values.push(id);
-    await pool.query(`UPDATE ${tableUsers} SET ${sets.join(', ')} WHERE userId = ?;`, values);
+    const result = await pool.query(`UPDATE ${tableUsers} SET ${sets.join(', ')} WHERE userId = ?;`, values);
+    if (Number(result.affectedRows) !== 1) return { ok: false, error: 'User not found' };
     return { ok: true };
 };
 
@@ -441,7 +446,11 @@ exports.userLogin = async function(user, password) {
         } else {
             const hashedPassword = userQuery[0].password;
             if (await bcrypt.compare(password, hashedPassword)) {
-                return [2, user, `USER ${user} IS VALID AND AUTHENTICTED, ACCESS GRANTED`];
+                return [2, user, `USER ${user} IS VALID AND AUTHENTICTED, ACCESS GRANTED`, {
+                    userId: Number(userQuery[0].userId),
+                    userclass: Number(userQuery[0].class),
+                    sessionVersion: Number(userQuery[0].session_version)
+                }];
             } else {
                 return [1, user, `USER ${user} USED WRONG PASSWORD , ACCESS DENIED`];
             }
@@ -461,6 +470,11 @@ exports.getUserClassByName = async function getUserClassByName(user) {
     const sql = `SELECT class FROM ${tableUsers} WHERE user = ?;`;
     let userClass = await pool.query(sql, [user]);
     return userClass[0].class;
+};
+
+exports.getStaffSessionState = async function(id) {
+    const rows = await pool.query(`SELECT userId, user, class, session_version FROM ${quoteTable(tableUsers)} WHERE userId = ?`, [id]);
+    return rows[0] || null;
 };
 
 exports.getUserTableLength = async function getUserTableLength() {

@@ -10,7 +10,9 @@ function mock(relativePath, exports) {
 const sessionClass = () => (req, res, next) => next();
 sessionClass.hasValidSession = session => Boolean(session && session.userid && Number.isInteger(session.userclass));
 mock('../module/session/sessionClass', sessionClass);
+let staffVersion = 0;
 mock('../module/database/db', {
+    getStaffSessionState: async () => ({ user: 'staff', class: 100, session_version: staffVersion }),
     dbRecordKioskLogin: async () => {},
     dbGetClientDetailsById: async id => id === 1 ? [{
         id: 1, name: 'Customer One', nick: 'C1', account: 10
@@ -21,21 +23,24 @@ mock('../module/logger', {
     errorLogger: { error() {} }
 });
 const events = require('../routes/router_client_events');
+const presence = require('../module/html/messageBoard/presence');
 const clientRouter = require('../routes/router_client');
 const app = express();
 const storedSessions = new Map([
-    ['session-one', { userid: 'staff', userclass: 100 }],
-    ['session-two', { userid: 'staff', userclass: 100 }],
-    ['session-three', { userid: 'staff', userclass: 100 }]
+    ['session-one', { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 }],
+    ['session-two', { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 }],
+    ['session-three', { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 }]
 ]);
 app.locals.sessionStore = { get: (id, callback) => callback(null, storedSessions.get(id)) };
 app.use(express.json());
 app.use((req, res, next) => {
     req.sessionID = req.get('x-session') || 'session-one';
-    req.session = { userid: 'staff', userclass: 100 };
+    req.session = { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 };
+    req.sessionStore = app.locals.sessionStore;
     next();
 });
 app.use('/events', events);
+app.use('/presence', presence.router);
 app.use('/client', clientRouter);
 app.use('/manage/status', require('../routes/router_manage_status'));
 
@@ -92,6 +97,38 @@ test('disconnecting one live-events client leaves the others connected', async (
     } finally {
         controllers.forEach(controller => controller.abort());
         server.close();
+    }
+});
+
+test('revoked staff cannot receive live events or forum presence', async () => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+        const responses = await Promise.all(['/events', '/presence'].map(route =>
+            fetch(base + route, { signal: controller.signal })));
+        const readers = responses.map(response => response.body.getReader());
+        const readUntil = async (reader, marker) => {
+            let content = '';
+            while (!content.includes(marker)) {
+                const part = await reader.read();
+                assert.equal(part.done, false);
+                content += new TextDecoder().decode(part.value);
+            }
+        };
+        await Promise.all([readUntil(readers[0], 'event: forum-presence'), readUntil(readers[1], 'data: ')]);
+        staffVersion++;
+        assert.equal(await events.sendEventTo('revoked-event', () => true), 0);
+        presence.setBotTyping('chatbot', true);
+        for (const reader of readers) assert.equal((await reader.read()).done, true);
+    } finally {
+        staffVersion = 0;
+        presence.setBotTyping('chatbot', false);
+        clearTimeout(timeout);
+        controller.abort();
+        await new Promise(resolve => server.close(resolve));
     }
 });
 
@@ -190,15 +227,17 @@ test('messages reach selected and all authenticated shop streams, not management
                 assert.match(content, /"text":"broadcast"/);
                 assert.doesNotMatch(content, /selected/);
             }
-            for (const reader of readers.slice(2)) {
-                const content = await readUntil(reader, 'test-marker');
-                assert.doesNotMatch(content, /"type":"message"/);
-            }
+            let expired;
+            do {
+                expired = await readers[2].read();
+                if (!expired.done) assert.doesNotMatch(new TextDecoder().decode(expired.value), /"type":"message"/);
+            } while (!expired.done);
+            assert.doesNotMatch(await readUntil(readers[3], 'test-marker'), /"type":"message"/);
             assert.equal((await post({ audience: 'loggedIn', message: 'x' }, 'https://other.invalid')).status, 403);
             assert.equal((await post({ audience: 'selected', ids: [], message: 'x' })).status, 400);
             assert.equal((await post({ audience: 'loggedIn', message: 'x'.repeat(2001) })).status, 400);
         } finally {
-            storedSessions.set('session-three', { userid: 'staff', userclass: 100 });
+            storedSessions.set('session-three', { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 });
             controllers.forEach(controller => controller.abort());
             server.close();
         }

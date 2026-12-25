@@ -368,8 +368,9 @@ async function sendRemoveAllFactsToChatbot() {
 
 function notifyNewPost(senderSessionId, staffOnly = false) {
     sendRefreshPostsEventToAllClients();
-    clientEvents.sendEventTo({ type: 'sound', cue: 'postReceived' }, client =>
-        (senderSessionId === undefined || client.sessionId !== senderSessionId) && (!staffOnly || !client.personal));
+    Promise.resolve(clientEvents.sendEventTo({ type: 'sound', cue: 'postReceived' }, client =>
+        (senderSessionId === undefined || client.sessionId !== senderSessionId) && (!staffOnly || !client.personal)))
+        .catch(error => errorLogger.error(`Post notification failed: ${error.message}`));
 }
 
 function sendRefreshPostsEventToAllClients() {

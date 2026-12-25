@@ -1,6 +1,7 @@
 const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { errorLogger } = require('../../logger');
+const staffSession = require('../../session/staffSession');
 
 const router = express.Router();
 const clients = new Map();
@@ -12,7 +13,10 @@ function sendState(client, count) {
     if (client.res.destroyed || client.res.writableEnded) return;
     const others = count - Number(client.typing);
     const event = client.namedEvents ? 'event: forum-presence\n' : '';
-    client.res.write(`${event}data: ${JSON.stringify({ id: client.id, others, ...bots, painterMode })}\n\n`);
+    client.write(`${event}data: ${JSON.stringify({ id: client.id, others, ...bots, painterMode })}\n\n`).catch(error => {
+        errorLogger.error(`Forum presence delivery failed: ${error.message}`);
+        client.res.destroy();
+    });
 }
 
 function broadcast() {
@@ -28,7 +32,8 @@ function removeClient(client) {
 }
 
 function register(req, res, namedEvents = false) {
-    const client = { id: randomUUID(), sessionId: req.sessionID, res, namedEvents, typing: false, sequence: -1 };
+    const client = { id: randomUUID(), sessionId: req.sessionID, res, namedEvents, typing: false, sequence: -1,
+        write: staffSession.streamWriter(req, res) };
     clients.set(client.id, client);
     if (!namedEvents) {
         client.heartbeat = setInterval(() => {

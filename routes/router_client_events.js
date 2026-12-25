@@ -3,6 +3,7 @@ const routerClientEvents = express.Router();
 const functions = require('../module/utils/functions');
 const db = require('../module/database/db');
 const sessionClassMW = require("../module/session/sessionClass");
+const staffSession = require('../module/session/staffSession');
 const {clientLogger, errorLogger} = require('../module/logger');
 const { randomUUID } = require('node:crypto');
 const forumPresence = require('../module/html/messageBoard/presence');
@@ -59,6 +60,7 @@ routerClientEvents.get('/', sessionClassMW(100), function (req, res) {
         page,
         shop: req.query.channel === 'shop' || page === '/app' || page === '/app/',
         connectedAt: new Date().toISOString(),
+        write: staffSession.streamWriter(req, res),
         res
     };
     clients.push(newClient);
@@ -101,7 +103,12 @@ routerClientEvents.get('/refreshClients', function (req, res) {
 
 routerClientEvents.sendEvents = function (event) {
     // console.log("SENDING SERVER SIDE EVENT: " + JSON.stringify(event));
-    clients.forEach(client => client.res.write(`data: ${JSON.stringify(event)}\n\n`))
+    clients.forEach(client => {
+        client.write(`data: ${JSON.stringify(event)}\n\n`).catch(error => {
+            errorLogger.error(`Staff event delivery failed: ${error.message}`);
+            client.res.destroy();
+        });
+    });
     routerClientEvents.sendPersonalEvent(event);
 };
 
@@ -157,19 +164,13 @@ routerClientEvents.getConnectedClients = function () {
 };
 
 // Sends an event only to connections accepted by the filter; returns the number reached.
-routerClientEvents.sendEventTo = function (event, filter) {
+routerClientEvents.sendEventTo = async function (event, filter) {
     const payload = `data: ${JSON.stringify(event)}\n\n`;
-    let sent = 0;
-    [...clients, ...personalClients].forEach(client => {
-        if (!filter(client) || client.res.destroyed || client.res.writableEnded) return;
-        try {
-            client.res.write(payload);
-            sent++;
-        } catch (error) {
-            errorLogger.error(`Targeted event failed: ${error.message}`);
-        }
-    });
-    return sent;
+    const selected = [...clients, ...personalClients].filter(client =>
+        filter(client) && !client.res.destroyed && !client.res.writableEnded);
+    const results = await Promise.all(selected.map(client =>
+        client.personal ? Promise.resolve(client.res.write(payload)).then(() => true) : client.write(payload)));
+    return results.filter(Boolean).length;
 };
 
 module.exports = routerClientEvents;

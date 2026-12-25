@@ -6,6 +6,7 @@ const signature = require('cookie-signature');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const bcrypt = require('bcrypt');
 const { mkdtempSync } = require('node:fs');
 const auditPath = require.resolve('../module/tools/auditLog');
 const auditDir = mkdtempSync(path.join(os.tmpdir(), 'pub-login-audit-'));
@@ -26,16 +27,41 @@ require.cache[storePath] = {
 };
 
 let failAuthentication = false;
+let failSessionLookup = false;
+let revokeDuringLogin = false;
+const users = new Map([
+    [1, { userId: 1, user: 'admin', class: 0, session_version: 0, password: 'valid' }],
+    [2, { userId: 2, user: 'staff', class: 50, session_version: 0, password: 'valid' }],
+    [3, { userId: 3, user: 'remote', class: 120, session_version: 0, password: 'valid' }]
+]);
 const db = {
     dbInitSchema: async () => {},
     dbRunNextPersonalSchedule: async () => false,
     userLogin: async (user, password) => {
         if (failAuthentication) throw new Error('authentication database unavailable');
-        if (user === 'missing') return [0];
-        if (password !== 'valid') return [1];
-        return [2];
+        const account = [...users.values()].find(entry => entry.user === user);
+        if (!account) return [0];
+        const valid = account.password.startsWith('$2')
+            ? await bcrypt.compare(password, account.password) : password === account.password;
+        if (!valid) return [1];
+        const identity = { userId: account.userId, userclass: account.class, sessionVersion: account.session_version };
+        if (revokeDuringLogin) account.session_version++;
+        return [2, user, '', identity];
     },
-    getUserClassByName: async user => user === 'remote' ? 120 : 50,
+    getStaffSessionState: async id => {
+        if (failSessionLookup) throw new Error('staff lookup unavailable');
+        return users.get(id) || null;
+    },
+    getUserById: async id => users.has(id) ? { ...users.get(id) } : null,
+    countUsersInClass: async userclass => [...users.values()].filter(user => user.class === userclass).length,
+    updateUser: async (id, fields) => {
+        const user = users.get(id);
+        if (!user) return { ok: false, error: 'User not found' };
+        Object.assign(user, fields);
+        user.session_version++;
+        return { ok: true };
+    },
+    deleteUser: async id => users.delete(id),
     storeSession: async () => 1,
     removeSession: async () => {},
     dbPersonalClient: async id => id === 1 ? { id, name: 'Alice', nick: 'Alice', balance: 0 } : null,
@@ -86,7 +112,9 @@ test('login, protected routes, and logout use the current valid session', async 
         assert.equal(response.headers.get('location'), target);
     };
     const seedSession = async (id, data) => {
-        await new Promise((resolve, reject) => store.set(id, { cookie: { maxAge: 60000 }, ...data }, error => error ? reject(error) : resolve()));
+        const account = [...users.values()].find(user => user.user === data.userid);
+        const identity = account ? { staffUserId: account.userId, staffSessionVersion: account.session_version } : {};
+        await new Promise((resolve, reject) => store.set(id, { cookie: { maxAge: 60000 }, ...identity, ...data }, error => error ? reject(error) : resolve()));
         return `${process.env.SESSION_NAME}=${encodeURIComponent('s:' + signature.sign(id, process.env.ACCESS_TOKEN_SECRET))}`;
     };
     try {
@@ -133,11 +161,21 @@ test('login, protected routes, and logout use the current valid session', async 
         assert.equal((await postLogin({ username: 'staff', password: 'valid' })).status, 500);
         failAuthentication = false;
 
-        const login = await postLogin({ username: 'staff', password: 'valid' });
+        const oldCookie = await seedSession('before-login', { lang: 'en' });
+        const login = await request('/login', {
+            method: 'POST',
+            headers: { cookie: oldCookie, 'content-type': 'application/json' },
+            body: JSON.stringify({ username: 'staff', password: 'valid' })
+        });
         redirect(login, '/app');
         const cookie = login.headers.get('set-cookie').split(';')[0];
+        assert.notEqual(cookie, oldCookie);
+        redirect(await request('/app', { headers: { cookie: oldCookie } }), '/login');
         redirect(await request('/', { headers: { cookie } }), '/app');
         assert.equal((await request('/app', { headers: { cookie } })).status, 200);
+        failSessionLookup = true;
+        assert.equal((await request('/app', { headers: { cookie } })).status, 500);
+        failSessionLookup = false;
         const personalLogin = await request('/personal/api/invite-register', {
             method: 'POST',
             headers: { cookie, origin: base, 'content-type': 'application/json' },
@@ -201,6 +239,48 @@ test('login, protected routes, and logout use the current valid session', async 
                 method: 'POST', headers: { cookie: validCookie, 'content-type': 'application/json' }, body: '{}'
             })).status, 404);
         }
+        const adminLogin = await postLogin({ username: 'admin', password: 'valid' });
+        const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+        const loginStaff = async (username = 'staff', password = 'valid') => {
+            const response = await postLogin({ username, password });
+            redirect(response, '/app');
+            return response.headers.get('set-cookie').split(';')[0];
+        };
+        const update = (id, body, method = 'update') => request(`/secretadminpanel/users/${id}/${method}`, {
+            method: 'POST',
+            headers: { cookie: adminCookie, 'content-type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const staffOne = await loginStaff();
+        const staffTwo = await loginStaff();
+        assert.equal((await request('/manage', { headers: { cookie: staffOne } })).status, 200);
+        assert.equal((await update(2, { class: 75 })).status, 200);
+        for (const revoked of [staffOne, staffTwo]) {
+            redirect(await request('/app', { headers: { cookie: revoked } }), '/login');
+        }
+        assert.equal((await request('/secretadminpanel', { headers: { cookie: adminCookie } })).status, 200);
+        const roleUpdated = await loginStaff();
+        redirect(await request('/manage', { headers: { cookie: roleUpdated } }), '/');
+        assert.equal((await update(2, { password: 'valid2' })).status, 200);
+        redirect(await request('/app', { headers: { cookie: roleUpdated } }), '/login');
+        redirect(await postLogin({ username: 'staff', password: 'valid' }), '/login?message=password%20invalid');
+        const passwordUpdated = await loginStaff('staff', 'valid2');
+        assert.equal((await update(2, { username: 'renamed' })).status, 200);
+        redirect(await request('/app', { headers: { cookie: passwordUpdated } }), '/login');
+        const renamed = await loginStaff('renamed', 'valid2');
+        assert.equal((await update(2, {}, 'delete')).status, 200);
+        redirect(await request('/app', { headers: { cookie: renamed } }), '/login');
+        users.set(4, { userId: 4, user: 'renamed', class: 75, session_version: 0, password: 'valid2' });
+        redirect(await request('/app', { headers: { cookie: renamed } }), '/login');
+        assert.equal((await request('/app', { headers: { cookie: await loginStaff('renamed', 'valid2') } })).status, 200);
+        const legacyCookie = await seedSession('legacy', {
+            userid: 'admin', userclass: 0, staffUserId: undefined, staffSessionVersion: undefined
+        });
+        redirect(await request('/secretadminpanel', { headers: { cookie: legacyCookie } }), '/login');
+        revokeDuringLogin = true;
+        const racedLogin = await loginStaff('renamed', 'valid2');
+        revokeDuringLogin = false;
+        redirect(await request('/app', { headers: { cookie: racedLogin } }), '/login');
         const { entries } = await audit.list();
         assert.ok(entries.some(entry => entry.action === '/secretadminpanel/restart' && entry.status === 503 && entry.actor.staff === 'admin'));
         assert.ok(entries.some(entry => entry.action === '/login' && entry.outcome === 'authenticated' && entry.actor.staff === 'staff'));

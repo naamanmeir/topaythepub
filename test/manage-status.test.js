@@ -17,7 +17,8 @@ require.cache[dbPath] = {
             if (failDatabase) throw new Error('test failure');
             return 'test-db';
         },
-        dbGetActiveSessions: async () => activeSessions
+        dbGetActiveSessions: async () => activeSessions,
+        getStaffSessionState: async () => ({ user: 'manager', class: 50, session_version: 0 })
     }
 };
 
@@ -99,7 +100,7 @@ test('current activity lists only live staff sessions', async () => {
         { session: 'live', sessionId: 7, time: '2026-12-09', userName: 'manager', userClass: 50 },
         { session: 'expired', sessionId: 8, time: '2026-12-09', userName: 'former', userClass: 50 }
     ];
-    storedSessions.set('live', { userid: 'manager', userclass: 50, sessionid: 7 });
+    storedSessions.set('live', { userid: 'manager', userclass: 50, sessionid: 7, staffUserId: 1, staffSessionVersion: 0 });
     storedSessions.delete('expired');
 
     const response = await fetch(`${base}/current`, { headers: { 'x-class': '50' } });

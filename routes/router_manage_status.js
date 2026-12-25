@@ -7,6 +7,7 @@ const appPackage = require('../package.json');
 const clientEvents = require('./router_client_events');
 const routerClient = require('./router_client');
 const sessionClass = require('../module/session/sessionClass');
+const staffSession = require('../module/session/staffSession');
 const auditLog = require('../module/tools/auditLog');
 const audioClips = require('../module/tools/audioClips');
 const audioLibrary = require('../module/tools/audioLibrary');
@@ -95,7 +96,8 @@ router.get('/current', async (req, res) => {
                 const session = await getStoredSession(store, record.session);
                 if (!session || session.userid !== record.userName ||
                     Number(session.userclass) !== Number(record.userClass) ||
-                    Number(session.sessionid) !== Number(record.sessionId)) return null;
+                    Number(session.sessionid) !== Number(record.sessionId) ||
+                    !await staffSession.isCurrent(session)) return null;
                 return {
                     username: record.userName,
                     userClass: Number(record.userClass),
@@ -104,7 +106,7 @@ router.get('/current', async (req, res) => {
             })),
             Promise.all(clientLogins.map(async login => {
                 const session = await getStoredSession(store, login.sessionId);
-                if (!session || typeof session.userid !== 'string') {
+                if (!session || !sessionClass.hasValidSession(session) || !await staffSession.isCurrent(session)) {
                     routerClient.removeCurrentLogin(login.sessionId);
                     return null;
                 }
@@ -137,6 +139,12 @@ async function getMessageRecipients(req) {
     const sessions = new Map(await Promise.all(
         [...new Set(connections.map(client => client.sessionId))].map(async id => [id, await getStoredSession(store, id)])
     ));
+    const staffValidity = new Map(await Promise.all(
+        [...new Set(connections.filter(client => !client.personal).map(client => client.sessionId))].map(async id => {
+            const session = sessions.get(id);
+            return [id, Boolean(session && sessionClass.hasValidSession(session) && await staffSession.isCurrent(session))];
+        })
+    ));
     const logins = new Map(routerClient.getCurrentLogins().map(login => [login.sessionId, login]));
     const personal = connections.filter(client => client.personal);
     const personalSettings = personal.length ? await db.dbPersonalSettings() : null;
@@ -156,7 +164,7 @@ async function getMessageRecipients(req) {
                 (session.personalUserVersion || 0) === profile.sessionVersion &&
                 Date.now() - (session.personalLastActivity || 0) < personalSettings.settings.sessionDays * 86400000);
         }
-        return sessionClass.hasValidSession(session) && session.userid === client.user &&
+        return staffValidity.get(client.sessionId) && session.userid === client.user &&
             Number(session.userclass) <= 100;
     }).map(client => {
         const login = logins.get(client.sessionId);
@@ -198,7 +206,7 @@ router.post('/message', async (req, res) => {
         const recipients = await getMessageRecipients(req);
         const selected = audience === 'selected' ? new Set(ids) : null;
         const wanted = new Set(recipients.filter(client => !selected || selected.has(client.id)).map(client => client.id));
-        res.json({ sent: clientEvents.sendEventTo({ type: 'message', text }, client => wanted.has(client.id)) });
+        res.json({ sent: await clientEvents.sendEventTo({ type: 'message', text }, client => wanted.has(client.id)) });
     } catch (error) {
         console.error('Unable to send message:', error.message);
         res.status(503).json({ error: 'Unable to send message' });
@@ -262,7 +270,7 @@ router.post('/audio/saved', async (req, res) => {
                 live = 0;
                 if (connections.length) {
                     const clip = audioClips.store(audio, connections.map(client => `personal:${client.sessionId}`));
-                    live = clientEvents.sendEventTo({ type: 'sound', clip }, client => wanted.has(client.id));
+                    live = await clientEvents.sendEventTo({ type: 'sound', clip }, client => wanted.has(client.id));
                 }
             } catch (error) {
                 liveError = true;
@@ -314,7 +322,7 @@ router.post('/audio', async (req, res) => {
         const connections = clientEvents.getConnectedClients().filter(client => wanted.has(client.id));
         const recipientKeys = connections.map(client => `${client.personal ? 'personal' : 'staff'}:${client.sessionId}`);
         const event = data ? { type: 'sound', clip: audioClips.store(data, recipientKeys) } : { type: 'sound', cue };
-        return res.json({ sent: clientEvents.sendEventTo(event, client => wanted.has(client.id)) });
+        return res.json({ sent: await clientEvents.sendEventTo(event, client => wanted.has(client.id)) });
     } catch (error) {
         console.error('Unable to send audio:', error.message);
         return res.status(503).json({ error: 'Unable to send audio' });

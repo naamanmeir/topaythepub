@@ -37,7 +37,7 @@ function fail(res, error) {
 }
 
 function notifyLibraryChanged() {
-    clientEvents.sendEventTo('audioLibraryChanged',
+    return clientEvents.sendEventTo('audioLibraryChanged',
         client => !client.personal && Number.isFinite(client.userClass) && client.userClass <= 50);
 }
 
@@ -66,7 +66,7 @@ router.post('/upload', express.raw({ type: 'application/octet-stream', limit: '1
             wav = await convertAudio(req.body);
         }
         const file = await library.add(wav, name);
-        notifyLibraryChanged();
+        await notifyLibraryChanged();
         return res.status(201).json({ file });
     }
     catch (error) { return fail(res, error); }
@@ -75,7 +75,7 @@ router.post('/upload', express.raw({ type: 'application/octet-stream', limit: '1
 router.post('/organize', async (req, res) => {
     try {
         const result = await library.organize();
-        if (result.organized) notifyLibraryChanged();
+        if (result.organized) await notifyLibraryChanged();
         return res.json(result);
     } catch (error) { return fail(res, error); }
 });
@@ -92,7 +92,7 @@ router.post('/rename', async (req, res) => {
     try {
         const file = await library.rename(req.body?.id, req.body?.name);
         if (!file) return res.status(404).json({ error: 'audio_not_found' });
-        notifyLibraryChanged();
+        await notifyLibraryChanged();
         return res.json({ file });
     } catch (error) { return fail(res, error); }
 });
@@ -100,7 +100,7 @@ router.post('/rename', async (req, res) => {
 router.post('/order', async (req, res) => {
     try {
         await library.reorder(req.body?.ids, req.body?.expected);
-        notifyLibraryChanged();
+        await notifyLibraryChanged();
         return res.json({ ok: true });
     } catch (error) { return fail(res, error); }
 });
@@ -110,7 +110,7 @@ router.post('/delete', async (req, res) => {
         const result = await library.archive(req.body?.id);
         if (!result) return res.status(404).json({ error: 'audio_not_found' });
         if (result.eventsChanged) clientEvents.sendEvents('soundConfig');
-        notifyLibraryChanged();
+        await notifyLibraryChanged();
         return res.json(result);
     } catch (error) { return fail(res, error); }
 });
