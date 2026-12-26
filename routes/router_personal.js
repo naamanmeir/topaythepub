@@ -13,6 +13,8 @@ const uiConfigStore = require('../module/tools/uiConfigStore');
 const clientEvents = require('./router_client_events');
 const audioClips = require('../module/tools/audioClips');
 const audioLibrary = require('../module/tools/audioLibrary');
+const spotify = require('../module/tools/spotifyService');
+const spotifyPlaylists = require('../module/tools/spotifyPlaylists');
 
 const router = express.Router();
 const assets = path.join(__dirname, '../public/personal');
@@ -269,6 +271,25 @@ router.get('/api/display', async (req, res, next) => {
     try { return res.json(await db.dbGetDisplayPosts(true)); } catch (error) { return next(error); }
 });
 
+router.get('/api/spotify-playlist', async (req, res, next) => {
+    try { return res.json({ playlistId: await db.dbSpotifyPlaylist(req.personalClient.id) }); }
+    catch (error) { return next(error); }
+});
+
+router.post('/api/spotify-playlist', async (req, res, next) => {
+    const value = req.body && req.body.playlist;
+    try {
+        const id = await spotifyPlaylists.saveForCustomer(db, spotify, req.personalClient.id, value);
+        return res.json({ playlistId: id });
+    } catch (error) {
+        if (error.code === 'INVALID_PLAYLIST') return res.status(400).json({ error: 'invalid_playlist' });
+        if (error.code === 'NOT_CONNECTED' || error.status === 403 || error.status === 404) {
+            return res.status(409).json({ error: 'playlist_unavailable' });
+        }
+        return next(error);
+    }
+});
+
 router.get('/api/events', (req, res) => clientEvents.registerPersonal(req, res));
 
 router.get('/api/sound-config', async (req, res, next) => {
@@ -451,7 +472,10 @@ router.post('/api/order', async (req, res, next) => {
     const normalized = items.map(({ id, quantity, expectedPrice }) => ({ id, quantity, expectedPrice })).sort((a, b) => a.id - b.id);
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ items: normalized, expectedTotal })).digest('hex');
     try {
-        const result = await db.dbPlacePersonalOrder(req.personalClient.id, requestId, fingerprint, normalized, expectedTotal);
+        const result = await db.dbPlacePersonalOrder(req.personalClient.id, requestId, fingerprint, normalized, expectedTotal,
+            orderId => require('../module/hardware/interactions').triggerOrder({
+                orderId, customerId: Number(req.personalClient.id), productIds: normalized.map(item => item.id)
+            }));
         return res.json(result);
     } catch (error) {
         if (error.code === 'CUSTOMER_NOT_FOUND') return res.status(401).json({ error: 'customer_not_found' });

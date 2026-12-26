@@ -18,6 +18,7 @@ const blocked = new Set();
 const registrations = new Set();
 const activities = new Set();
 let placed;
+let interactionEvent;
 let failure;
 let failRegistration = false;
 let messageQuery;
@@ -26,6 +27,20 @@ let failDismiss = false;
 let accountAccess;
 let boardPost;
 let shopConfig = { theme: 'default', backgroundMode: 'none' };
+const spotifyLists = new Map();
+let spotifyAvailable = true;
+const interactionsPath = require.resolve('../module/hardware/interactions');
+require.cache[interactionsPath] = { id: interactionsPath, filename: interactionsPath, loaded: true,
+    exports: { triggerOrder: async event => { interactionEvent = event; } } };
+const spotifyServicePath = require.resolve('../module/tools/spotifyService');
+require.cache[spotifyServicePath] = { id: spotifyServicePath, filename: spotifyServicePath, loaded: true,
+    exports: {
+        status: async () => ({ configured: true, connected: true, expired: false }),
+        request: async () => {
+            if (!spotifyAvailable) throw Object.assign(new Error('unavailable'), { status: 404 });
+            return { items: [] };
+        }
+    } };
 const uiConfigPath = require.resolve('../module/tools/uiConfigStore');
 require.cache[uiConfigPath] = { id: uiConfigPath, filename: uiConfigPath, loaded: true,
     exports: { getConfig: () => shopConfig } };
@@ -67,6 +82,8 @@ require.cache[dbPath] = {
         },
         dbPersonalSearchClients: async query => clients.filter(person => person.name.toLowerCase().includes(query.toLowerCase())),
         dbPersonalClient: async id => clients.find(person => person.id === id) || null,
+        dbSpotifyPlaylist: async id => spotifyLists.get(id) || null,
+        dbSaveSpotifyPlaylist: async (id, playlist) => { if (playlist) spotifyLists.set(id, playlist); else spotifyLists.delete(id); },
         dbGetClientDetailsById: async id => [{ account: id * 10 }],
         dbGetClientInfoById: async id => { accountAccess = id; return [{ orderid: 44, sign: 0, sum: 7, info: 'Tea', formatted_date: '2026-01-01' }]; },
         dbPersonalNickConflict: async (id, nick) => nick === 'taken',
@@ -77,6 +94,7 @@ require.cache[dbPath] = {
         dbPlacePersonalOrder: async (...args) => {
             placed = args;
             if (failure) throw Object.assign(new Error(failure), { code: failure });
+            await args[5](44);
             return { orderId: '44', total: 14 };
         }
     }
@@ -120,6 +138,25 @@ function register(id, cookie) {
     invitations.set(require('node:crypto').createHash('sha256').update(token).digest('hex'), id);
     return post('/personal/api/invite-register', { token }, cookie);
 }
+
+test('Spotify playlists are scoped to the signed-in customer and validated before saving', async () => {
+    const registration = await register(1);
+    const cookie = registration.headers.get('set-cookie').split(';')[0];
+    const playlist = 'A'.repeat(22);
+    assert.equal((await post('/personal/api/spotify-playlist', { playlist, clientId: 2 }, cookie)).status, 200);
+    assert.equal(spotifyLists.get(1), playlist);
+    assert.equal(spotifyLists.has(2), false);
+    const saved = await fetch(base + '/personal/api/spotify-playlist', { headers: { cookie } });
+    assert.equal((await saved.json()).playlistId, playlist);
+    spotifyAvailable = false;
+    try {
+        assert.equal((await post('/personal/api/spotify-playlist', { playlist: 'B'.repeat(22) }, cookie)).status, 409);
+        assert.equal(spotifyLists.get(1), playlist);
+    } finally { spotifyAvailable = true; }
+    assert.equal((await post('/personal/api/spotify-playlist', { playlist: '' }, cookie)).status, 200);
+    assert.equal(spotifyLists.has(1), false);
+    assert.equal((await post('/personal/api/spotify-playlist', { playlist }, cookie, 'https://other.example')).status, 403);
+});
 
 const bgFixtures = ['zz-personal-a.png', 'zz-personal-b.png'].map(n => require('node:path').join(__dirname, '..', 'public', 'img', 'library', n));
 
@@ -225,6 +262,7 @@ test('personal registration binds orders to the selected existing customer witho
     assert.equal(placed[0], 1);
     assert.equal(placed[1], order.requestId);
     assert.deepEqual(placed[3], order.items);
+    assert.deepEqual(interactionEvent, { orderId: 44, customerId: 1, productIds: [5] });
     assert.equal((await post('/personal/api/order', { ...order, items: [{ id: 5, quantity: -1 }] }, cookie)).status, 400);
     assert.equal((await post('/personal/api/order', { ...order, items: [order.items[0], order.items[0]] }, cookie)).status, 400);
     failure = 'ORDER_CHANGED';

@@ -25,6 +25,8 @@
                 <button class="manageNavBtn" data-target="media" onclick="navtab('media', this)">ספריית מדיה</button>
                 <button class="manageNavBtn" data-target="messages" onclick="navtab('messages', this)">הודעות</button>
                 <button class="manageNavBtn" data-target="manage" onclick="navtab('manage', this)">ניהול</button>
+                <button class="manageNavBtn" data-target="interactions" onclick="navtab('interactions', this)">אינטראקציות</button>
+                <button class="manageNavBtn" data-target="hardware" onclick="navtab('hardware', this)">התקנים חיצוניים</button>
                 <button class="manageNavBtn" data-target="chatbot" onclick="navtab('chatbot', this)">אוטומטים</button>
                 <a class="manageNavBtn manageNavLink" href="/accountant" target="_blank">הנהלת חשבונות</a>
                 <a class="manageNavBtn manageNavLink" href="/app">משתמש</a>
@@ -937,6 +939,324 @@
             </details>
         </div>
 
+        <div class="content column page" id="hardware">
+            <p2>התקנים חיצוניים</p2>
+            <details class="staff-section" open>
+                <summary>בקרים (ESP32)</summary>
+            <details class="staff-section" id="hardwareUnitsSection" open>
+                <summary>יחידות חומרה</summary>
+                <p class="hintText">ניהול היחידות, החיבור והסיסמאות במקום אחד. הרשימה מתעדכנת כל 5 שניות. שינוי שם משתמש או סיסמה מחייב עדכון גם ביחידה. הנתונים והספירה מתחילים מהפעלת המעקב.</p>
+                <div class="hardwareToolbar">
+                    <label class="botConfigField" for="hardwareSearch">חיפוש יחידה
+                        <input id="hardwareSearch" type="search" autocomplete="off">
+                    </label>
+                    <button type="button" id="hardwareRefresh">רענון</button>
+                    <button type="button" id="hardwareAccountNew" class="green">הוספת יחידה</button>
+                </div>
+                <p id="hardwareStatus" class="logText" role="status" aria-live="polite"></p>
+                <div class="hardwareUnitScroll">
+                    <ul id="hardwareDevices" class="hardwareUnitList" aria-label="רשימת יחידות חומרה"></ul>
+                </div>
+                <section id="hardwareAccountEditor" class="hardwarePanel" hidden aria-labelledby="hardwareAccountTitle">
+                    <h3 id="hardwareAccountTitle"></h3>
+                    <p class="hintText">שם המשתמש הוא מזהה היחידה. הסיסמה אינה סיסמת ה-Wi-Fi. בעריכה אפשר להשאיר סיסמה ריקה כדי לשמור על הנוכחית.</p>
+                    <form id="hardwareAccountForm">
+                        <div class="botConfigGrid">
+                            <label class="botConfigField" for="hardwareAccountUsername">שם משתמש היחידה
+                                <input id="hardwareAccountUsername" type="text" maxlength="32" autocomplete="off" dir="ltr">
+                                <small>אותיות באנגלית, ספרות, קו תחתון או מקף; עד 32 תווים.</small>
+                            </label>
+                            <label class="botConfigField" for="hardwareAccountPassword">סיסמת היחידה
+                                <input id="hardwareAccountPassword" type="password" maxlength="64" autocomplete="new-password" dir="ltr">
+                                <small>4–64 תווים באנגלית, ספרות או סימנים. אפשר גם קוד בן 4 ספרות.</small>
+                            </label>
+                        </div>
+                        <div class="staff-actions">
+                            <button type="submit" id="hardwareAccountSave" class="green">שמירה</button>
+                            <button type="button" id="hardwareAccountCancel">ביטול</button>
+                        </div>
+                    </form>
+                </section>
+                <section id="hardwareActivityPanel" class="hardwarePanel" hidden aria-labelledby="hardwareActivityTitle">
+                    <h3 id="hardwareActivityTitle"></h3>
+                    <p class="hintText">היסטוריית התחברויות, ניתוקים וניסיונות שנדחו מאז הפעלת המעקב.</p>
+                    <p id="hardwareActivityStatus" class="hintText" role="status" aria-live="polite"></p>
+                    <div class="hardwareActivityScroll"><ul id="hardwareActivityList"></ul></div>
+                    <div class="staff-actions">
+                        <button type="button" id="hardwareActivityMore" hidden>טעינת פעילות קודמת</button>
+                        <button type="button" id="hardwareActivityClose">סגירה</button>
+                    </div>
+                </section>
+                <p id="hardwareAccountStatus" class="logText" role="status" aria-live="polite"></p>
+            </details>
+            <details class="staff-section">
+                <summary>התקנת תוכנה ביחידת ESP32</summary>
+                <p class="hintText">חברו את היחידה ב-USB ופתחו את הדף ב-Chrome או Edge דרך HTTPS. סגרו תוכנות המשתמשות בחיבור הטורי.</p>
+                <div class="botConfigGroups">
+                    <fieldset class="botConfigGroup">
+                        <legend>1. בחירת יחידה</legend>
+                        <p class="hintText">ההתקנה מחליפה תוכנה, טבלת מחיצות ונתוני אתחול. בחרו את הדגם המדויק; אין להשתמש ביחידה עם Secure Boot או Flash Encryption. הגדרות נשמרות רק ביחידה עם פריסת המחיצות של הפרויקט.</p>
+                        <div class="botConfigGrid">
+                            <label class="botConfigField" for="hardwareFlashBoard">דגם היחידה
+                                <select id="hardwareFlashBoard">
+                                    <option value="">בחרו דגם</option>
+                                    <option value="esp32dev">ESP32 Dev Module (4MB)</option>
+                                    <option value="esp32s3">ESP32-S3-DevKitC-1 N8 (8MB)</option>
+                                </select>
+                            </label>
+                        </div>
+                    </fieldset>
+                    <div>
+                        <strong>2. פרטים להגדרה הראשונה (רשות)</strong>
+                        <p class="hintText">הפרטים יופיעו בדף ההגדרה של יחידה חדשה, ואפשר לערוך או להשלים אותם שם. הגדרות שכבר נשמרו ביחידה אינן מוחלפות.</p>
+                        <p class="hintText">אזהרה: פרטים אלה, כולל סיסמאות, נשמרים ביחידה ללא הצפנה גם לאחר ההגדרה ומוצגים בדף הגדרה מקומי לא מוצפן לפני שמירתה. כל מי שמחובר לרשת ההגדרה המשותפת יכול לקרוא אותם. יש לבצע הגדרה במקום אמין בלבד.</p>
+                    </div>
+                    <fieldset class="botConfigGroup">
+                        <legend>רשת Wi-Fi של החנות</legend>
+                        <div class="botConfigGrid">
+                            <label class="botConfigField" for="hardwareFlashSsid">שם הרשת
+                                <input id="hardwareFlashSsid" type="text" maxlength="32" autocomplete="off" dir="auto">
+                            </label>
+                            <label class="botConfigField" for="hardwareFlashPassword">סיסמת הרשת
+                                <input id="hardwareFlashPassword" type="password" maxlength="64" autocomplete="new-password" dir="auto">
+                            </label>
+                        </div>
+                        <p class="hintText">היחידה תומכת ברשתות 2.4GHz. לרשת פתוחה השאירו את הסיסמה ריקה.</p>
+                    </fieldset>
+                    <fieldset class="botConfigGroup">
+                        <legend>חיבור לשרת</legend>
+                        <div class="botConfigGrid">
+                            <label class="botConfigField" for="hardwareFlashHost">כתובת שרת HTTPS
+                                <input id="hardwareFlashHost" type="text" maxlength="262" autocomplete="off" dir="ltr">
+                            </label>
+                            <label class="botConfigField" for="hardwareFlashPort">פורט שרת (ריק עבור 443)
+                                <input id="hardwareFlashPort" type="text" inputmode="numeric" maxlength="5" autocomplete="off" dir="ltr">
+                            </label>
+                        </div>
+                        <p class="hintText">ודאו שכתובת השרת נגישה מרשת החנות ותואמת לתעודת ה-HTTPS שלו.</p>
+                    </fieldset>
+                    <fieldset class="botConfigGroup">
+                        <legend>זיהוי היחידה בשרת</legend>
+                        <div class="botConfigGrid">
+                            <label class="botConfigField" for="hardwareFlashId">שם משתמש היחידה
+                                <input id="hardwareFlashId" type="text" maxlength="32" autocomplete="off" dir="ltr">
+                            </label>
+                            <label class="botConfigField" for="hardwareFlashToken">סיסמת היחידה
+                                <input id="hardwareFlashToken" type="password" maxlength="64" autocomplete="new-password" dir="ltr" aria-describedby="hardwareFlashTokenHelp">
+                            </label>
+                        </div>
+                        <p class="hintText" id="hardwareFlashTokenHelp">צרו את שם המשתמש והסיסמה ברשימת יחידות החומרה והזינו כאן את אותם הפרטים. הסיסמה יכולה להיות קוד בן 4 ספרות או סיסמה ארוכה יותר; היא אינה סיסמת ה-Wi-Fi.</p>
+                    </fieldset>
+                    <div>
+                        <strong>3. התקנה ביחידה</strong>
+                        <p class="hintText">בחרו את חיבור ה-USB ואשרו את ההתקנה. לאחר מכן התחברו לרשת ההגדרה של היחידה כדי לבדוק ולשמור את הפרטים.</p>
+                        <button type="button" id="hardwareFlash">התקנה או עדכון</button>
+                    </div>
+                </div>
+                <progress id="hardwareFlashProgress" max="100" value="0" hidden></progress>
+                <p id="hardwareFlashStatus" class="logText" role="status" aria-live="polite"></p>
+            </details>
+            </details>
+            <details class="staff-section">
+                <summary>Spotify</summary>
+                <p class="hintText">חיבור חשבון Spotify Premium אישי. פעולות הנגן ותגובות להזמנות נמצאות בתפריט אינטראקציות.</p>
+                <label for="spotifyClientId">Spotify Client ID</label>
+                <input type="text" id="spotifyClientId" maxlength="128" autocomplete="off">
+                <label for="spotifyClientSecret">Spotify Client Secret (אופציונלי)</label>
+                <input type="password" id="spotifyClientSecret" maxlength="256" autocomplete="new-password" dir="ltr">
+                <span id="spotifyClientSecretStatus"></span>
+                <label><input type="checkbox" id="spotifyRemoveClientSecret"> הסרת Client Secret שמור</label>
+                <label for="spotifyRedirectUri">כתובת חזרה / Redirect URI</label>
+                <input type="url" id="spotifyRedirectUri" maxlength="2048" autocomplete="off" dir="ltr">
+                <p class="hintText">Client Secret שמור אינו מוצג שוב; השאירו את השדה ריק כדי לשמור אותו. בלעדיו החיבור משתמש ב-PKCE. העתיקו את כתובת החזרה בדיוק להגדרות אפליקציית Spotify. כתובת מרוחקת חייבת להשתמש ב-HTTPS; לבדיקה מקומית השתמשו ב-127.0.0.1. לשינוי הגדרות יש לנתק תחילה חשבון מחובר.</p>
+                <button type="button" id="spotifySaveConfig">שמירת הגדרות חיבור</button>
+                <button type="button" id="spotifyConnect">חיבור Spotify</button>
+                <button type="button" id="spotifyDisconnect">ניתוק</button>
+                <button type="button" id="spotifyRefresh">רענון מצב ומכשירים</button>
+                <p id="spotifyStatus" class="logText" role="status" aria-live="polite"></p>
+            </details>
+        </div>
+
+        <div class="content column page" id="interactions">
+            <p2>אינטראקציות</p2>
+            <details class="staff-section" open>
+                <summary>פעולות ותגובות Spotify</summary>
+                <p class="hintText">שליטה בנגן ותגובות להזמנות. רשימות הלקוחות חייבות להיות בבעלות החשבון המחובר.</p>
+                <p id="spotifyInteractionStatus" class="logText" role="status" aria-live="polite"></p>
+                <label for="spotifyDevice">מכשיר</label>
+                <select id="spotifyDevice"><option value="">המכשיר הפעיל</option></select>
+                <button type="button" data-spotify-action="transfer">העברה למכשיר</button>
+                <div>
+                    <button type="button" data-spotify-action="previous">הקודם</button>
+                    <button type="button" data-spotify-action="play">נגן</button>
+                    <button type="button" data-spotify-action="pause">השהה</button>
+                    <button type="button" data-spotify-action="next">הבא</button>
+                </div>
+                <label for="spotifyVolume">עוצמה (0–100)</label>
+                <input type="number" id="spotifyVolume" min="0" max="100" value="50">
+                <button type="button" data-spotify-action="volume">קבע עוצמה</button>
+                <label for="spotifySeek">מיקום בשניות</label>
+                <input type="number" id="spotifySeek" min="0" value="0">
+                <button type="button" data-spotify-action="seek">דלג למיקום</button>
+                <button type="button" data-spotify-action="shuffle-on">ערבוב פעיל</button>
+                <button type="button" data-spotify-action="shuffle-off">ערבוב כבוי</button>
+                <label for="spotifyRepeat">חזרה</label>
+                <select id="spotifyRepeat">
+                    <option value="off">כבוי</option><option value="track">שיר</option><option value="context">רשימה</option>
+                </select>
+                <button type="button" data-spotify-action="repeat">קבע חזרה</button>
+                <div>
+                    <label for="spotifyNormalPlaylist">רשימת ברירת מחדל (קישור Spotify)</label>
+                    <input type="text" id="spotifyNormalPlaylist" maxlength="500">
+                    <button type="button" data-spotify-action="context">נגן רשימה</button>
+                    <label><input type="checkbox" id="spotifyAutomationEnabled"> נגן שיר מהזמנה</label>
+                    <label for="spotifyMaxVolume">עוצמה מרבית (0–100)</label>
+                    <input type="number" id="spotifyMaxVolume" min="0" max="100" value="100">
+                    <button type="button" id="spotifySaveSettings">שמירת הגדרות אוטומציה</button>
+                </div>
+                <div>
+                    <label for="spotifyCustomerId">מספר לקוח</label>
+                    <input type="number" id="spotifyCustomerId" min="1">
+                    <label for="spotifyCustomerPlaylist">רשימת הלקוח (ריק להסרה)</label>
+                    <input type="text" id="spotifyCustomerPlaylist" maxlength="500">
+                    <button type="button" id="spotifySaveCustomer">שמירת רשימת לקוח</button>
+                </div>
+                <div>
+                    <label for="spotifyQueueTrack">URI של שיר לתור</label>
+                    <input type="text" id="spotifyQueueTrack" maxlength="64">
+                    <button type="button" data-spotify-action="queue">הוספה לתור</button>
+                    <button type="button" id="spotifyShowQueue">מצב התור</button>
+                    <span id="spotifyQueueStatus"></span>
+                </div>
+                <h3>בקשות שירים אחרונות</h3>
+                <ul id="spotifyRequests"></ul>
+                <p id="spotifyPlayback"></p>
+            </details>
+            <details class="staff-section">
+                <summary>אינטראקציות לבקרים ולספוטיפיי</summary>
+                <p class="hintText">הזמנה מוצלחת מפעילה רצף לפי המסננים. חברו יציאה דיגיטלית דרך דרייבר מתאים למתח נמוך; אין לחבר תאורה ישירות לפין.</p>
+                <p class="hintText">ממסר נעול נשאר פעיל עד פקודת כיבוי, עצירה או זיהוי ניתוק. פקודות עלולות להיכשל או לפוג; אין להסתמך על פקודה עתידית לכיבוי. נדרשים דרייבר ונגד משיכה למצב כבוי; עצירת תוכנה אינה מפסק חירום.</p>
+                <p class="hintText">לתאורת RGB רגילה נדרשים שלושה דרייברים מתאימים; GPIO הראשי הוא אדום. WS2812 דורש ספק, אדמה משותפת ורמת אות מתאימים. אין לחבר עומס ישירות לבקר.</p>
+                <p class="hintText">פינים נתמכים: ESP32 — 18, 19, 21, 22, 23, 25, 26, 27, 32, 33; ESP32-S3 — 4, 5, 6, 7, 15, 16, 17, 18. ודאו שהפין פנוי בלוח.</p>
+                <div class="staff-actions">
+                    <button type="button" id="interactionRefresh">רענון</button>
+                    <button type="button" id="interactionNew" class="green">הוספת אינטראקציה</button>
+                </div>
+                <p id="interactionStatus" class="logText" role="status" aria-live="polite"></p>
+                <ul id="interactionList"></ul>
+                <form id="interactionForm" class="hardwarePanel" hidden>
+                    <h3 id="interactionTitle"></h3>
+                    <div class="botConfigGrid">
+                        <label class="botConfigField">שם
+                            <input id="interactionName" maxlength="80" required>
+                        </label>
+                        <label class="botConfigField">בקר ברירת מחדל לפעולות בקר
+                            <select id="interactionDevice"></select>
+                        </label>
+                        <label class="botConfigField">אירוע מפעיל
+                            <select id="interactionTrigger"><option value="order">הזמנה מוצלחת</option></select>
+                        </label>
+                        <label class="botConfigField">מספר לקוח (ריק לכל הלקוחות)
+                            <input id="interactionCustomer" type="number" min="1" step="1">
+                        </label>
+                        <label class="botConfigField">מספר מוצר (ריק לכל המוצרים)
+                            <input id="interactionProduct" type="number" min="1" step="1">
+                        </label>
+                    </div>
+                    <label><input id="interactionEnabled" type="checkbox"> האינטראקציה פעילה</label>
+                    <p class="hintText">הטריגר הוא הזמנה מוצלחת מהקיוסק או מהאפליקציה האישית. שני מסננים שהוגדרו חייבים להתאים.</p>
+                    <p class="hintText">הפעולות פועלות לפי הסדר. ניתן לסמן פעולה שתתחיל במקביל לפעולה שלפניה; הקבוצה הבאה תתחיל לאחר שכולן הסתיימו. באותה קבוצה כל בקר וספוטיפיי יכולים להופיע פעם אחת בלבד.</p>
+                    <div id="interactionSteps"></div>
+                    <div class="staff-actions">
+                        <button type="button" id="interactionAddStep">הוספת שלב</button>
+                        <button type="submit" class="green" id="interactionSave">שמירה</button>
+                        <button type="button" id="interactionCancel">ביטול</button>
+                    </div>
+                </form>
+                <template id="interactionStepTemplate">
+                    <fieldset class="botConfigGroup">
+                        <legend>פעולה ברצף</legend>
+                        <div class="botConfigGrid">
+                            <label class="botConfigField">שם הפעולה (רשות)
+                                <input name="name" maxlength="80">
+                            </label>
+                            <label class="botConfigField">סדר פעולה
+                                <select name="parallel"><option value="no">אחרי הקבוצה הקודמת</option><option value="yes">במקביל לפעולה הקודמת</option></select>
+                            </label>
+                            <label class="botConfigField">פעולה
+                                <select name="type">
+                                    <option value="digital-output">יציאה דיגיטלית</option>
+                                    <option value="analog-rgb">תאורת RGB בשלושה ערוצים</option>
+                                    <option value="addressable-rgb">פס WS2812 (כל הנורות יחד)</option>
+                                    <option value="relay">ממסר</option>
+                                    <option value="spotify">ספוטיפיי</option>
+                                    <option value="speaker" disabled>רמקול (בהמשך)</option>
+                                </select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="digital-output analog-rgb addressable-rgb relay">בקר לפעולה
+                                <select name="deviceRef"></select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="spotify">פקודת ספוטיפיי
+                                <select name="spotifyAction">
+                                    <option value="play">ניגון</option><option value="pause">השהיה</option>
+                                    <option value="next">השיר הבא</option><option value="previous">השיר הקודם</option>
+                                    <option value="volume">עוצמה (0–100)</option><option value="seek">מיקום במילישניות</option>
+                                    <option value="shuffle">ערבוב (true/false)</option><option value="repeat">חזרה (off/track/context)</option>
+                                    <option value="context">ניגון פלייליסט</option><option value="queue">הוספת שיר לתור</option>
+                                    <option value="transfer">העברת ניגון להתקן</option>
+                                </select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-spotify-value>ערך הפקודה (פלייליסט: קישור או מזהה; שיר: URI)
+                                <input name="spotifyValue" maxlength="500" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="spotify">מזהה התקן Spotify (רשות, נדרש להעברה)
+                                <input name="spotifyDevice" maxlength="128">
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="digital-output analog-rgb addressable-rgb relay">מספר GPIO
+                                <input name="pin" type="number" min="0" max="33" step="1" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="analog-rgb">GPIO ירוק
+                                <input name="greenPin" type="number" min="0" max="33" step="1" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="analog-rgb">GPIO כחול
+                                <input name="bluePin" type="number" min="0" max="33" step="1" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="digital-output analog-rgb relay">מצב פעיל
+                                <select name="activeLevel"><option value="1">HIGH</option><option value="0">LOW</option></select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="addressable-rgb">מספר נורות (1–120)
+                                <input name="ledCount" type="number" min="1" max="120" step="1" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="analog-rgb addressable-rgb">צבע
+                                <input name="color" type="color" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="analog-rgb addressable-rgb">משך מעבר לכל כיוון בשניות
+                                <input name="fade" type="number" min="0" max="30" step="0.1" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="relay">מצב ממסר
+                                <select name="mode">
+                                    <option value="pulse">הפעלה לזמן מוגדר</option>
+                                    <option value="on">הפעלה עד כיבוי</option>
+                                    <option value="off">כיבוי</option>
+                                </select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-timed>משך הפעלה בשניות (0.1–60)
+                                <input name="duration" type="number" min="0.1" max="60" step="0.1" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-timed>מספר הפעלות (1–50)
+                                <input name="repeats" type="number" min="1" max="50" step="1" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-timed>הפסקה בשניות בין הפעלות (0–60)
+                                <input name="pause" type="number" min="0" max="60" step="0.1" required>
+                            </label>
+                        </div>
+                        <p class="hintText">משך המעבר פנימה והחוצה כלול בזמן ההפעלה; כל מעבר יכול להימשך לכל היותר מחצית מהזמן. הרמקול שמור להרחבה עתידית ואינו פעיל.</p>
+                        <button type="button" data-remove-step>הסרת שלב</button>
+                    </fieldset>
+                </template>
+            </details>
+        </div>
+
         <div class="content column page" id="instructions">
             <p2>הוראות</p2>
             <div class="staff-section">
@@ -954,6 +1274,10 @@
             <script src="/js/staff-tables.js"></script>
             <script src="/js/bot-config.js"></script>
             <script src="/js/manage-status.js"></script>
+            <script src="/js/manage-hardware.js"></script>
+            <script src="/js/manage-interactions.js"></script>
+            <script type="module" src="/js/manage-hardware-flash.js"></script>
+            <script src="/js/manage-spotify.js"></script>
             <script src="/js/broadcast.js"></script>
             <script src="/js/audio-tone.js"></script>
             <script src="/js/audio-manager.js"></script>

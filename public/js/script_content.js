@@ -408,6 +408,36 @@ function openUserPage(content) {
     closeWindowButton.className = ("windowButton yes");
     let deleteOrderButton = document.getElementById("deleteOrderButton");
     deleteOrderButton.className = ("windowButton no");
+    const spotifyDetails = document.getElementById('userSpotifyDetails');
+    const spotifyInput = document.getElementById('userSpotifyInput');
+    const spotifyStatus = document.getElementById('userSpotifyStatus');
+    const spotifyCustomerId = currentUserLogged.id;
+    spotifyDetails.addEventListener('toggle', async () => {
+        if (!spotifyDetails.open) return;
+        try {
+            const response = await fetch('/client/spotify-playlist', { cache: 'no-store' });
+            if (!response.ok) throw new Error('Unable to load playlist');
+            const data = await response.json();
+            if (!document.contains(spotifyDetails) || currentUserLogged?.id !== spotifyCustomerId) return;
+            spotifyInput.value = data.playlistId ? `https://open.spotify.com/playlist/${data.playlistId}` : '';
+            spotifyStatus.textContent = '';
+        } catch (error) {
+            if (document.contains(spotifyDetails)) spotifyStatus.textContent = spotifyStatus.dataset.error;
+        }
+    });
+    document.getElementById('userSpotifyForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        try {
+            const response = await fetch('/client/spotify-playlist', { method: 'POST',
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playlist: spotifyInput.value }) });
+            if (!document.contains(spotifyDetails) || currentUserLogged?.id !== spotifyCustomerId) return;
+            spotifyStatus.textContent = response.ok ? spotifyStatus.dataset.saved :
+                response.status === 400 ? spotifyStatus.dataset.invalid :
+                response.status === 409 ? spotifyStatus.dataset.unavailable : spotifyStatus.dataset.error;
+        } catch (error) {
+            if (document.contains(spotifyDetails)) spotifyStatus.textContent = spotifyStatus.dataset.error;
+        }
+    });
     getRequest('./client/windowIsOpen/',null,null);
     closeButton.addEventListener('click', function () {
         closeWindows();

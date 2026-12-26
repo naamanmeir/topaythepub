@@ -248,6 +248,79 @@ Messages are displayed as text; reduced-motion settings stop the animation.
 
 ## 4. Route reference
 
+### Hardware connection foundation
+
+`/hardware/connect` is a device-authenticated WebSocket upgrade endpoint, not
+a browser session endpoint. It requires TLS directly or an HTTPS reverse proxy
+on loopback, and a per-unit username and password. Managers create and edit accounts,
+reveal recoverable passwords and remove accounts on the hardware page; usernames are also
+device IDs, and passwords are 4–64 printable ASCII characters. Password hashes
+and encrypted recoverable passwords are stored in a private file outside the
+repository, with the path optionally overridden by `HARDWARE_DEVICES_FILE`.
+The private encryption key is stored in a sibling `.key` file and must be
+backed up with the account file; a missing or invalid key is not replaced if
+encrypted passwords exist. The key does not protect against compromise of the
+application account. Existing hash-only passwords require a reset for reveal.
+Old token-only accounts are disabled and
+must be assigned new passwords. Account changes take effect immediately and
+username or password changes or removal disconnect active sockets. ESP32
+firmware verifies the server hostname and certificate using bundled public CA
+roots or an explicitly configured private CA. A pre-flashed unit accepts its
+Wi-Fi, server address and pre-created device credentials through its local
+setup portal; this uses a shared setup password and local HTTP, so setup must
+be performed in a trusted location. The manager hardware page provides a
+local Web Serial installer with prebuilt board-specific images; installation
+events are audited through HTTP middleware. It writes selected flash regions,
+not the entire flash, and only preserves settings with the project partition
+layout. The
+manager-only `GET /manage/hardware/devices` lists configured units without
+credentials. A heartbeat detects lost connections; connection counts and
+timestamps persist across restarts, while current connection state is
+process-local. Last-seen persistence may lag by up to a minute while connected.
+Per-unit connection activity is read from the existing audit log using a
+server-generated reference; events before references were assigned cannot
+be linked retroactively. Password reveal is a manager-only, no-store,
+same-origin POST and is audited by the HTTP middleware. Authentication attempts
+are rate limited and audited via the shared action audit API, without usernames
+or passwords. Hardware is disabled
+on the agent port. Devices cannot control Spotify. Timed digital output
+sequences for successful orders are described in the hardware guide. See
+[hardware setup](../hardware/README.md).
+The external devices page contains controller and Spotify connection settings.
+Spotify playback controls and order automation are on the interactions page.
+The same page configures best-effort ESP32 digital-output, three-channel RGB,
+whole-strip WS2812, timed or latched relay and Spotify actions for successful
+kiosk and personal orders, with customer and product ID filters. A macro can
+combine controllers and Spotify in sequential or parallel groups; overlapping
+macros reserve their resources and wait in arrival order. Spotify uses the
+existing playback lock and volume limit. An in-flight Spotify request cannot
+be undone by stopping a controller. RGB fades are
+included in each activation's duration. Sound output is a disabled placeholder.
+Connected firmware reports its version, board and capabilities. A manager can
+test a rule or stop a controller and clear its waiting queue.
+Rules persist privately; active and queued jobs are process-local. Device
+acknowledgements, bounded per-resource queues, expiry, local off timers and the
+shared action audit API are used; these are not safety-critical controls. An
+output failure after a sequence starts requests a controller stop when supported
+and audits that cleanup; this may turn off latched outputs from other rules.
+Managers configure the Spotify client ID, redirect URI and optional Client
+Secret in the hardware page; saved settings override optional environment defaults. Invalid
+configuration disables Spotify without stopping the application.
+Authorization uses the server-side Authorization Code flow when a Client
+Secret is saved, and PKCE otherwise. The secret and access and refresh tokens
+are stored in private files outside the repository and the secret is not
+returned to the browser. Spotify is disabled on the agent port.
+Customers can save playlists owned by the connected account. When enabled,
+successful eligible orders queue one random track; a serialized worker tries
+to restore the previous context and position afterward. Restoration and
+manual-change detection are best effort; failures do not undo purchases.
+Disconnect deletes tokens, assignments and request history. See the
+[Spotify setup](../README.md#spotify-playback-controls).
+An ESP32 with no saved Wi-Fi starts a local setup access point; holding its
+configured BOOT button for five seconds also enters setup. The entered network
+is saved only after a successful connection. The shared setup password and
+local HTTP provisioning are not suitable for untrusted environments.
+
 The paths below are mounted by `app.js`; subpaths are relative to the shown
 prefix. `:data` is a path parameter.
 

@@ -52,6 +52,8 @@ test('management navigation has the requested right-to-left order and destinatio
         ['ספריית מדיה', 'media'],
         ['הודעות', 'messages'],
         ['ניהול', 'manage'],
+        ['אינטראקציות', 'interactions'],
+        ['התקנים חיצוניים', 'hardware'],
         ['אוטומטים', 'chatbot'],
         ['הנהלת חשבונות', '/accountant'],
         ['משתמש', '/app'],

@@ -1,0 +1,69 @@
+{
+  "sources": {
+    "esp32.ino": "a22276a560a43cbe8af9af2455af4da5feea52bd25afc69f40ee1cfd53e24842",
+    "wifiCredentials.h": "3f773c4f283058ea96457ae823bee4dafdff717aabc6ec01711a07a322636108",
+    "publicCaBundle.h": "8f84807d1e2a8969fa85dd6efc8188ae09594a68ca02a1cd4e42412a490df022",
+    "config.example.h": "e4d00031451353faa23c14c99fc6ab13a1d0cb032b0d2451af19ff2d192510b0",
+    "platformio.ini": "584ec7260aec9abafc37ad7e0c823d6b537e3c53fe7e9dbac5a171fb1dc3a1a9"
+  },
+  "boards": {
+    "esp32dev": {
+      "family": "ESP32",
+      "parts": [
+        {
+          "name": "bootloader.bin",
+          "offset": 4096,
+          "size": 17536,
+          "sha256": "3d234a7471f67b013686dabd4dee7c1fa915c9928463616a94bc9297acf1abf8"
+        },
+        {
+          "name": "partitions.bin",
+          "offset": 32768,
+          "size": 3072,
+          "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1"
+        },
+        {
+          "name": "boot_app0.bin",
+          "offset": 57344,
+          "size": 8192,
+          "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+        },
+        {
+          "name": "firmware.bin",
+          "offset": 65536,
+          "size": 1050912,
+          "sha256": "87afcfee4e4146487a38cb2cd959e61a048e447644fdc8979a93a7cf49643316"
+        }
+      ]
+    },
+    "esp32s3": {
+      "family": "ESP32-S3",
+      "parts": [
+        {
+          "name": "bootloader.bin",
+          "offset": 0,
+          "size": 15104,
+          "sha256": "1776e4dd896a69d0a5c2e79957b0e2a88aa4129b1381d6478683515a1f6af343"
+        },
+        {
+          "name": "partitions.bin",
+          "offset": 32768,
+          "size": 3072,
+          "sha256": "1d9cca96de0fe07ad7fc0648b9878ddecd9ce565e38b589ad20fea698ed4c80c"
+        },
+        {
+          "name": "boot_app0.bin",
+          "offset": 57344,
+          "size": 8192,
+          "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+        },
+        {
+          "name": "firmware.bin",
+          "offset": 65536,
+          "size": 996768,
+          "sha256": "f4a3c3fcf04e76c5d9cc24e5fcfc3fa4755ba59faccb9f57f8e70cec9fc060f1"
+        }
+      ]
+    }
+  }
+}

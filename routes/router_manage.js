@@ -29,6 +29,9 @@ routerManage.use('/status', statusRouter);
 routerManage.use('/personal', require('./router_personal_manage'));
 routerManage.use('/media', require('./router_manage_media'));
 routerManage.use('/audio', require('./router_manage_audio'));
+routerManage.use('/hardware', require('./router_manage_hardware'));
+routerManage.use('/interactions', require('./router_manage_interactions'));
+routerManage.use('/spotify', require('./router_manage_spotify'));
 
 function listBackgroundImages(dirPath) {
     let results = [];

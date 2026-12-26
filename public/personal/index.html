@@ -106,6 +106,16 @@
         </div>
       </form>
       <p id="accountStatus" role="status" aria-live="polite"></p>
+      <details id="spotifyPlaylistDetails">
+        <summary data-text="spotifyPlaylist"></summary>
+        <p data-text="spotifyPlaylistHelp"></p>
+        <form id="spotifyPlaylistForm">
+          <label for="spotifyPlaylistInput" data-text="spotifyPlaylist"></label>
+          <input id="spotifyPlaylistInput" type="text" maxlength="500" autocomplete="off">
+          <button type="submit" data-text="save"></button>
+        </form>
+        <p id="spotifyPlaylistStatus" role="status" aria-live="polite"></p>
+      </details>
       <div class="userInfoTableDiv">
         <table class="userInfoTable"><thead><tr>
           <th data-text="orderSign"></th><th data-text="orderAmount"></th><th data-text="orderDetails"></th><th data-text="orderDate"></th><th data-text="orderId"></th>

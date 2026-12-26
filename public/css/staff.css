@@ -161,6 +161,7 @@ body.staff-panel {
 .staff-panel .botConfigGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin-top: 12px; }
 .staff-panel .botConfigField { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
 .staff-panel .botConfigField input, .staff-panel .botConfigField select, .staff-panel .botConfigField textarea { width: 100%; }
+.staff-panel .interactionStepField[hidden] { display: none; }
 .staff-panel .botConfigField input[type="checkbox"] { width: auto; align-self: flex-start; }
 .staff-panel .botConfigField textarea { min-height: 100px; resize: vertical; }
 .staff-panel .botConfigField small { color: #52665a; }
@@ -170,6 +171,21 @@ body.staff-panel {
 .staff-panel .botConfigGroup { min-width: 0; margin: 0; padding: 10px; border: 1px solid #dfe8e1; background: #f9fbf9; }
 .staff-panel .botConfigGroup legend { padding: 0 6px; color: #216f5c; font-weight: 700; }
 .staff-panel .botConfigGroup .botConfigGrid { margin-top: 0; }
+.staff-panel .hardwareToolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 12px 0; }
+.staff-panel .hardwareToolbar .botConfigField { flex: 1 1 220px; }
+.staff-panel .hardwareUnitScroll, .staff-panel .hardwareActivityScroll { max-height: 45vh; overflow-y: auto; }
+.staff-panel .hardwareUnitList { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.staff-panel .hardwareUnit { min-width: 0; padding: 12px; border: 1px solid #dfe8e1; background: #f9fbf9; }
+.staff-panel .hardwareUnitHeader { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.staff-panel .hardwareUnitName { overflow-wrap: anywhere; font-weight: 700; }
+.staff-panel .hardwareUnitState { padding: 2px 8px; border-radius: 12px; background: #e8eee9; font-size: .85rem; }
+.staff-panel .hardwareUnitState.is-connected { color: #15583f; background: #d9f1e4; }
+.staff-panel .hardwareUnitDetails { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; color: #52665a; font-size: .9rem; }
+.staff-panel .hardwareUnitPassword { overflow-wrap: anywhere; }
+.staff-panel .hardwarePanel { margin-top: 14px; padding: 14px; border: 1px solid #dfe8e1; background: #f9fbf9; }
+.staff-panel .hardwarePanel[hidden], .staff-panel #hardwareActivityMore[hidden] { display: none; }
+.staff-panel .hardwarePanel h3 { margin: 0 0 8px; }
+.staff-panel .hardwarePanel .staff-actions { margin-top: 10px; }
 .staff-panel .botProviderSettings { grid-column: 1 / -1; padding: 8px; }
 .staff-panel .botProviderFields[hidden] { display: none !important; }
 .staff-panel .botProviderFields h4 { margin: 2px 0 8px; color: #52665a; font-size: 0.95rem; }
@@ -296,6 +312,7 @@ body.staff-panel {
 .staff-panel .product-image-error { margin: 8px 0 0; color: #983d35; }
 .staff-panel .addProduct { scroll-margin-top: 70px; }
 .staff-panel .productsRow .dragHandle { padding: 8px; font-size: 1rem; }
+.staff-panel #forumMessagesSection[open] { max-height: none; overflow: visible; }
 .staff-panel .messageControlBar { max-width: none; margin-bottom: 8px; border-color: #e0e9e2; background: #f8faf8; }
 .staff-panel .messageTable { max-width: none; max-height: 55vh; overflow: auto; }
 .staff-panel .messageRow { flex-wrap: wrap; overflow: visible; padding: 10px; }

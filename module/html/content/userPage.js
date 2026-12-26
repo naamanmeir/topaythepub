@@ -15,6 +15,20 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
             <button class="userInfoChangeNickButton" id="userInfoChangeNickButton">${messageUi.userPageNickButtonYes}</button>
             </div>
             </div>`
+        html += `<details id="userSpotifyDetails">
+            <summary>${esc(messageUi.userPageSpotify)}</summary>
+            <p>${esc(messageUi.userPageSpotifyHelp)}</p>
+            <form id="userSpotifyForm">
+            <label for="userSpotifyInput">${esc(messageUi.userPageSpotify)}</label>
+            <input id="userSpotifyInput" type="text" maxlength="500" autocomplete="off">
+            <button type="submit">${esc(messageUi.userPageSpotifySave)}</button>
+            </form>
+            <p id="userSpotifyStatus" role="status" aria-live="polite"
+                data-saved="${esc(messageUi.userPageSpotifySaved)}"
+                data-invalid="${esc(messageUi.userPageSpotifyInvalid)}"
+                data-unavailable="${esc(messageUi.userPageSpotifyUnavailable)}"
+                data-error="${esc(messageUi.userPageSpotifyError)}"></p>
+            </details>`;
         html += `<div id="userInfoTableDiv" class="userInfoTableDiv">
             <table id="userInfoTable" class="userInfoTable"><tbody>`
         html += `<tr class="tableHead"><th>${messageUi.userPageTableSign}</th><th>${messageUi.userPageTableSum}</th>

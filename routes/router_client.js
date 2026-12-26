@@ -4,8 +4,38 @@ const functions = require('../module/utils/functions');
 const db = require('../module/database/db');
 const validatorClient = require("../module/input/inputValidatorClient.js");
 const localizationService = require('../module/localization/LocalizationService');
+const spotify = require('../module/tools/spotifyService');
+const spotifyPlaylists = require('../module/tools/spotifyPlaylists');
 
 const activeClientLogins = new Map();
+
+routerClient.get('/spotify-playlist', async (req, res, next) => {
+    const customer = activeClientLogins.get(req.sessionID);
+    if (!customer) return res.status(401).json({ error: 'customer_required' });
+    try { return res.set('Cache-Control', 'no-store').json({ playlistId: await db.dbSpotifyPlaylist(customer.id) }); }
+    catch (error) { return next(error); }
+});
+
+routerClient.post('/spotify-playlist', async (req, res, next) => {
+    const customer = activeClientLogins.get(req.sessionID);
+    if (!customer) return res.status(401).json({ error: 'customer_required' });
+    let origin;
+    try { origin = new URL(req.get('origin')); } catch (error) { return res.status(403).json({ error: 'invalid_origin' }); }
+    if (origin.host !== req.get('host') || origin.protocol !== `${req.protocol}:` || !req.is('application/json') ||
+        (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin')) {
+        return res.status(403).json({ error: 'invalid_origin' });
+    }
+    try {
+        const id = await spotifyPlaylists.saveForCustomer(db, spotify, customer.id, req.body && req.body.playlist);
+        return res.json({ playlistId: id });
+    } catch (error) {
+        if (error.code === 'INVALID_PLAYLIST') return res.status(400).json({ error: 'invalid_playlist' });
+        if (error.code === 'NOT_CONNECTED' || error.status === 403 || error.status === 404) {
+            return res.status(409).json({ error: 'playlist_unavailable' });
+        }
+        return next(error);
+    }
+});
 
 function getMessages(req) {
     const lang = req.session && req.session.lang ? req.session.lang : 'he';
@@ -224,7 +254,15 @@ routerClient.post('/placeOrder/', async function(req, res) {
         };
         let loggedUserDetails = [];
         loggedUserDetails = await db.dbGetClientDetailsById(userId);
-        await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum);
+        const placed = await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum);
+        try {
+            await require('../module/hardware/interactions').triggerOrder({
+                orderId: Number(placed.insertId), customerId: Number(userId),
+                productIds: orderData.map(([id]) => Number(id))
+            });
+        } catch (error) {
+            console.error('Unable to trigger order interactions');
+        }
         const messages = getMessages(req);
         let orderResponse = `
         ${messages.client[0].orderResponse1}

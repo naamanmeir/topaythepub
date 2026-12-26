@@ -25,6 +25,8 @@ const translations = {
         cancel: 'בטל', orderButton: 'בצע רישום',
         board: 'לוח מודעות', accountPage: '👋👍 דף משתמש', accountName: 'שם', accountNumber: 'חשבון',
         accountId: 'מספר משתמש', nickname: 'כינוי', save: 'שמירה',
+        spotifyPlaylist: 'רשימת Spotify', spotifyPlaylistHelp: 'הדביקו קישור לרשימה שבבעלות החשבון המחובר לפאב. השאירו ריק להסרה.',
+        spotifySaved: 'הרשימה נשמרה.', spotifyUnavailable: 'הרשימה אינה זמינה לחשבון Spotify המחובר.', spotifyInvalid: 'קישור הרשימה אינו תקין.',
         orderSign: 'דווח', orderAmount: 'סכום', orderDetails: 'פרטים', orderDate: 'תאריך', orderId: 'מספר',
         deleteLastOrder: 'מחיקת רישום אחרון', deleteConfirm: 'למחוק את הרישום האחרון?',
         nicknameTaken: 'הכינוי תפוס.', nicknameSaved: 'הכינוי נשמר.', orderDeleted: 'הרישום נמחק.',
@@ -62,6 +64,8 @@ const translations = {
         cancel: 'Cancel', orderButton: 'Make registration',
         board: 'Pub forum', accountPage: '👋👍 User page', accountName: 'Name', accountNumber: 'Account',
         accountId: 'User ID', nickname: 'Nickname', save: 'Save',
+        spotifyPlaylist: 'Spotify playlist', spotifyPlaylistHelp: 'Paste a playlist owned by the connected home account. Leave empty to remove it.',
+        spotifySaved: 'Playlist saved.', spotifyUnavailable: 'The connected Spotify account cannot access this playlist.', spotifyInvalid: 'Invalid playlist link.',
         orderSign: 'Reported', orderAmount: 'Amount', orderDetails: 'Details', orderDate: 'Date', orderId: 'ID',
         deleteLastOrder: 'Delete last order', deleteConfirm: 'Delete the last order?',
         nicknameTaken: 'This nickname is already in use.', nicknameSaved: 'Nickname saved.', orderDeleted: 'Order deleted.',
@@ -848,6 +852,32 @@ $('closeAccount').onclick = () => {
     $('accountWindow').hidden = true;
     $('userPageButton').focus();
 };
+$('spotifyPlaylistDetails').addEventListener('toggle', async () => {
+    if (!$('spotifyPlaylistDetails').open || !client) return;
+    const clientId = client.id;
+    try {
+        const result = await api('spotify-playlist');
+        if (!client || client.id !== clientId) return;
+        $('spotifyPlaylistInput').value = result.playlistId ? `https://open.spotify.com/playlist/${result.playlistId}` : '';
+        $('spotifyPlaylistStatus').textContent = '';
+    } catch (error) {
+        if (client && client.id === clientId) $('spotifyPlaylistStatus').textContent = t('error');
+    }
+});
+$('spotifyPlaylistForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!client) return;
+    const clientId = client.id;
+    try {
+        await api('spotify-playlist', { method: 'POST', body: JSON.stringify({ playlist: $('spotifyPlaylistInput').value }) });
+        if (client && client.id === clientId) $('spotifyPlaylistStatus').textContent = t('spotifySaved');
+    } catch (error) {
+        if (client && client.id === clientId) {
+            $('spotifyPlaylistStatus').textContent = t(error.status === 409 ? 'spotifyUnavailable' :
+                error.status === 400 ? 'spotifyInvalid' : 'error');
+        }
+    }
+});
 $('nicknameForm').addEventListener('submit', async event => {
     event.preventDefault();
     try {

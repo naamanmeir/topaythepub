@@ -11,12 +11,22 @@ const sessionClass = () => (req, res, next) => next();
 sessionClass.hasValidSession = session => Boolean(session && session.userid && Number.isInteger(session.userclass));
 mock('../module/session/sessionClass', sessionClass);
 let staffVersion = 0;
+const spotifyPlaylists = new Map();
 mock('../module/database/db', {
     getStaffSessionState: async () => ({ user: 'staff', class: 100, session_version: staffVersion }),
     dbRecordKioskLogin: async () => {},
-    dbGetClientDetailsById: async id => id === 1 ? [{
-        id: 1, name: 'Customer One', nick: 'C1', account: 10
-    }] : []
+    dbGetClientDetailsById: async id => [1, 2].includes(id) ? [{
+        id, name: `Customer ${id}`, nick: `C${id}`, account: 10
+    }] : [],
+    dbSpotifyPlaylist: async id => spotifyPlaylists.get(id) || null,
+    dbSaveSpotifyPlaylist: async (id, playlist) => {
+        if (playlist) spotifyPlaylists.set(id, playlist);
+        else spotifyPlaylists.delete(id);
+    }
+});
+mock('../module/tools/spotifyService', {
+    status: async () => ({ configured: true, connected: true, expired: false }),
+    request: async () => ({ items: [] })
 });
 mock('../module/logger', {
     clientLogger: { clientRegistered() {}, clientUnregistered() {} },
@@ -157,6 +167,34 @@ test('client login and logout maintain the current logged-in user per session', 
         await post('userAutoLogout', 1);
         assert.equal(clientRouter.getCurrentLogins().length, 0);
     } finally {
+        await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+});
+
+test('kiosk Spotify playlists follow the selected customer in each session', async () => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const get = session => fetch(`${origin}/client/spotify-playlist`, { headers: { 'x-session': session } });
+    const post = (path, body, session, source = origin) => fetch(`${origin}/client/${path}`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-session': session, origin: source },
+        body: JSON.stringify(body)
+    });
+    try {
+        assert.equal((await get('session-one')).status, 401);
+        await post('userLogin', { id: 1 }, 'session-one');
+        await post('userLogin', { id: 2 }, 'session-two');
+        const playlist = 'A'.repeat(22);
+        assert.equal((await post('spotify-playlist', { playlist, clientId: 2 }, 'session-one')).status, 200);
+        assert.equal((await (await get('session-one')).json()).playlistId, playlist);
+        assert.equal((await (await get('session-two')).json()).playlistId, null);
+        assert.equal((await post('spotify-playlist', { playlist: '' }, 'session-one', 'https://other.example')).status, 403);
+        assert.equal((await post('spotify-playlist', { playlist: '' }, 'session-one')).status, 200);
+        assert.equal((await (await get('session-one')).json()).playlistId, null);
+    } finally {
+        clientRouter.removeCurrentLogin('session-one');
+        clientRouter.removeCurrentLogin('session-two');
+        spotifyPlaylists.clear();
         await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
 });

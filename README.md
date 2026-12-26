@@ -30,6 +30,139 @@ agent server or testing mutations. Automated tests should use `listen(0)`.
 See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for a code-derived overview of the
 application, its workflows, routes, data, and current implementation notes.
 
+## ESP32 hardware foundation
+
+The management **התקנים חיצוניים > בקרים (ESP32) > יחידות חומרה** section combines unit status, search,
+account management and connection activity in one scrollable list. It refreshes
+every five seconds while open. Devices cannot control Spotify.
+
+In **אינטראקציות > אינטראקציות לבקרים ולספוטיפיי**, managers can configure
+sequences after successful kiosk or personal-app orders, optionally filtering
+by customer and product ID. Actions include digital outputs, three-channel RGB,
+whole-strip WS2812 color, relay control and Spotify playback. Actions can target
+different controllers and run sequentially or in parallel groups. RGB actions support fades; relay
+actions may be timed or latched. Firmware 1.2.0 is required for the new actions.
+Speaker playback is a placeholder, not yet implemented. See the
+[hardware guide](hardware/README.md#digital-output-interactions) before wiring.
+
+Managers can create a separate username and password for each unit, edit its
+username or password, view a saved password, or remove the account.
+The username is the device ID (1–32 ASCII letters, numbers, `_` or `-`).
+Passwords are 4–64 printable ASCII characters; a four-digit PIN is accepted.
+Username or password changes and deletions disconnect the unit immediately.
+Re-enter changed credentials on the device.
+
+Passwords are stored as bcrypt hashes and recoverable encrypted values in a
+private file outside the repository:
+by default under `~/.config/topaythepub/<installation-id>/hardware.json` for
+the application user, or at the existing `HARDWARE_DEVICES_FILE` path. The
+default file is created when the first account is saved; an explicitly
+configured file must already exist and be owned by the application user with
+mode `0600`. Changes take effect without restarting the server. Hardware is
+disabled on the agent port. Five attempts per unit and 120 attempts per source
+address are allowed per minute. A short PIN is easy to guess, even with limits;
+prefer a longer password.
+
+The encryption key is stored beside the account file as `hardware.json.key`
+(or `<HARDWARE_DEVICES_FILE>.key`) with mode `0600`. Back up both files
+securely. The key on the same host protects against accidental exposure of
+the account file, not compromise of the application account. A missing or
+invalid key prevents password reveal and saving new passwords; it is not
+silently replaced. Existing hash-only passwords cannot be displayed until
+reset. Managers can reveal passwords for 30 seconds; protect manager access.
+The connection count and last connection, disconnection and seen times persist
+across restarts; active status is live, and last-seen persistence may lag by
+up to a minute while connected. Connection activity uses the existing audit
+log and starts when tracking is enabled; earlier events cannot be attributed
+to a unit retroactively.
+
+The old long-token authentication is no longer accepted. Existing entries are
+shown as requiring a password; managers must reset each one, update the unit's
+firmware, and enter its new credentials. Until changed, legacy token entries
+cannot authenticate; they remain on disk until the next account change
+replaces that unit's token with a password.
+
+The hardware manager page can install firmware over USB from a supported
+computer's Chrome or Edge browser. See the
+[browser installer instructions](hardware/README.md#install-from-the-manager-page)
+for supported boards, preservation limits and image rebuilding.
+
+On first boot an ESP32 without saved device settings starts a setup network.
+The manager enters Wi-Fi, server address and pre-created device credentials
+there. Hold BOOT for five seconds to configure it again. The shared setup
+password and its security limitations are described in the
+[hardware setup guide](hardware/README.md#configure-or-change-the-device).
+
+Protect device passwords, setup details and configured devices. Invalid or
+insecure hardware configuration files prevent application startup.
+
+The application currently serves HTTP, so put a TLS reverse proxy **on the
+same host** in front of `/hardware/connect`, with WebSocket upgrades enabled.
+The proxy must overwrite `X-Forwarded-Proto` with `https` for requests received
+over HTTPS, forward `Authorization` and `X-Device-Id`, and not log these
+headers. The server trusts this header only from a loopback connection; protect
+the host and do not let untrusted local processes access the backend. The ESP32
+must reach the proxy using a hostname matching its certificate. No plaintext
+device connections are accepted. Firmware includes public CA roots for
+validating the certificate; private CAs require configuration. For setup and firmware instructions see
+[hardware/README.md](hardware/README.md).
+
+## Spotify playback controls
+
+For private, personal use, create a Spotify developer application. Open
+**Management > התקנים חיצוניים > Spotify**, enter its Client ID and the
+callback URL, and save. The Client Secret is optional: when provided the server
+uses Spotify's Authorization Code flow; otherwise it uses PKCE. The secret is
+never displayed after saving. Leave its field blank to keep it, or select
+removal to return to PKCE. When changing Client ID, replace or remove the
+existing secret. Use `https://YOUR-HOST/manage/spotify/callback`, or
+`http://127.0.0.1:PORT/manage/spotify/callback` for local use. Register the
+exact same callback URL in the Spotify developer dashboard. Access the
+manager over HTTPS through a reverse proxy on the same host, or directly
+through `http://127.0.0.1` for local testing. Configure proxies not to log
+the callback query string, which contains the authorization code.
+
+The app stores its connection settings, optional Client Secret and tokens in a private directory under
+the application user's `~/.config/topaythepub/` directory, outside the
+repository. Protect that directory and its backups. Existing valid
+`SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `SPOTIFY_TOKEN_FILE`
+environment settings remain supported until settings are saved in the panel.
+Invalid environment settings no longer stop the app; correct them in the
+panel. Disconnect a connected account before changing its connection settings;
+disconnecting also removes playlist assignments and request history.
+
+Link your Spotify Premium account. Playback controls and order automation are under
+**Management > אינטראקציות > פעולות ותגובות Spotify**. If it was linked before playlist support was
+added, link it again to grant playlist access. Select an available Spotify
+Connect device, enter a normal playlist, set the volume limit, and save the
+settings. Enable **נגן שיר מהזמנה** to opt in to order-triggered songs. Spotify
+may not support every control on every device.
+
+Customers can save or remove a playlist link on their kiosk or personal
+account page; a manager can also assign one by customer ID. Playlist contents
+must be accessible to, and under Spotify's current restrictions owned by, the
+single connected home account. Other customers do not connect their Spotify
+accounts. Personal mode and kiosk customer selection do not verify identity.
+
+An eligible saved order queues one random playable track. Requests are handled
+one at a time; the configured device must already be playing. The app attempts
+to restore the previous playlist or album and position after the track, or the
+configured normal playlist if the previous context was not a playlist or album.
+Spotify does not provide exact queue restoration or reliable notifications for
+every manual change, so restoration is best effort; manual playback changes
+detected during an interruption cancel it. A transition can take a few
+seconds. Playback and queue failures never undo an order; a database failure
+while saving a music request is reported in server logs and that request may
+be lost. Pending requests expire after 30 minutes. The manager page lists
+recent outcomes and allows safe failures to be retried; uncertain playback
+outcomes are not automatically repeated.
+
+Back up the orders database and its `_spotify_settings`, `_spotify_playlists`
+and `_spotify_requests` tables together. Disconnecting Spotify deletes the
+local token, saved playlist assignments and request history and disables the
+automation. Access can also be revoked in Spotify account settings. The
+agent-port instance cannot connect to Spotify or run the Spotify worker.
+
 ## Install on a phone
 
 Open the site over HTTPS, sign in, and select **Install app** in the main menu.

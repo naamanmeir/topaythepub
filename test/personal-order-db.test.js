@@ -8,6 +8,7 @@ const calls = [];
 let existingRequest = null;
 let productPrice = 7;
 let failBalance = false;
+let failSpotify = false;
 let engine = 'InnoDB';
 let allowedProducts = null;
 let orderingEnabled = true;
@@ -40,6 +41,7 @@ const connection = {
         if (sql.includes('SELECT name, nick FROM')) return [{ name: 'Alice', nick: 'Ali' }];
         if (sql.includes('SELECT itemname, price')) return [{ itemname: 'Tea', price: productPrice }];
         if (sql.includes('INSERT INTO `orders_test`')) return { insertId: 42n };
+        if (failSpotify && sql.includes('INSERT INTO `orders_test_spotify_requests`')) throw new Error('Spotify queue unavailable');
         if (failBalance && sql.includes('SET last_action')) throw new Error('balance update failed');
         return { affectedRows: 1 };
     }
@@ -64,6 +66,7 @@ test.beforeEach(() => {
     existingRequest = null;
     productPrice = 7;
     failBalance = false;
+    failSpotify = false;
     engine = 'InnoDB';
     allowedProducts = null;
     orderingEnabled = true;
@@ -81,6 +84,23 @@ test('order and balance are committed together with server-side prices', async (
     assert.deepEqual(calls.slice(-2), ['commit', 'release']);
 });
 
+test('Spotify requests are transactional and queue failures do not cancel the order', async () => {
+    await order();
+    assert.ok(calls.some(call => call.sql && call.sql.includes('INSERT INTO `orders_test_spotify_requests`')));
+    assert.ok(calls.indexOf('commit') > calls.findIndex(call => call.sql && call.sql.includes('spotify_requests')));
+    calls.length = 0;
+    failSpotify = true;
+    await order();
+    assert.ok(calls.includes('ROLLBACK TO SAVEPOINT spotify_order') ||
+        calls.some(call => call.sql === 'ROLLBACK TO SAVEPOINT spotify_order'));
+    assert.ok(calls.includes('commit'));
+    assert.equal(calls.includes('rollback'), false);
+    calls.length = 0;
+    existingRequest = { client_id: 1, fingerprint: 'hash', order_id: 42n, total: 14 };
+    await order();
+    assert.equal(calls.some(call => call.sql && call.sql.includes('spotify_requests')), false);
+});
+
 test('retries return the original order without inserting another', async () => {
     existingRequest = { client_id: 1, fingerprint: 'hash', order_id: 42n, total: 14 };
     assert.deepEqual(await order(), { orderId: '42', total: 14 });
@@ -88,6 +108,17 @@ test('retries return the original order without inserting another', async () => 
     existingRequest.fingerprint = 'different';
     await assert.rejects(order(), { code: 'ORDER_CONFLICT' });
     assert.deepEqual(calls.slice(-2), ['rollback', 'release']);
+});
+
+test('new personal orders notify interactions only after commit and never on retries', async () => {
+    const observed = [];
+    const submit = callback => db.dbPlacePersonalOrder(1, 'request', 'hash',
+        [{ id: 5, quantity: 2, expectedPrice: 7 }], 14, callback);
+    await submit(async id => { observed.push([id, calls.includes('commit')]); });
+    assert.deepEqual(observed, [[42, true]]);
+    existingRequest = { client_id: 1, fingerprint: 'hash', order_id: 42n, total: 14 };
+    await submit(async () => { observed.push('duplicate'); });
+    assert.deepEqual(observed, [[42, true]]);
 });
 
 test('a personal order sends its automation once and an idempotent retry sends nothing', async () => {

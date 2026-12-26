@@ -41,7 +41,9 @@ const validatorClient = require("./module/input/inputValidatorClient.js");
 const { errorLogger } = require('./module/logger');
 const auditLog = require('./module/tools/auditLog');
 const personalAutomationScheduler = require('./module/tools/personalAutomationScheduler');
+const spotifyAutomation = require('./module/tools/spotifyAutomation');
 const portConfig = require('./module/tools/portConfig');
+const hardwareHub = require('./module/hardware/deviceHub');
 
 const localizationService = require('./module/localization/LocalizationService');
 let messagesJson = localizationService.getMessages();
@@ -229,6 +231,7 @@ async function dbInit() {
     try {
         await db.dbInitSchema();
         personalAutomationScheduler.start();
+        if (portRole === 'main') spotifyAutomation.start();
     } catch (err) {
         console.error("database init failed. exiting now...");
         process.exit(1);
@@ -346,6 +349,7 @@ app.use('/mboard', sessionClassMW(100), validatorClient(), routerMessageBoard);
 const server = portRole === 'agent'
     ? app.listen(port, '127.0.0.1', onListening)
     : app.listen(port, onListening);
+hardwareHub.attach(server);
 function onListening() {
     app.locals.configuredPort = server.address().port;
     console.info(`App ${appName} is listening on port ${server.address().port} (${portRole}) at ${appMode} mode`);
