@@ -9,26 +9,25 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
             <div class="userInfoChip"><span>${messageUi.userPageId}</span><b>${esc(userInfo.id)}</b></div>
             </div>
             <div class="userInfoChangeNickDiv">
-            <label class="userInfoText" for="userInfoChangeNickText">${messageUi.userPageNick}</label>
             <div class="userInfoNickRow">
+            <label class="userInfoText" for="userInfoChangeNickText">${messageUi.userPageNick}</label>
             <input type="text" id="userInfoChangeNickText" class="userInfoChangeNickText" value="${esc(userInfo.nick)}" maxlength="30" autocomplete="off">
             <button class="userInfoChangeNickButton" id="userInfoChangeNickButton">${messageUi.userPageNickButtonYes}</button>
             </div>
             </div>`
-        html += `<details id="userSpotifyDetails">
-            <summary>${esc(messageUi.userPageSpotify)}</summary>
-            <p>${esc(messageUi.userPageSpotifyHelp)}</p>
-            <form id="userSpotifyForm">
+        html += `<form id="userSpotifyForm" class="userInfoNickRow">
             <label for="userSpotifyInput">${esc(messageUi.userPageSpotify)}</label>
-            <input id="userSpotifyInput" type="text" maxlength="500" autocomplete="off">
-            <button type="submit">${esc(messageUi.userPageSpotifySave)}</button>
+            <input id="userSpotifyInput" class="userInfoChangeNickText" type="text" maxlength="500" autocomplete="off" dir="ltr" disabled>
+            <button type="submit" class="userInfoChangeNickButton" disabled>${esc(messageUi.userPageSpotifySave)}</button>
             </form>
-            <p id="userSpotifyStatus" role="status" aria-live="polite"
+            <p id="userSpotifyStatus" class="userInfoFieldStatus" role="status" aria-live="polite"
                 data-saved="${esc(messageUi.userPageSpotifySaved)}"
                 data-invalid="${esc(messageUi.userPageSpotifyInvalid)}"
                 data-unavailable="${esc(messageUi.userPageSpotifyUnavailable)}"
+                data-owner="${esc(messageUi.userPageSpotifyOwnerMismatch)}"
+                data-load-error="${esc(messageUi.userPageSpotifyLoadError)}"
                 data-error="${esc(messageUi.userPageSpotifyError)}"></p>
-            </details>`;
+            `;
         html += `<div id="userInfoTableDiv" class="userInfoTableDiv">
             <table id="userInfoTable" class="userInfoTable"><tbody>`
         html += `<tr class="tableHead"><th>${messageUi.userPageTableSign}</th><th>${messageUi.userPageTableSum}</th>

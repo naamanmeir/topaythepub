@@ -31,7 +31,7 @@ function createRouter(engine = interactions, hardware = hub) {
             return res.sendStatus(202);
         } catch (error) {
             req.auditOutcome = 'failed';
-            const codes = { 'missing-rule': 404, 'queue-full': 409, 'device-stopping': 409 };
+            const codes = { 'missing-rule': 404, 'queue-full': 409, 'device-stopping': 409, 'order-required': 409 };
             if (codes[error.message]) return res.status(codes[error.message]).json({ error: error.message });
             console.error('Unable to test interaction');
             return res.status(500).json({ error: 'Unable to test interaction' });
@@ -60,8 +60,7 @@ function createRouter(engine = interactions, hardware = hub) {
                 return res.sendStatus(204);
             } catch (error) {
                 req.auditOutcome = 'failed';
-                const codes = { 'invalid-rule': 400, 'missing-device': 404, 'missing-rule': 404,
-                    'rule-limit': 409, disabled: 503 };
+                const codes = { 'invalid-rule': 400, 'missing-device': 404, 'missing-rule': 404, disabled: 503 };
                 if (codes[error.message]) return res.status(codes[error.message]).json({ error: error.message });
                 console.error('Unable to update interaction configuration');
                 return res.status(500).json({ error: 'Unable to update interaction configuration' });

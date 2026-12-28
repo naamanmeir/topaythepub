@@ -25,8 +25,10 @@ const translations = {
         cancel: 'בטל', orderButton: 'בצע רישום',
         board: 'לוח מודעות', accountPage: '👋👍 דף משתמש', accountName: 'שם', accountNumber: 'חשבון',
         accountId: 'מספר משתמש', nickname: 'כינוי', save: 'שמירה',
-        spotifyPlaylist: 'רשימת Spotify', spotifyPlaylistHelp: 'הדביקו קישור לרשימה שבבעלות החשבון המחובר לפאב. השאירו ריק להסרה.',
+        spotifyPlaylist: 'פלייליסט מועדף', spotifyApply: 'החל',
+        spotifyLoadError: 'לא ניתן לטעון את הפלייליסט. סגרו את דף המשתמש ופתחו אותו שוב.',
         spotifySaved: 'הרשימה נשמרה.', spotifyUnavailable: 'הרשימה אינה זמינה לחשבון Spotify המחובר.', spotifyInvalid: 'קישור הרשימה אינו תקין.',
+        spotifyOwnerMismatch: 'הרשימה חייבת להיות בבעלות חשבון Spotify המחובר.',
         orderSign: 'דווח', orderAmount: 'סכום', orderDetails: 'פרטים', orderDate: 'תאריך', orderId: 'מספר',
         deleteLastOrder: 'מחיקת רישום אחרון', deleteConfirm: 'למחוק את הרישום האחרון?',
         nicknameTaken: 'הכינוי תפוס.', nicknameSaved: 'הכינוי נשמר.', orderDeleted: 'הרישום נמחק.',
@@ -64,8 +66,10 @@ const translations = {
         cancel: 'Cancel', orderButton: 'Make registration',
         board: 'Pub forum', accountPage: '👋👍 User page', accountName: 'Name', accountNumber: 'Account',
         accountId: 'User ID', nickname: 'Nickname', save: 'Save',
-        spotifyPlaylist: 'Spotify playlist', spotifyPlaylistHelp: 'Paste a playlist owned by the connected home account. Leave empty to remove it.',
+        spotifyPlaylist: 'Favorite playlist', spotifyApply: 'Apply',
+        spotifyLoadError: 'Unable to load the playlist. Close and reopen the user page.',
         spotifySaved: 'Playlist saved.', spotifyUnavailable: 'The connected Spotify account cannot access this playlist.', spotifyInvalid: 'Invalid playlist link.',
+        spotifyOwnerMismatch: 'The playlist must belong to the connected Spotify account.',
         orderSign: 'Reported', orderAmount: 'Amount', orderDetails: 'Details', orderDate: 'Date', orderId: 'ID',
         deleteLastOrder: 'Delete last order', deleteConfirm: 'Delete the last order?',
         nicknameTaken: 'This nickname is already in use.', nicknameSaved: 'Nickname saved.', orderDeleted: 'Order deleted.',
@@ -89,6 +93,7 @@ try {
     console.error('Unable to read language preference:', error);
 }
 let client = null;
+let playlistLoadVersion = 0;
 let products = [];
 let cart = {};
 let pending = null;
@@ -265,6 +270,7 @@ async function api(url, options = {}) {
     if (!response.ok) {
         const error = new Error(data.error);
         error.status = response.status;
+        error.code = data.error;
         throw error;
     }
     return data;
@@ -843,6 +849,7 @@ $('userPageButton').onclick = async () => {
         await loadPersonalAccount();
         $('accountWindow').hidden = false;
         $('closeAccount').focus();
+        loadSpotifyPlaylist();
     } catch (error) {
         console.error('Unable to load personal account:', error);
         showNotice(t('error'));
@@ -852,29 +859,47 @@ $('closeAccount').onclick = () => {
     $('accountWindow').hidden = true;
     $('userPageButton').focus();
 };
-$('spotifyPlaylistDetails').addEventListener('toggle', async () => {
-    if (!$('spotifyPlaylistDetails').open || !client) return;
-    const clientId = client.id;
-    try {
-        const result = await api('spotify-playlist');
-        if (!client || client.id !== clientId) return;
-        $('spotifyPlaylistInput').value = result.playlistId ? `https://open.spotify.com/playlist/${result.playlistId}` : '';
-        $('spotifyPlaylistStatus').textContent = '';
-    } catch (error) {
-        if (client && client.id === clientId) $('spotifyPlaylistStatus').textContent = t('error');
-    }
-});
-$('spotifyPlaylistForm').addEventListener('submit', async event => {
-    event.preventDefault();
+async function loadSpotifyPlaylist() {
     if (!client) return;
     const clientId = client.id;
+    const version = ++playlistLoadVersion;
+    $('spotifyPlaylistInput').value = '';
+    $('spotifyPlaylistInput').disabled = true;
+    $('spotifyPlaylistSave').disabled = true;
+    $('spotifyPlaylistStatus').textContent = '';
     try {
-        await api('spotify-playlist', { method: 'POST', body: JSON.stringify({ playlist: $('spotifyPlaylistInput').value }) });
-        if (client && client.id === clientId) $('spotifyPlaylistStatus').textContent = t('spotifySaved');
+        const result = await api('spotify-playlist');
+        if (!client || client.id !== clientId || version !== playlistLoadVersion || $('accountWindow').hidden) return;
+        $('spotifyPlaylistInput').value = result.playlistId ? `https://open.spotify.com/playlist/${result.playlistId}` : '';
+        $('spotifyPlaylistInput').disabled = false;
+        $('spotifyPlaylistSave').disabled = false;
     } catch (error) {
-        if (client && client.id === clientId) {
-            $('spotifyPlaylistStatus').textContent = t(error.status === 409 ? 'spotifyUnavailable' :
+        if (client && client.id === clientId && version === playlistLoadVersion && !$('accountWindow').hidden) {
+            $('spotifyPlaylistStatus').textContent = t('spotifyLoadError');
+        }
+    }
+}
+$('spotifyPlaylistForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!client || $('spotifyPlaylistSave').disabled) return;
+    const clientId = client.id;
+    const version = playlistLoadVersion;
+    const playlist = $('spotifyPlaylistInput').value;
+    $('spotifyPlaylistInput').disabled = true;
+    $('spotifyPlaylistSave').disabled = true;
+    try {
+        await api('spotify-playlist', { method: 'POST', body: JSON.stringify({ playlist }) });
+        if (client && client.id === clientId && version === playlistLoadVersion) $('spotifyPlaylistStatus').textContent = t('spotifySaved');
+    } catch (error) {
+        if (client && client.id === clientId && version === playlistLoadVersion) {
+            $('spotifyPlaylistStatus').textContent = t(error.status === 409 ?
+                (error.code === 'playlist_owner_mismatch' ? 'spotifyOwnerMismatch' : 'spotifyUnavailable') :
                 error.status === 400 ? 'spotifyInvalid' : 'error');
+        }
+    } finally {
+        if (client && client.id === clientId && version === playlistLoadVersion) {
+            $('spotifyPlaylistInput').disabled = false;
+            $('spotifyPlaylistSave').disabled = false;
         }
     }
 });

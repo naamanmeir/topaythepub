@@ -272,7 +272,12 @@ router.get('/api/display', async (req, res, next) => {
 });
 
 router.get('/api/spotify-playlist', async (req, res, next) => {
-    try { return res.json({ playlistId: await db.dbSpotifyPlaylist(req.personalClient.id) }); }
+    try {
+        const details = typeof db.dbSpotifyPlaylistDetails === 'function' ?
+            await db.dbSpotifyPlaylistDetails(req.personalClient.id) :
+            { playlistId: await db.dbSpotifyPlaylist(req.personalClient.id), updatedAt: null, lastValidatedAt: null };
+        return res.json(details);
+    }
     catch (error) { return next(error); }
 });
 
@@ -283,6 +288,7 @@ router.post('/api/spotify-playlist', async (req, res, next) => {
         return res.json({ playlistId: id });
     } catch (error) {
         if (error.code === 'INVALID_PLAYLIST') return res.status(400).json({ error: 'invalid_playlist' });
+        if (error.code === 'PLAYLIST_OWNER_MISMATCH') return res.status(409).json({ error: 'playlist_owner_mismatch' });
         if (error.code === 'NOT_CONNECTED' || error.status === 403 || error.status === 404) {
             return res.status(409).json({ error: 'playlist_unavailable' });
         }

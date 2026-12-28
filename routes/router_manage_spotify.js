@@ -4,7 +4,6 @@ const sessionClass = require('../module/session/sessionClass');
 const spotify = require('../module/tools/spotifyService');
 const db = require('../module/database/db');
 const playlists = require('../module/tools/spotifyPlaylists');
-const spotifyControl = require('../module/tools/spotifyControl');
 
 function createRouter(service = spotify, database = db) {
     const router = express.Router();
@@ -42,8 +41,8 @@ function createRouter(service = spotify, database = db) {
     router.post('/config', wrap(async (req, res) => {
         const { clientId, redirectUri, clientSecret, removeClientSecret } = req.body || {};
         const locked = await database.dbSpotifyWithLock(async () => {
-            await database.dbSpotifyInvalidateAuthorization();
             await service.configure({ clientId, redirectUri, clientSecret, removeClientSecret });
+            await database.dbSpotifyInvalidateAuthorization();
         });
         if (!locked) return res.status(409).json({ error: 'Spotify is busy' });
         delete req.session.spotifyAuthorization;
@@ -105,26 +104,18 @@ function createRouter(service = spotify, database = db) {
     router.get('/settings', wrap(async (req, res) => res.json(await database.dbSpotifySettings())));
     router.get('/requests', wrap(async (req, res) => res.json(await database.dbSpotifyRecentRequests())));
     router.post('/settings', wrap(async (req, res) => {
-        const { enabled, deviceId, normalPlaylist, maxVolume } = req.body || {};
+        const { deviceId, normalPlaylist, maxVolume } = req.body || {};
         const playlist = normalPlaylist === '' || normalPlaylist === null ? null : playlists.playlistId(normalPlaylist);
         const device = deviceId === '' || deviceId === null ? null : deviceId;
-        if (typeof enabled !== 'boolean' || (device !== null && (typeof device !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(device))) ||
-            (normalPlaylist && !playlist) || (enabled && (!device || !playlist)) ||
+        if ((device !== null && (typeof device !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(device))) ||
+            (normalPlaylist && !playlist) ||
             !Number.isInteger(maxVolume) || maxVolume < 0 || maxVolume > 100) {
             return res.status(400).json({ error: 'Invalid Spotify settings' });
         }
         const saved = await database.dbSpotifyWithLock(async () => {
-            await database.dbSaveSpotifySettings({ enabled, deviceId: device, normalPlaylist: playlist, maxVolume });
+            await database.dbSaveSpotifySettings({ deviceId: device, normalPlaylist: playlist, maxVolume });
         });
         if (!saved) return res.status(409).json({ error: 'Spotify is busy' });
-        return res.json({ ok: true });
-    }));
-    router.post('/retry', wrap(async (req, res) => {
-        const orderId = req.body && req.body.orderId;
-        if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'Invalid order' });
-        let retried = false;
-        const locked = await database.dbSpotifyWithLock(async () => { retried = await database.dbSpotifyRetryRequest(orderId); });
-        if (!locked || !retried) return res.status(409).json({ error: 'Request cannot be retried' });
         return res.json({ ok: true });
     }));
     router.post('/customer-playlist', wrap(async (req, res) => {
@@ -137,16 +128,7 @@ function createRouter(service = spotify, database = db) {
             await playlists.saveForCustomer(database, service, clientId, playlist);
         } catch (error) {
             if (error.code === 'INVALID_PLAYLIST') return res.status(400).json({ error: 'Invalid playlist' });
-            throw error;
-        }
-        return res.json({ ok: true });
-    }));
-    router.post('/control', wrap(async (req, res) => {
-        try {
-            await spotifyControl.execute(req.body, { database, service });
-        } catch (error) {
-            if (error.code === 'INVALID_CONTROL') return res.status(400).json({ error: error.message });
-            if (error.code === 'SPOTIFY_BUSY') return res.status(409).json({ error: 'Spotify is busy' });
+            if (error.code === 'PLAYLIST_OWNER_MISMATCH') return res.status(409).json({ error: 'Playlist must belong to the connected account' });
             throw error;
         }
         return res.json({ ok: true });
@@ -154,9 +136,11 @@ function createRouter(service = spotify, database = db) {
     router.use((error, req, res, next) => {
         if (res.headersSent) return next(error);
         console.error('Spotify operation failed', error.code || error.status || '');
-        const status = error.code === 'INVALID_CONFIG' ? 400 : error.code === 'CONNECTED' ? 409 :
-            error.code === 'NOT_CONFIGURED' ? 503 : error.code === 'TOKEN_EXPIRED' ? 401 : error.code === 'VOLUME_LIMIT' ? 400 : 502;
-        return res.status(status).json({ error: error.code === 'TOKEN_EXPIRED' ? 'spotify_token_expired' :
+        const status = error.code === 'NOT_CONFIGURED' ? 503 : error.code === 'INVALID_CONFIG' ? 400 :
+            error.code === 'CONNECTED' ? 409 : error.code === 'TOKEN_EXPIRED' ? 401 :
+            error.code === 'VOLUME_LIMIT' ? 400 : 502;
+        return res.status(status).json({ error: error.code === 'NOT_CONFIGURED' ? 'not_configured' :
+            error.code === 'TOKEN_EXPIRED' ? 'spotify_token_expired' :
             error.code === 'VOLUME_LIMIT' ? 'volume_limit' : error.code === 'INVALID_CONFIG' ? 'invalid_config' :
             error.code === 'CONNECTED' ? 'spotify_connected' : 'spotify_unavailable' });
     });

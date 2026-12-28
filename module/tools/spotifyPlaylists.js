@@ -50,6 +50,12 @@ async function validateAccess(service, id) {
         throw error;
     }
     if (state.expired) await service.refresh();
+    const profile = await service.request('/me');
+    const details = await service.request(`/playlists/${id}`);
+    if (profile && typeof profile.id === 'string' && details && details.owner &&
+        typeof details.owner.id === 'string' && details.owner.id !== profile.id) {
+        throw Object.assign(new Error('Spotify playlist is not owned by the connected account'), { code: 'PLAYLIST_OWNER_MISMATCH' });
+    }
     const page = await service.request(`/playlists/${id}/items?limit=1&offset=0`);
     if (!page || !Array.isArray(page.items)) throw new Error('Invalid Spotify playlist response');
 }

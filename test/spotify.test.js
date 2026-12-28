@@ -8,6 +8,7 @@ const { once } = require('node:events');
 const express = require('express');
 const { createSpotify } = require('../module/tools/spotify');
 const { createSpotifyService } = require('../module/tools/spotifyService');
+const { validateAccess } = require('../module/tools/spotifyPlaylists');
 const { createRouter } = require('../routes/router_manage_spotify');
 const { createAuditLog } = require('../module/tools/auditLog');
 test.after(() => require('../module/database/db').dbClose());
@@ -65,6 +66,26 @@ test('Spotify rejects unsafe configuration and insecure stored credentials', asy
     await assert.rejects(spotify.status(), /private/);
 });
 
+test('Spotify playlist validation requires access and rejects another owner', async () => {
+    const id = 'A'.repeat(22);
+    const owned = {
+        status: async () => ({ configured: true, connected: true, expired: false }),
+        refresh: async () => {},
+        request: async endpoint => endpoint === '/me' ? { id: 'home-account' } :
+            endpoint === `/playlists/${id}` ? { owner: { id: 'home-account' } } :
+            { items: [] }
+    };
+    await validateAccess(owned, id);
+    const other = {
+        status: async () => ({ configured: true, connected: true, expired: false }),
+        refresh: async () => {},
+        request: async endpoint => endpoint === '/me' ? { id: 'home-account' } :
+            endpoint === `/playlists/${id}` ? { owner: { id: 'other-account' } } :
+            { items: [] }
+    };
+    await assert.rejects(validateAccess(other, id), { code: 'PLAYLIST_OWNER_MISMATCH' });
+});
+
 test('Spotify uses the client secret for server-side code exchange and refresh', async t => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'spotify-code-flow-'));
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -97,6 +118,8 @@ test('manager configuration survives restart and invalid environment does not cr
     const env = { SPOTIFY_CLIENT_ID: 'incomplete' };
     const service = createSpotifyService({ directory, env });
     assert.deepEqual(await service.status(), { configured: false, connected: false, expired: false, configError: true });
+    await assert.rejects(service.configure({ clientId: 'short', redirectUri: 'http://127.0.0.1:3000/manage/spotify/callback' }),
+        { code: 'INVALID_CONFIG' });
     await assert.rejects(service.configure({ clientId: 'client', redirectUri: 'http://example.com/manage/spotify/callback' }),
         { code: 'INVALID_CONFIG' });
     assert.equal((await service.getConfig()).invalid, true);
@@ -105,26 +128,26 @@ test('manager configuration survives restart and invalid environment does not cr
         SPOTIFY_CLIENT_ID: 'legacy', SPOTIFY_REDIRECT_URI: redirectUri, SPOTIFY_TOKEN_FILE: path.join(dir, 'legacy-token')
     } });
     assert.equal((await legacy.status()).configured, true);
-    await service.configure({ clientId: 'client', redirectUri });
+    await service.configure({ clientId: 'c'.repeat(32), redirectUri });
     assert.equal((await fs.stat(path.join(directory, 'config.json'))).mode & 0o777, 0o600);
     assert.equal((await fs.stat(directory)).mode & 0o777, 0o700);
     assert.deepEqual(await service.status(), { configured: true, connected: false, expired: false });
     const restarted = createSpotifyService({ directory, env });
-    assert.deepEqual(await restarted.getConfig(), { clientId: 'client', redirectUri, hasClientSecret: false, source: 'manager', invalid: false });
+    assert.deepEqual(await restarted.getConfig(), { clientId: 'c'.repeat(32), redirectUri, hasClientSecret: false, source: 'manager', invalid: false });
     assert.equal(new URL((await restarted.authorization()).url).searchParams.get('redirect_uri'), redirectUri);
     const config = JSON.parse(await fs.readFile(path.join(directory, 'config.json'), 'utf8'));
     await fs.writeFile(config.tokenFile, JSON.stringify({ access_token: 'a', refresh_token: 'b', expires_at: Date.now() + 3600000 }), { mode: 0o600 });
-    await assert.rejects(restarted.configure({ clientId: 'other', redirectUri }), { code: 'CONNECTED' });
+    await assert.rejects(restarted.configure({ clientId: 'o'.repeat(32), redirectUri }), { code: 'CONNECTED' });
     await restarted.disconnect();
-    await restarted.configure({ clientId: 'other', redirectUri, clientSecret: 'privatevalue' });
-    assert.equal((await restarted.getConfig()).clientId, 'other');
+    await restarted.configure({ clientId: 'o'.repeat(32), redirectUri, clientSecret: 'privatevalue' });
+    assert.equal((await restarted.getConfig()).clientId, 'o'.repeat(32));
     assert.equal((await restarted.getConfig()).hasClientSecret, true);
     assert.doesNotMatch(JSON.stringify(await restarted.getConfig()), /privatevalue/);
     assert.equal(new URL((await restarted.authorization()).url).searchParams.has('code_challenge'), false);
-    await restarted.configure({ clientId: 'other', redirectUri });
+    await restarted.configure({ clientId: 'o'.repeat(32), redirectUri });
     assert.equal((await restarted.getConfig()).hasClientSecret, true);
-    await assert.rejects(restarted.configure({ clientId: 'different', redirectUri }), { code: 'INVALID_CONFIG' });
-    await restarted.configure({ clientId: 'different', redirectUri, removeClientSecret: true });
+    await assert.rejects(restarted.configure({ clientId: 'd'.repeat(31), redirectUri }), { code: 'INVALID_CONFIG' });
+    await restarted.configure({ clientId: 'd'.repeat(32), redirectUri, removeClientSecret: true });
     assert.equal((await restarted.getConfig()).hasClientSecret, false);
     assert.equal(new URL((await restarted.authorization()).url).searchParams.has('code_challenge'), true);
     const agent = createSpotifyService({ directory, env: { APP_PORT_ROLE: 'agent' } });
@@ -132,13 +155,13 @@ test('manager configuration survives restart and invalid environment does not cr
     await assert.rejects(agent.configure({ clientId: 'client', redirectUri }), { code: 'NOT_CONFIGURED' });
 });
 
-test('manager routes validate authorization, controls and audit mutations', async t => {
+test('manager routes validate authorization and settings; legacy playback routes are unavailable', async t => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'spotify-routes-'));
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
     const calls = [];
     const session = { userid: 'manager', userclass: 50, save: callback => callback() };
     let authGeneration = 0;
-    let retryOrder = null;
+    let savedSettings;
     const service = {
         authorization: () => ({ url: 'https://accounts.spotify.com/authorize', state: 'state-secret', verifier: 'verifier-secret', expiresAt: Date.now() + 60000 }),
         complete: async (...args) => { calls.push(['complete', ...args]); },
@@ -158,7 +181,7 @@ test('manager routes validate authorization, controls and audit mutations', asyn
         dbSpotifySettings: async () => ({ maxVolume: 60, authGeneration }),
         dbSpotifyInvalidateAuthorization: async () => { authGeneration++; },
         dbSpotifyClearData: async () => { authGeneration++; },
-        dbSpotifyRetryRequest: async orderId => { retryOrder = orderId; return orderId === 42; }
+        dbSaveSpotifySettings: async settings => { savedSettings = settings; }
     }));
     const server = http.createServer(app);
     server.listen(0, '127.0.0.1');
@@ -185,19 +208,10 @@ test('manager routes validate authorization, controls and audit mutations', asyn
     await post('authorize', {});
     assert.equal((await post('complete', { state: 'state-secret', code: 'code-secret' })).status, 200);
     assert.deepEqual(calls.shift(), ['complete', 'code-secret', 'verifier-secret']);
-    assert.equal((await post('control', { action: 'volume', value: 101 })).status, 400);
-    assert.equal((await post('control', { action: 'volume', value: 61 })).status, 400);
-    assert.equal((await post('control', { action: 'volume', value: 50, deviceId: 'device1' })).status, 200);
-    assert.deepEqual(calls.shift(), ['/me/player/volume?volume_percent=50&device_id=device1', { method: 'PUT' }]);
-    assert.equal((await post('control', { action: 'context', value: 'spotify:playlist:abcdefghijklmnopqrstuv' })).status, 200);
-    assert.deepEqual(calls.shift(), ['/me/player/play', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ context_uri: 'spotify:playlist:abcdefghijklmnopqrstuv' }) }]);
-    assert.equal((await post('control', { action: 'transfer' })).status, 400);
-    assert.equal((await post('control', { action: 'shuffle', value: 'true' })).status, 400);
-    assert.equal((await post('retry', { orderId: 0 })).status, 400);
-    assert.equal((await post('retry', { orderId: 41 })).status, 409);
-    assert.equal((await post('retry', { orderId: 42 })).status, 200);
-    assert.equal(retryOrder, 42);
+    assert.equal((await post('control', { action: 'play' })).status, 404);
+    assert.equal((await post('retry', { orderId: 42 })).status, 404);
+    assert.equal((await post('settings', { deviceId: 'device1', normalPlaylist: 'A'.repeat(22), maxVolume: 60 })).status, 200);
+    assert.deepEqual(savedSettings, { deviceId: 'device1', normalPlaylist: 'A'.repeat(22), maxVolume: 60 });
     await post('authorize', {});
     const oldAuthorization = { ...session.spotifyAuthorization };
     assert.equal((await post('disconnect', {})).status, 200);
@@ -208,6 +222,6 @@ test('manager routes validate authorization, controls and audit mutations', asyn
     assert.equal((await post('config', { clientId: 'client', redirectUri: 'http://127.0.0.1/manage/spotify/callback' })).status, 403);
     assert.equal((await post('control', { action: 'pause' })).status, 403);
     const entries = (await audit.list()).entries;
-    assert.ok(entries.some(entry => entry.action === '/manage/spotify/control' && entry.status === 200));
+    assert.ok(entries.some(entry => entry.action === '/manage/spotify/control' && entry.status === 404));
     assert.doesNotMatch(JSON.stringify(entries), /secret|code-secret|device1|privatevalue/);
 });

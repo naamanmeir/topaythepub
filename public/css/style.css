@@ -1296,19 +1296,45 @@ p {
 
 .userInfoNickRow {
     display: flex;
+    align-items: center;
     gap: 0.5rem;
     width: 95%;
     margin: 0.2rem auto;
 }
 
+.userInfoNickRow label {
+    flex: 0 0 auto;
+    text-align: start;
+}
+
 .userInfoNickRow .userInfoChangeNickText {
     flex: 1;
+    min-width: 0;
     width: auto;
     margin: 0;
     color: black;
     background: white;
     border: 2px solid #4a90d9;
     border-radius: 6px;
+}
+
+#userSpotifyInput,
+#spotifyPlaylistInput {
+    border: 1px solid #aab8c5;
+}
+
+#userSpotifyForm,
+#spotifyPlaylistForm {
+    margin-bottom: 0.75rem;
+}
+
+.userInfoFieldStatus {
+    width: 95%;
+    margin: 0.2rem auto;
+}
+
+.userInfoFieldStatus:empty {
+    display: none;
 }
 
 .userInfoNickRow .userInfoChangeNickButton {

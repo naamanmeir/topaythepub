@@ -49,11 +49,12 @@ struct OutputSequence {
     uint32_t green = 0;
     uint32_t blue = 0;
     uint32_t fade = 0;
+    uint8_t pwmBase = 0;
     int lastBrightness = -1;
     Adafruit_NeoPixel *strip = nullptr;
     unsigned long changedAt = 0;
 };
-OutputSequence outputSequence;
+OutputSequence outputSequences[40];
 int8_t latchedLevels[34] = {};
 unsigned long lastWifiAttempt = 0;
 unsigned long lastTimeNotice = 0;
@@ -144,45 +145,74 @@ void outputAck(uint32_t id, const char *result) {
     if (!socketClient.sendTXT(message)) Serial.println("Unable to acknowledge hardware output");
 }
 
-void applyBrightness(uint32_t brightness) {
-    if (!outputSequence.active) return;
-    if (outputSequence.kind == OutputKind::Digital) {
-        digitalWrite(outputSequence.pin, brightness ? outputSequence.activeLevel : !outputSequence.activeLevel);
-    } else if (outputSequence.lastBrightness != static_cast<int>(brightness)) {
-        const uint32_t red = outputSequence.red * brightness / 255;
-        const uint32_t green = outputSequence.green * brightness / 255;
-        const uint32_t blue = outputSequence.blue * brightness / 255;
-        if (outputSequence.kind == OutputKind::AnalogRgb) {
-            ledcWrite(0, outputSequence.activeLevel ? red : 255 - red);
-            ledcWrite(1, outputSequence.activeLevel ? green : 255 - green);
-            ledcWrite(2, outputSequence.activeLevel ? blue : 255 - blue);
-        } else {
-            outputSequence.strip->fill(outputSequence.strip->Color(red, green, blue));
-            outputSequence.strip->show();
+OutputSequence *freeOutput() {
+    for (auto &output : outputSequences) if (!output.active) return &output;
+    return nullptr;
+}
+
+bool pinInUse(uint32_t pin) {
+    for (const auto &output : outputSequences) {
+        if (output.active && (output.pin == pin ||
+            (output.kind == OutputKind::AnalogRgb && (output.greenPin == pin || output.bluePin == pin)))) return true;
+    }
+    return false;
+}
+
+bool outputIdInUse(uint32_t id) {
+    for (const auto &output : outputSequences) if (output.active && output.id == id) return true;
+    return false;
+}
+
+int freePwmBase() {
+    for (int base = 0; base <= 3; base += 3) {
+        bool used = false;
+        for (const auto &output : outputSequences) {
+            if (output.active && output.kind == OutputKind::AnalogRgb && output.pwmBase == base) used = true;
         }
-        outputSequence.lastBrightness = static_cast<int>(brightness);
+        if (!used) return base;
+    }
+    return -1;
+}
+
+void applyBrightness(OutputSequence &output, uint32_t brightness) {
+    if (!output.active) return;
+    if (output.kind == OutputKind::Digital) {
+        digitalWrite(output.pin, brightness ? output.activeLevel : !output.activeLevel);
+    } else if (output.lastBrightness != static_cast<int>(brightness)) {
+        const uint32_t red = output.red * brightness / 255;
+        const uint32_t green = output.green * brightness / 255;
+        const uint32_t blue = output.blue * brightness / 255;
+        if (output.kind == OutputKind::AnalogRgb) {
+            ledcWrite(output.pwmBase, output.activeLevel ? red : 255 - red);
+            ledcWrite(output.pwmBase + 1, output.activeLevel ? green : 255 - green);
+            ledcWrite(output.pwmBase + 2, output.activeLevel ? blue : 255 - blue);
+        } else {
+            output.strip->fill(output.strip->Color(red, green, blue));
+            output.strip->show();
+        }
+        output.lastBrightness = static_cast<int>(brightness);
     }
 }
 
-void stopActiveOutput() {
-    if (!outputSequence.active) return;
-    applyBrightness(0);
-    if (outputSequence.kind == OutputKind::AnalogRgb) {
-        const uint32_t pins[] = {outputSequence.pin, outputSequence.greenPin, outputSequence.bluePin};
+void stopActiveOutput(OutputSequence &output) {
+    if (!output.active) return;
+    applyBrightness(output, 0);
+    if (output.kind == OutputKind::AnalogRgb) {
+        const uint32_t pins[] = {output.pin, output.greenPin, output.bluePin};
         for (uint32_t pin : pins) {
             ledcDetachPin(pin);
-            digitalWrite(pin, outputSequence.activeLevel ? LOW : HIGH);
+            digitalWrite(pin, output.activeLevel ? LOW : HIGH);
         }
-    } else if (outputSequence.kind == OutputKind::AddressableRgb) {
-        delete outputSequence.strip;
-        outputSequence.strip = nullptr;
+    } else if (output.kind == OutputKind::AddressableRgb) {
+        delete output.strip;
+        output.strip = nullptr;
     }
-    outputSequence.active = false;
-    outputSequence.on = false;
+    output.active = false;
+    output.on = false;
 }
 
 void stopOutput() {
-    stopActiveOutput();
+    for (auto &output : outputSequences) stopActiveOutput(output);
     for (uint32_t pin = 0; pin < sizeof(latchedLevels); pin++) {
         if (latchedLevels[pin]) {
             digitalWrite(pin, latchedLevels[pin] == 2 ? LOW : HIGH);
@@ -192,28 +222,30 @@ void stopOutput() {
 }
 
 void updateOutput() {
-    if (!outputSequence.active) return;
-    const unsigned long elapsed = millis() - outputSequence.changedAt;
-    if (outputSequence.on && elapsed >= outputSequence.duration) {
-        applyBrightness(0);
-        outputSequence.on = false;
-        outputSequence.changedAt = millis();
-        if (--outputSequence.remaining == 0) {
-            const uint32_t id = outputSequence.id;
-            stopActiveOutput();
-            outputAck(id, "done");
+    for (auto &output : outputSequences) {
+        if (!output.active) continue;
+        const unsigned long elapsed = millis() - output.changedAt;
+        if (output.on && elapsed >= output.duration) {
+            applyBrightness(output, 0);
+            output.on = false;
+            output.changedAt = millis();
+            if (--output.remaining == 0) {
+                const uint32_t id = output.id;
+                stopActiveOutput(output);
+                outputAck(id, "done");
+            }
+        } else if (!output.on && elapsed >= output.pause) {
+            output.on = true;
+            output.changedAt = millis();
+            applyBrightness(output, output.fade ? 0 : 255);
+        } else if (output.on && output.fade) {
+            uint32_t brightness = 255;
+            if (elapsed < output.fade) brightness = static_cast<uint32_t>(elapsed * 255 / output.fade);
+            else if (elapsed > output.duration - output.fade) {
+                brightness = static_cast<uint32_t>((output.duration - elapsed) * 255 / output.fade);
+            }
+            applyBrightness(output, brightness);
         }
-    } else if (!outputSequence.on && elapsed >= outputSequence.pause) {
-        outputSequence.on = true;
-        outputSequence.changedAt = millis();
-        applyBrightness(outputSequence.fade ? 0 : 255);
-    } else if (outputSequence.on && outputSequence.fade) {
-        uint32_t brightness = 255;
-        if (elapsed < outputSequence.fade) brightness = static_cast<uint32_t>(elapsed * 255 / outputSequence.fade);
-        else if (elapsed > outputSequence.duration - outputSequence.fade) {
-            brightness = static_cast<uint32_t>((outputSequence.duration - elapsed) * 255 / outputSequence.fade);
-        }
-        applyBrightness(brightness);
     }
 }
 
@@ -241,10 +273,11 @@ void startOutput(const uint8_t *payload, size_t length) {
     if (!readOutputNumber(cursor, id, ':') || !readOutputNumber(cursor, pin, ':') ||
         !readOutputNumber(cursor, level, ':') || !readOutputNumber(cursor, duration, ':') ||
         !readOutputNumber(cursor, repeats, ':') || !readOutputNumber(cursor, pause, '\0')) return;
+    OutputSequence *output = freeOutput();
     if (id == 0 || !allowedOutputPin(pin) || pin == static_cast<uint32_t>(SETUP_BUTTON_PIN) ||
         level > 1 || duration < 100 || duration > 60000 || repeats < 1 || repeats > 50 ||
         pause > 60000 || static_cast<uint64_t>(duration) * repeats +
-            static_cast<uint64_t>(pause) * (repeats - 1) > 300000 || outputSequence.active) {
+            static_cast<uint64_t>(pause) * (repeats - 1) > 300000 || !output || pinInUse(pin) || outputIdInUse(id)) {
         outputAck(id, "rejected");
         return;
     }
@@ -254,18 +287,18 @@ void startOutput(const uint8_t *payload, size_t length) {
     }
     digitalWrite(pin, level ? LOW : HIGH);
     pinMode(pin, OUTPUT);
-    outputSequence.id = id;
-    outputSequence.pin = pin;
-    outputSequence.activeLevel = level;
-    outputSequence.duration = duration;
-    outputSequence.pause = pause;
-    outputSequence.remaining = repeats;
-    outputSequence.kind = OutputKind::Digital;
-    outputSequence.fade = 0;
-    outputSequence.lastBrightness = -1;
-    outputSequence.active = true;
-    outputSequence.on = true;
-    outputSequence.changedAt = millis();
+    output->id = id;
+    output->pin = pin;
+    output->activeLevel = level;
+    output->duration = duration;
+    output->pause = pause;
+    output->remaining = repeats;
+    output->kind = OutputKind::Digital;
+    output->fade = 0;
+    output->lastBrightness = -1;
+    output->active = true;
+    output->on = true;
+    output->changedAt = millis();
     digitalWrite(pin, level ? HIGH : LOW);
     outputAck(id, "started");
 }
@@ -289,7 +322,7 @@ bool validSequenceTiming(uint32_t duration, uint32_t repeats, uint32_t pause, ui
 }
 
 bool usablePin(uint32_t pin) {
-    return allowedOutputPin(pin) && pin != static_cast<uint32_t>(SETUP_BUTTON_PIN) && !latchedLevels[pin];
+    return allowedOutputPin(pin) && pin != static_cast<uint32_t>(SETUP_BUTTON_PIN) && !latchedLevels[pin] && !pinInUse(pin);
 }
 
 void startRgb(const uint8_t *payload, size_t length, bool addressable) {
@@ -300,7 +333,9 @@ void startRgb(const uint8_t *payload, size_t length, bool addressable) {
     const uint32_t colorOffset = addressable ? 3 : 5;
     const uint32_t timeOffset = addressable ? 6 : 8;
     const uint32_t duration = v[timeOffset], repeats = v[timeOffset + 1], pause = v[timeOffset + 2], fade = v[timeOffset + 3];
-    if (!id || outputSequence.active || !usablePin(pin) ||
+    OutputSequence *output = freeOutput();
+    const int pwmBase = addressable ? 0 : freePwmBase();
+    if (!id || outputIdInUse(id) || !output || pwmBase < 0 || !usablePin(pin) ||
         v[colorOffset] > 255 || v[colorOffset + 1] > 255 || v[colorOffset + 2] > 255 ||
         !validSequenceTiming(duration, repeats, pause, fade) ||
         (addressable && (v[2] < 1 || v[2] > 120)) ||
@@ -320,7 +355,7 @@ void startRgb(const uint8_t *payload, size_t length, bool addressable) {
         strip->begin();
     } else {
         for (uint8_t channel = 0; channel < 3; channel++) {
-            if (!ledcSetup(channel, 5000, 8)) {
+            if (!ledcSetup(pwmBase + channel, 5000, 8)) {
                 outputAck(id, "rejected");
                 return;
             }
@@ -329,29 +364,30 @@ void startRgb(const uint8_t *payload, size_t length, bool addressable) {
         for (uint8_t channel = 0; channel < 3; channel++) {
             digitalWrite(rgbPins[channel], v[4] ? LOW : HIGH);
             pinMode(rgbPins[channel], OUTPUT);
-            ledcWrite(channel, v[4] ? 0 : 255);
-            ledcAttachPin(rgbPins[channel], channel);
+            ledcWrite(pwmBase + channel, v[4] ? 0 : 255);
+            ledcAttachPin(rgbPins[channel], pwmBase + channel);
         }
     }
-    outputSequence.id = id;
-    outputSequence.pin = pin;
-    outputSequence.greenPin = addressable ? 0 : v[2];
-    outputSequence.bluePin = addressable ? 0 : v[3];
-    outputSequence.activeLevel = addressable ? 1 : v[4];
-    outputSequence.red = v[colorOffset];
-    outputSequence.green = v[colorOffset + 1];
-    outputSequence.blue = v[colorOffset + 2];
-    outputSequence.duration = duration;
-    outputSequence.remaining = repeats;
-    outputSequence.pause = pause;
-    outputSequence.fade = fade;
-    outputSequence.kind = addressable ? OutputKind::AddressableRgb : OutputKind::AnalogRgb;
-    outputSequence.strip = strip;
-    outputSequence.lastBrightness = -1;
-    outputSequence.active = true;
-    outputSequence.on = true;
-    outputSequence.changedAt = millis();
-    applyBrightness(fade ? 0 : 255);
+    output->id = id;
+    output->pin = pin;
+    output->greenPin = addressable ? 0 : v[2];
+    output->bluePin = addressable ? 0 : v[3];
+    output->activeLevel = addressable ? 1 : v[4];
+    output->red = v[colorOffset];
+    output->green = v[colorOffset + 1];
+    output->blue = v[colorOffset + 2];
+    output->duration = duration;
+    output->remaining = repeats;
+    output->pause = pause;
+    output->fade = fade;
+    output->kind = addressable ? OutputKind::AddressableRgb : OutputKind::AnalogRgb;
+    output->strip = strip;
+    output->pwmBase = pwmBase;
+    output->lastBrightness = -1;
+    output->active = true;
+    output->on = true;
+    output->changedAt = millis();
+    applyBrightness(*output, fade ? 0 : 255);
     outputAck(id, "started");
 }
 
@@ -360,7 +396,7 @@ void setRelay(const uint8_t *payload, size_t length) {
     if (!readCommandValues(payload, length, v, 4)) return;
     const uint32_t id = v[0], pin = v[1], level = v[2], state = v[3];
     if (!id || !allowedOutputPin(pin) || pin == static_cast<uint32_t>(SETUP_BUTTON_PIN) ||
-        level > 1 || state > 1 || outputSequence.active ||
+        level > 1 || state > 1 || pinInUse(pin) || outputIdInUse(id) ||
         (latchedLevels[pin] && latchedLevels[pin] != static_cast<int8_t>(level + 1))) {
         outputAck(id, "rejected");
         return;
@@ -391,9 +427,9 @@ void onSocketEvent(WStype_t type, uint8_t *payload, size_t length) {
     if (type == WStype_CONNECTED) {
         Serial.println("Connected to hardware server");
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-        String version("V2:1.2.0:ESP32S3:15");
+        String version("V2:1.3.0:ESP32S3:31");
 #else
-        String version("V2:1.2.0:ESP32:15");
+        String version("V2:1.3.0:ESP32:31");
 #endif
         if (!socketClient.sendTXT(version)) Serial.println("Unable to report firmware version");
     } else if (type == WStype_DISCONNECTED) {

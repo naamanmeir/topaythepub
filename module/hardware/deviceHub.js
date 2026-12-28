@@ -5,7 +5,7 @@ const { createHash, randomUUID, randomBytes, createCipheriv, createDecipheriv } 
 const bcrypt = require('bcrypt');
 const { WebSocketServer, WebSocket } = require('ws');
 const auditLog = require('../tools/auditLog');
-const { outputCommand } = require('./outputActions');
+const { normalizeOutput, outputPins, outputCommand } = require('./outputActions');
 
 const usernamePattern = /^[a-zA-Z0-9_-]{1,32}$/;
 const passwordPattern = /^[\x20-\x7e]{4,64}$/;
@@ -191,27 +191,43 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
         };
     }
 
+    function outputId(device) {
+        let id;
+        do { id = randomBytes(4).readUInt32BE(); }
+        while (!id || device.outputPending?.has(id) || device.stopPending?.id === id);
+        return id;
+    }
+
     function runOutput(reference, step) {
         const device = devices.find(item => item.reference === reference);
         if (!device || !device.socket || device.socket.readyState !== WebSocket.OPEN) {
             return Promise.reject(new Error('device-offline'));
         }
-        const id = randomBytes(4).readUInt32BE() || 1;
+        const id = outputId(device);
         let command;
-        try { command = outputCommand(step, id); } catch (error) { return Promise.reject(error); }
+        let pins;
+        try {
+            const output = normalizeOutput(step);
+            pins = outputPins(output);
+            command = outputCommand(output, id);
+        } catch (error) { return Promise.reject(error); }
         const required = { R1: 'analog-rgb', N1: 'addressable-rgb', L1: 'relay' }[command.frame.slice(0, 2)];
         if (required && !device.firmware?.capabilities.includes(required)) {
             return Promise.reject(new Error('device-unsupported'));
         }
-        if (device.outputPending || device.stopPending) return Promise.reject(new Error('device-busy'));
+        const outputs = device.outputPending || (device.outputPending = new Map());
+        if (device.stopPending || (outputs.size && !device.firmware?.capabilities.includes('parallel-outputs')) ||
+            [...outputs.values()].some(pending => pending.pins.some(pin => pins.includes(pin)))) {
+            return Promise.reject(new Error('device-busy'));
+        }
         const socket = device.socket;
         return new Promise((resolve, reject) => {
-            const pending = { id, socket, started: false, timer: null,
+            const pending = { id, socket, pins, started: false, timer: null,
                 timeoutMs: command.duration + 5000, finish };
             function finish(error) {
-                if (device.outputPending !== pending) return;
+                if (outputs.get(id) !== pending) return;
                 clearTimeout(pending.timer);
-                device.outputPending = null;
+                outputs.delete(id);
                 if (error) reject(error); else resolve();
             }
             function timeout() {
@@ -220,7 +236,7 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
             }
             pending.timer = setTimeout(timeout, 3000);
             pending.timer.unref();
-            device.outputPending = pending;
+            outputs.set(id, pending);
             socket.send(command.frame, error => {
                 if (error) finish(new Error('device-send-failed'));
             });
@@ -237,7 +253,7 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
         }
         if (device.stopPending) return Promise.reject(new Error('device-busy'));
         const socket = device.socket;
-        const id = randomBytes(4).readUInt32BE() || 1;
+        const id = outputId(device);
         return new Promise((resolve, reject) => {
             const pending = { id, socket, timer: null, finish };
             function finish(error) {
@@ -401,8 +417,8 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
                 if (version && device.socket === ws && !device.firmware) {
                     const flags = version[1] === '2' && version[4] !== undefined ? Number(version[4]) :
                         version[1] === '1' && version[4] === undefined ? (version[2] === '1.1.0' ? 1 : 0) : -1;
-                    if (flags >= 0 && flags <= 15) {
-                        const capabilities = ['stop', 'analog-rgb', 'addressable-rgb', 'relay']
+                    if (flags >= 0 && flags <= 31) {
+                        const capabilities = ['stop', 'analog-rgb', 'addressable-rgb', 'relay', 'parallel-outputs']
                             .filter((_, bit) => flags & (1 << bit));
                         device.firmware = { version: version[2], board: version[3], capabilities };
                         return;
@@ -411,11 +427,13 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
                 const match = !binary && /^A1:([1-9]\d{0,9}):(started|done|rejected|stopped)$/.exec(text);
                 const stop = device.stopPending;
                 if (match && match[2] === 'stopped' && stop?.socket === ws && Number(match[1]) === stop.id) {
-                    if (device.outputPending?.socket === ws) device.outputPending.finish(new Error('device-stopped'));
+                    for (const pending of device.outputPending?.values() || []) {
+                        if (pending.socket === ws) pending.finish(new Error('device-stopped'));
+                    }
                     return stop.finish();
                 }
-                const pending = device.outputPending;
-                if (!match || !pending || pending.socket !== ws || Number(match[1]) !== pending.id) {
+                const pending = match && device.outputPending?.get(Number(match[1]));
+                if (!match || !pending || pending.socket !== ws) {
                     ws.close(1008, 'Unsupported message');
                     return;
                 }
@@ -435,7 +453,9 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
             });
             ws.on('error', () => console.error('Hardware connection error'));
             ws.on('close', () => {
-                if (device.outputPending?.socket === ws) device.outputPending.finish(new Error('device-disconnected'));
+                for (const pending of device.outputPending?.values() || []) {
+                    if (pending.socket === ws) pending.finish(new Error('device-disconnected'));
+                }
                 if (device.stopPending?.socket === ws) device.stopPending.finish(new Error('device-disconnected'));
                 if (device.socket === ws) {
                     device.socket = null;

@@ -51,8 +51,8 @@ function createAutomation({ database = db, service = spotify, audit = auditLog, 
                             await finish(store, job, 'skipped', 'order_removed');
                             return;
                         }
-                        if (!settings.enabled || now() - job.createdMs > 30 * 60 * 1000) {
-                            await finish(store, job, 'skipped', settings.enabled ? 'expired' : 'disabled');
+                        if (job.source !== 'interaction' || now() - job.createdMs > 30 * 60 * 1000) {
+                            await finish(store, job, 'skipped', job.source !== 'interaction' ? 'automatic_retired' : 'expired');
                             return;
                         }
                         if (!settings.deviceId || !/^[a-zA-Z0-9]{22}$/.test(settings.normalPlaylist || '')) {
@@ -61,10 +61,14 @@ function createAutomation({ database = db, service = spotify, audit = auditLog, 
                         }
                         const initialPlayback = await request('/me/player');
                         if (!initialPlayback || !initialPlayback.is_playing || !initialPlayback.device ||
-                            initialPlayback.device.id !== settings.deviceId || !initialPlayback.item || !initialPlayback.item.uri) {
+                            initialPlayback.device.id !== settings.deviceId || !initialPlayback.item || !initialPlayback.item.uri ||
+                            !Number.isSafeInteger(initialPlayback.item.duration_ms) || initialPlayback.item.duration_ms <= 0 ||
+                            !Number.isSafeInteger(initialPlayback.progress_ms) || initialPlayback.progress_ms < 0 ||
+                            initialPlayback.progress_ms >= initialPlayback.item.duration_ms) {
                             await finish(store, job, 'failed', 'device_not_playing');
                             return;
                         }
+                        const initialObservedAt = now();
                         let track;
                         try {
                             track = await randomTrack(request, job.playlistId, random);
@@ -76,7 +80,65 @@ function createAutomation({ database = db, service = spotify, audit = auditLog, 
                         const playback = await request('/me/player');
                         if (!playback || !playback.is_playing || !playback.device || playback.device.id !== settings.deviceId ||
                             !playback.item || playback.item.uri !== initialPlayback.item.uri ||
+                            playback.item.duration_ms !== initialPlayback.item.duration_ms ||
+                            !Number.isSafeInteger(playback.progress_ms) || playback.progress_ms < initialPlayback.progress_ms ||
+                            playback.progress_ms >= playback.item.duration_ms ||
+                            Math.abs(playback.progress_ms - initialPlayback.progress_ms - (now() - initialObservedAt)) > 10000 ||
                             (playback.context && playback.context.uri) !== (initialPlayback.context && initialPlayback.context.uri)) {
+                            await finish(store, job, 'skipped', 'manual_change');
+                            return;
+                        }
+                        const observedAt = now();
+                        const snapshot = { deviceId: settings.deviceId, item: playback.item.uri,
+                            context: playback.context?.uri || null, durationMs: playback.item.duration_ms,
+                            progress: playback.progress_ms, observedAt,
+                            endsAt: observedAt + playback.item.duration_ms - playback.progress_ms,
+                            selectedDurationMs: track.durationMs };
+                        await store.update(job, 'waiting', { trackUri: track.uri, snapshot, error: null });
+                        return;
+                    }
+                    if (job.status === 'waiting') {
+                        if (job.source !== 'interaction') {
+                            await finish(store, job, 'skipped', 'automatic_retired');
+                            return;
+                        }
+                        if (!job.orderExists || now() - job.createdMs > 30 * 60 * 1000) {
+                            await finish(store, job, 'skipped', job.orderExists ? 'expired' : 'order_removed');
+                            return;
+                        }
+                        const waiting = job.snapshot;
+                        if (!waiting || !waiting.deviceId || !waiting.item || !job.trackUri ||
+                            !Number.isFinite(waiting.endsAt) || !Number.isFinite(waiting.observedAt) ||
+                            !Number.isFinite(waiting.progress) || !Number.isFinite(waiting.selectedDurationMs)) {
+                            await finish(store, job, 'failed', 'invalid_state');
+                            return;
+                        }
+                        if (settings.deviceId !== waiting.deviceId || !/^[a-zA-Z0-9]{22}$/.test(settings.normalPlaylist || '')) {
+                            await finish(store, job, 'failed', 'invalid_settings');
+                            return;
+                        }
+                        const playback = await request('/me/player');
+                        if (!playback || !playback.is_playing || playback.device?.id !== waiting.deviceId ||
+                            !playback.item?.uri || !Number.isSafeInteger(playback.progress_ms) || playback.progress_ms < 0) {
+                            await finish(store, job, 'skipped', 'manual_change');
+                            return;
+                        }
+                        const sameTrack = playback.item.uri === waiting.item;
+                        if (sameTrack && (playback.context?.uri || null) !== waiting.context) {
+                            await finish(store, job, 'skipped', 'manual_change');
+                            return;
+                        }
+                        const restarted = sameTrack && now() >= waiting.endsAt - 1000 &&
+                            playback.progress_ms < waiting.durationMs - 1000;
+                        if (sameTrack && !restarted) {
+                            const expected = waiting.progress + now() - waiting.observedAt;
+                            if (Math.abs(playback.progress_ms - expected) > 10000 || now() > waiting.endsAt + 10000) {
+                                await finish(store, job, 'skipped', 'manual_change');
+                            }
+                            return;
+                        }
+                        if (now() < waiting.endsAt - 1000 || now() > waiting.endsAt + 10000 ||
+                            playback.progress_ms > now() - waiting.endsAt + 11000) {
                             await finish(store, job, 'skipped', 'manual_change');
                             return;
                         }
@@ -84,20 +146,19 @@ function createAutomation({ database = db, service = spotify, audit = auditLog, 
                         const restorable = /^spotify:(playlist|album):[a-zA-Z0-9]{22}$/.test(context || '') &&
                             /^spotify:track:[a-zA-Z0-9]{22}$/.test(playback.item.uri);
                         const snapshot = {
-                            deviceId: settings.deviceId,
+                            deviceId: waiting.deviceId,
                             context: restorable ? context : `spotify:playlist:${settings.normalPlaylist}`,
                             item: restorable ? playback.item.uri : null,
                             position: restorable && Number.isSafeInteger(playback.progress_ms) ? Math.max(0, playback.progress_ms) : 0,
-                            durationMs: track.durationMs, startedAt: now()
+                            durationMs: waiting.selectedDurationMs, startedAt: now()
                         };
-                        if (!await store.update(job, 'starting', { trackUri: track.uri, snapshot, error: null })) return;
+                        if (!await store.update(job, 'starting', { snapshot, error: null })) return;
                         job.status = 'starting';
                         job.snapshot = snapshot;
-                        job.trackUri = track.uri;
                         try {
                             await request(`/me/player/play?device_id=${encodeURIComponent(snapshot.deviceId)}`, {
                                 method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ uris: [track.uri] })
+                                body: JSON.stringify({ uris: [job.trackUri] })
                             });
                         } catch (error) {
                             await auditAction(job, 'play', 'failed');

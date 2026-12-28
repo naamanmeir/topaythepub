@@ -17,6 +17,12 @@
     let devices = [];
     let pendingLoad = null;
 
+    function updateDeviceField() {
+        const hasHardware = Array.from(steps.children).some(step => step.querySelector('[name="type"]').value !== 'spotify');
+        document.getElementById('interactionDeviceField').hidden = !hasHardware;
+        device.disabled = !hasHardware;
+    }
+
     function addStep(value = {}, target = '', parallel = false) {
         if (steps.children.length >= 10) {
             status.textContent = 'אפשר להוסיף עד 10 שלבים.';
@@ -53,19 +59,25 @@
         const updateFields = () => {
             for (const field of element.querySelectorAll('[data-output-types], [data-timed], [data-spotify-value]')) {
                 const types = field.getAttribute('data-output-types');
-                const visible = types ? types.split(' ').includes(type.value) : field.hasAttribute('data-spotify-value') ?
+                const visible = types ? types.split(' ').includes(type.value) ||
+                    (types === 'spotify-control' && type.value === 'spotify' && spotifyAction.value !== 'customer-track') : field.hasAttribute('data-spotify-value') ?
                     type.value === 'spotify' && ['volume', 'seek', 'shuffle', 'repeat', 'context', 'queue'].includes(spotifyAction.value) :
                     type.value !== 'spotify' && (type.value !== 'relay' || mode.value === 'pulse');
                 field.hidden = !visible;
                 field.querySelector('input, select').disabled = !visible;
             }
+            updateDeviceField();
         };
         type.addEventListener('change', updateFields);
         mode.addEventListener('change', updateFields);
         spotifyAction.addEventListener('change', updateFields);
         updateFields();
-        element.querySelector('[data-remove-step]').addEventListener('click', () => element.remove());
+        element.querySelector('[data-remove-step]').addEventListener('click', () => {
+            element.remove();
+            updateDeviceField();
+        });
         steps.append(element);
+        updateDeviceField();
     }
 
     function edit(rule) {
@@ -105,7 +117,9 @@
                 disabled: 'האינטראקציה שונתה או כובתה', 'queue-full': 'התור מלא', 'audit-failed': 'רישום הפעולה נכשל',
                 'device-stopped': 'נעצרה', 'safety-stop-failed': 'עצירת הבקר אחרי כשל לא אושרה',
                 'spotify-busy': 'ספוטיפיי תפוס', 'spotify-unavailable': 'ספוטיפיי אינו מחובר',
-                'spotify-volume-limit': 'עוצמת השמע חורגת מהמותר'
+                'spotify-queue-failed': 'לא ניתן לשמור את הבקשה בתור ספוטיפיי',
+                'spotify-volume-limit': 'עוצמת השמע חורגת מהמותר',
+                'spotify-order-or-playlist-missing': 'ההזמנה אינה קיימת או שללקוח אין פלייליסט מועדף'
             };
             const state = rule.status ? ` — ${states[rule.status.state] || 'לא ידוע'}${rule.status.error ? ` (${errors[rule.status.error] || 'שגיאת שרת'})` : ''}` : '';
             const queued = rule.queued ? ` — ממתינות: ${rule.queued}` : '';
@@ -117,6 +131,10 @@
             const testButton = document.createElement('button');
             testButton.type = 'button';
             testButton.textContent = 'בדיקה';
+            if (rule.groups?.flat().some(action => action.kind === 'spotify' && action.control.action === 'customer-track')) {
+                testButton.disabled = true;
+                testButton.title = 'פעולה זו דורשת הזמנה אמיתית של לקוח.';
+            }
             testButton.addEventListener('click', async () => {
                 if (!window.confirm(`להפעיל לבדיקה את ${rule.name}?`)) return;
                 testButton.disabled = true;
@@ -229,7 +247,7 @@
                 else if (['repeat', 'context', 'queue'].includes(action)) argument = raw;
                 return { parallel, action: { kind: 'spotify', ...(value('name').trim() ? { name: value('name').trim() } : {}),
                     control: { action, ...(argument === undefined ? {} : { value: argument }),
-                        ...(value('spotifyDevice').trim() ? { deviceId: value('spotifyDevice').trim() } : {}) } } };
+                        ...(action !== 'customer-track' && value('spotifyDevice').trim() ? { deviceId: value('spotifyDevice').trim() } : {}) } } };
             }
             const mode = value('mode');
             const result = { ...(value('name').trim() ? { name: value('name').trim() } : {}),

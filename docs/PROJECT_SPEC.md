@@ -286,13 +286,18 @@ or passwords. Hardware is disabled
 on the agent port. Devices cannot control Spotify. Timed digital output
 sequences for successful orders are described in the hardware guide. See
 [hardware setup](../hardware/README.md).
-The external devices page contains controller and Spotify connection settings.
-Spotify playback controls and order automation are on the interactions page.
+The external devices page contains controller settings.
+Spotify connection settings and interaction actions are on the interactions page.
 The same page configures best-effort ESP32 digital-output, three-channel RGB,
 whole-strip WS2812, timed or latched relay and Spotify actions for successful
 kiosk and personal orders, with customer and product ID filters. A macro can
-combine controllers and Spotify in sequential or parallel groups; overlapping
-macros reserve their resources and wait in arrival order. Spotify uses the
+combine controllers and Spotify in sequential or parallel groups; Spotify-only
+rules require no controller. Separate rules run concurrently on independent
+resources. Firmware 1.3.0 supports separate pins on one controller in parallel;
+older or unidentified firmware reserves the entire controller. Analog RGB
+reserves three pins and one of two concurrent RGB slots. Overlapping macros
+reserve their resources and wait in arrival order, with up to 20 waiting jobs
+per resource and no fixed saved-rule count. Spotify uses the
 existing playback lock and volume limit. An in-flight Spotify request cannot
 be undone by stopping a controller. RGB fades are
 included in each activation's duration. Sound output is a disabled placeholder.
@@ -302,18 +307,25 @@ Rules persist privately; active and queued jobs are process-local. Device
 acknowledgements, bounded per-resource queues, expiry, local off timers and the
 shared action audit API are used; these are not safety-critical controls. An
 output failure after a sequence starts requests a controller stop when supported
-and audits that cleanup; this may turn off latched outputs from other rules.
+and audits that cleanup; controller stops cancel all active outputs on that
+controller and may turn off latched outputs from other rules.
 Managers configure the Spotify client ID, redirect URI and optional Client
-Secret in the hardware page; saved settings override optional environment defaults. Invalid
+Secret on the interactions page; saved settings override optional environment defaults. Invalid
 configuration disables Spotify without stopping the application.
 Authorization uses the server-side Authorization Code flow when a Client
 Secret is saved, and PKCE otherwise. The secret and access and refresh tokens
 are stored in private files outside the repository and the secret is not
 returned to the browser. Spotify is disabled on the agent port.
-Customers can save playlists owned by the connected account. When enabled,
-successful eligible orders queue one random track; a serialized worker tries
-to restore the previous context and position afterward. Restoration and
-manual-change detection are best effort; failures do not undo purchases.
+Customers can save playlists owned by the connected account. Only matching
+custom interactions can queue a random customer-playlist track. The serialized
+worker waits for the current track to finish, plays the selected track, then
+tries to restore the previous playback. Queue restoration and manual-change
+detection are best effort; failures do not undo purchases. Requests are
+deduplicated per order and cannot be manually tested without an order. The
+interaction completes on enqueue, not playback; a restart before enqueue can
+lose its in-memory job. Queued requests survive rule changes. Direct playback
+controls and automatic order songs outside interactions are removed; pending
+legacy automatic requests are retired, while in-flight requests can recover.
 Disconnect deletes tokens, assignments and request history. See the
 [Spotify setup](../README.md#spotify-playback-controls).
 An ESP32 with no saved Wi-Fi starts a local setup access point; holding its

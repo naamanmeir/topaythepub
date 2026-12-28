@@ -184,7 +184,7 @@ Install firmware 1.2.0 before using RGB or latched relay actions. In Management 
 specify a customer ID and product ID. A successful kiosk or personal order
 must match both nonempty filters. Add controller or Spotify actions and enable
 the rule. Choose a default controller and optionally a different controller
-for each output. Actions normally run in order; choose "in parallel with the
+for each output. A Spotify-only rule requires no controller. Actions normally run in order; choose "in parallel with the
 previous action" to add one to the preceding group. The next group starts
 only after all actions in the current group finish. A group can contain at most
 one action for each controller and one Spotify action. The rule has a maximum
@@ -193,13 +193,24 @@ pause between activations as applicable. For example, four 3-second
 activations with 1-second pauses take 15 seconds total; zero pause does not
 produce a visible blink.
 
-Spotify actions use the existing connected account and the same playback lock
-and maximum-volume setting as manual controls. Most commands target the active
+Spotify controls use the existing connected account, playback lock and
+configured maximum-volume setting. Most commands target the active
 Spotify device unless a device ID is specified; transfer requires one.
 Playlist actions accept an ID, URI or Spotify playlist URL; queue accepts a
 track URI. An action completes when Spotify accepts the request, not when a
 song finishes. A busy or unavailable Spotify account fails the macro rather
 than retrying it. In-flight Spotify effects cannot be undone by a controller stop.
+
+The customer-playlist action instead queues a random song for the successful
+order and completes immediately, before playback or restoration. It requires a
+saved customer playlist and the Spotify worker's configured, playing device and
+fallback playlist. The worker waits for the current song to finish and attempts
+to restore playback after the customer song; Spotify's queue cannot be restored
+exactly. It cannot be run using the manual test button. Multiple matching
+rules share one request per order.
+The interaction job can be lost on restart before the request is queued; once
+queued, later rule changes do not cancel the request. Playback results appear
+in the Spotify request list.
 
 Digital and timed relay actions pulse one pin. A relay can also be explicitly
 latched ON or turned OFF; a latched relay stays on until an OFF action, a stop,
@@ -239,24 +250,28 @@ sequence. Network requests and command overhead can extend the actual time.
 A local timer turns timed outputs off after each
 activation or at sequence end; disconnection detection requests output shutoff.
 
-Each macro reserves all of its controllers and Spotify for its entire run;
-overlapping macros wait in arrival order while unrelated macros can run
-concurrently. At most 20 jobs can wait for any one resource, and waiting jobs
-expire after two minutes. Spotify order automation and manual controls share
+Each macro reserves all of its output pins and Spotify for its entire run.
+Separate rules on different pins or Spotify can run concurrently with firmware
+1.3.0. Older or unidentified firmware reserves the entire controller. Each
+analog RGB action reserves all three pins, and at most two analog RGB actions
+can run simultaneously per controller. Overlapping macros wait in arrival
+order. There is no fixed limit on saved rules; at most 20 jobs can wait for any one resource, and waiting jobs
+expire after two minutes. The Spotify worker and interaction controls share
 its separate database lock and may cause a macro action to report busy. Offline units, expired or full queues and device or
 audit failures are reported; orders are not rolled back. Pending work is held
 in memory and is lost on server restart. Changes or disabling prevent queued
 jobs and subsequent steps from running, but an already-started step completes
 unless the unit disconnects. Updating firmware may interrupt an active output.
 
-Firmware 1.2.0 reports its version, board and supported capabilities while
+Firmware 1.3.0 reports its version, board and parallel-output capabilities while
 connected. Firmware 1.1.0 reports its version and board and supports stop, but
 not RGB or latched relays. The rule list
 offers a test action, including for disabled rules, and a controller stop
 button. The hardware unit list also has a stop button even if no rules remain.
-Stop cancels the active macro and waiting macros that use that controller, and
+Stop cancels all active and waiting macros that use that controller, and
 requests a stop on every capable controller already touched by the active
-macro. The UI reports failure unless the requested controller acknowledges the
+macros. A failure that triggers a safety stop also interrupts other active
+outputs and latched relays on the same controller. The UI reports failure unless the requested controller acknowledges the
 stop. In-flight Spotify requests may still complete and their effects are not
 reversed. If a sequence fails after starting, the
 server also requests a stop on capable connected controllers; this can turn off
@@ -287,8 +302,8 @@ trust roots from the server.
 Older device configurations may still contain `spotifyActions` or
 `SPOTIFY_*_PIN` settings; these have no effect and can be removed. After the
 server update, older firmware attempting Spotify control is disconnected;
-reflash it to stop those requests. Manager Spotify controls and order music
-remain independent.
+reflash it to stop those requests. Spotify playback is controlled through
+custom interactions.
 
 For example, inside an existing nginx HTTPS server block (replace port 3000
 with the configured main application port):

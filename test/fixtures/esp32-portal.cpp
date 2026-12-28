@@ -4,6 +4,11 @@
 
 const char *testToken = "pass word:1";
 
+bool anyOutputActive() {
+    for (const auto &output : outputSequences) if (output.active) return true;
+    return false;
+}
+
 void submit(const char *ssid, const char *password, const char *host = "https://example.test/",
             const char *id = "test", const char *deviceToken = testToken, const char *port = "",
             const char *network = "") {
@@ -40,9 +45,9 @@ int main(int argc, char **argv) {
     setup();
     onSocketEvent(WStype_CONNECTED, nullptr, 0);
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-    assert(socketClient.lastMessage == "V2:1.2.0:ESP32S3:15");
+    assert(socketClient.lastMessage == "V2:1.3.0:ESP32S3:31");
 #else
-    assert(socketClient.lastMessage == "V2:1.2.0:ESP32:15");
+    assert(socketClient.lastMessage == "V2:1.3.0:ESP32:31");
 #endif
     if (argc == 2 && strcmp(argv[1], "--page") == 0) {
         showSetup();
@@ -65,24 +70,58 @@ int main(int argc, char **argv) {
             assert(fakePins()[18] == HIGH);
         }
     }
-    assert(socketClient.lastMessage == "A1:42:done" && !outputSequence.active);
+    assert(socketClient.lastMessage == "A1:42:done" && !anyOutputActive());
     startOutput(reinterpret_cast<const uint8_t *>(pulse), strlen(pulse));
     const char stop[] = "S1:44";
     handleStop(reinterpret_cast<const uint8_t *>(stop), strlen(stop));
-    assert(socketClient.lastMessage == "A1:44:stopped" && !outputSequence.active && fakePins()[18] == LOW);
+    assert(socketClient.lastMessage == "A1:44:stopped" && !anyOutputActive() && fakePins()[18] == LOW);
     startOutput(reinterpret_cast<const uint8_t *>(pulse), strlen(pulse));
     onSocketEvent(WStype_DISCONNECTED, nullptr, 0);
-    assert(!outputSequence.active && fakePins()[18] == LOW);
+    assert(!anyOutputActive() && fakePins()[18] == LOW);
     const char unsafe[] = "P1:43:0:1:3000:4:1000";
     startOutput(reinterpret_cast<const uint8_t *>(unsafe), strlen(unsafe));
-    assert(socketClient.lastMessage == "A1:43:rejected" && !outputSequence.active);
+    assert(socketClient.lastMessage == "A1:43:rejected" && !anyOutputActive());
+    const char firstParallel[] = "P1:60:18:1:100:1:0";
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    const int secondPin = 17;
+    const char secondParallel[] = "P1:61:17:0:200:1:0";
+    const char longParallel[] = "P1:65:17:0:1000:1:0";
+#else
+    const int secondPin = 19;
+    const char secondParallel[] = "P1:61:19:0:200:1:0";
+    const char longParallel[] = "P1:65:19:0:1000:1:0";
+#endif
+    startOutput(reinterpret_cast<const uint8_t *>(firstParallel), strlen(firstParallel));
+    startOutput(reinterpret_cast<const uint8_t *>(secondParallel), strlen(secondParallel));
+    assert(socketClient.lastMessage == "A1:61:started" && fakePins()[18] == HIGH && fakePins()[secondPin] == LOW);
+    startOutput(reinterpret_cast<const uint8_t *>(firstParallel), strlen(firstParallel));
+    assert(socketClient.lastMessage == "A1:60:rejected" && fakePins()[18] == HIGH && fakePins()[secondPin] == LOW);
+    fakeTime() += 100;
+    updateOutput();
+    assert(socketClient.lastMessage == "A1:60:done" && fakePins()[18] == LOW && fakePins()[secondPin] == LOW);
+    fakeTime() += 100;
+    updateOutput();
+    assert(socketClient.lastMessage == "A1:61:done" && fakePins()[secondPin] == HIGH && !anyOutputActive());
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
     const char rgb[] = "R1:50:4:5:6:1:255:128:64:1000:1:0:200";
+    const char secondRgb[] = "R1:62:7:15:16:1:64:32:16:2000:1:0:0";
+    const char overlapRgb[] = "P1:63:5:1:100:1:0";
 #else
     const char rgb[] = "R1:50:18:19:21:1:255:128:64:1000:1:0:200";
+    const char secondRgb[] = "R1:62:22:23:25:1:64:32:16:2000:1:0:0";
+    const char overlapRgb[] = "P1:63:19:1:100:1:0";
 #endif
     startRgb(reinterpret_cast<const uint8_t *>(rgb), strlen(rgb), false);
     assert(socketClient.lastMessage == "A1:50:started" && fakePwm()[0] == 0);
+    startRgb(reinterpret_cast<const uint8_t *>(secondRgb), strlen(secondRgb), false);
+    assert(socketClient.lastMessage == "A1:62:started" && fakePwm()[3] == 64 && fakePwm()[4] == 32);
+    startOutput(reinterpret_cast<const uint8_t *>(overlapRgb), strlen(overlapRgb));
+    assert(socketClient.lastMessage == "A1:63:rejected" && fakePwm()[3] == 64);
+#if !defined(CONFIG_IDF_TARGET_ESP32S3)
+    const char thirdRgb[] = "R1:64:26:27:32:1:64:32:16:1000:1:0:0";
+    startRgb(reinterpret_cast<const uint8_t *>(thirdRgb), strlen(thirdRgb), false);
+    assert(socketClient.lastMessage == "A1:64:rejected" && fakePwm()[3] == 64);
+#endif
     fakeTime() += 100;
     updateOutput();
     assert(fakePwm()[0] == 127 && fakePwm()[1] == 63);
@@ -94,15 +133,18 @@ int main(int argc, char **argv) {
     assert(fakePwm()[0] == 127);
     fakeTime() += 100;
     updateOutput();
-    assert(socketClient.lastMessage == "A1:50:done" && fakePwm()[0] == 0);
+    assert(socketClient.lastMessage == "A1:50:done" && fakePwm()[0] == 0 && fakePwm()[3] == 64);
+    handleStop(reinterpret_cast<const uint8_t *>(stop), strlen(stop));
+    assert(socketClient.lastMessage == "A1:44:stopped" && fakePwm()[3] == 0 && !anyOutputActive());
 
     const char strip[] = "N1:51:18:3:255:64:0:1000:1:0:200";
     startRgb(reinterpret_cast<const uint8_t *>(strip), strlen(strip), true);
+    startOutput(reinterpret_cast<const uint8_t *>(longParallel), strlen(longParallel));
     fakeTime() += 200;
     updateOutput();
     assert(fakePixels().size() == 3 && fakePixels()[0] == 0xff4000);
     onSocketEvent(WStype_DISCONNECTED, nullptr, 0);
-    assert(!outputSequence.active && fakePixels()[0] == 0);
+    assert(!anyOutputActive() && fakePixels()[0] == 0 && fakePins()[secondPin] == HIGH);
 
     const char relayOn[] = "L1:52:18:1:1";
     setRelay(reinterpret_cast<const uint8_t *>(relayOn), strlen(relayOn));
@@ -118,7 +160,7 @@ int main(int argc, char **argv) {
     assert(fakePins()[18] == HIGH && latchedLevels[18] == 0);
     const char invalidRgb[] = "R1:53:18:18:21:1:255:128:64:1000:1:0:200";
     startRgb(reinterpret_cast<const uint8_t *>(invalidRgb), strlen(invalidRgb), false);
-    assert(socketClient.lastMessage == "A1:53:rejected" && !outputSequence.active);
+    assert(socketClient.lastMessage == "A1:53:rejected" && !anyOutputActive());
     fakeTime() = 0;
     assert(setupMode && setupRunning && !wifiStore.present && WiFi.beginCount == 0);
     assert(WiFi.apName == "ToPay-665544332211");

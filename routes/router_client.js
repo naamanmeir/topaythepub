@@ -12,7 +12,12 @@ const activeClientLogins = new Map();
 routerClient.get('/spotify-playlist', async (req, res, next) => {
     const customer = activeClientLogins.get(req.sessionID);
     if (!customer) return res.status(401).json({ error: 'customer_required' });
-    try { return res.set('Cache-Control', 'no-store').json({ playlistId: await db.dbSpotifyPlaylist(customer.id) }); }
+    try {
+        const details = typeof db.dbSpotifyPlaylistDetails === 'function' ?
+            await db.dbSpotifyPlaylistDetails(customer.id) :
+            { playlistId: await db.dbSpotifyPlaylist(customer.id), updatedAt: null, lastValidatedAt: null };
+        return res.set('Cache-Control', 'no-store').json(details);
+    }
     catch (error) { return next(error); }
 });
 
@@ -30,6 +35,7 @@ routerClient.post('/spotify-playlist', async (req, res, next) => {
         return res.json({ playlistId: id });
     } catch (error) {
         if (error.code === 'INVALID_PLAYLIST') return res.status(400).json({ error: 'invalid_playlist' });
+        if (error.code === 'PLAYLIST_OWNER_MISMATCH') return res.status(409).json({ error: 'playlist_owner_mismatch' });
         if (error.code === 'NOT_CONNECTED' || error.status === 403 || error.status === 404) {
             return res.status(409).json({ error: 'playlist_unavailable' });
         }

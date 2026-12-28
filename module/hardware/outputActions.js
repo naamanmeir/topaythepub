@@ -50,6 +50,10 @@ function outputTime(step) {
     return step.duration === undefined ? 0 : step.duration * step.repeats + step.pause * (step.repeats - 1);
 }
 
+function outputPins(step) {
+    return step.type === 'analog-rgb' ? [step.pin, step.greenPin, step.bluePin] : [step.pin];
+}
+
 function outputCommand(step, id) {
     const output = normalizeOutput(step);
     const timing = [output.duration, output.repeats, output.pause];
@@ -66,4 +70,4 @@ function outputCommand(step, id) {
     return { frame: [...params, ...timing, output.fade].join(':'), duration: outputTime(output) };
 }
 
-module.exports = { normalizeOutput, outputTime, outputCommand };
+module.exports = { normalizeOutput, outputTime, outputPins, outputCommand };

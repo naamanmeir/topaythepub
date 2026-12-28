@@ -1057,11 +1057,16 @@
                 <p id="hardwareFlashStatus" class="logText" role="status" aria-live="polite"></p>
             </details>
             </details>
-            <details class="staff-section">
-                <summary>Spotify</summary>
+        </div>
+
+        <div class="content column page" id="interactions">
+            <p2>אינטראקציות</p2>
+            <details class="staff-section" open>
+                <summary>הגדרות ומצב Spotify</summary>
                 <p class="hintText">חיבור חשבון Spotify Premium אישי. פעולות הנגן ותגובות להזמנות נמצאות בתפריט אינטראקציות.</p>
                 <label for="spotifyClientId">Spotify Client ID</label>
                 <input type="text" id="spotifyClientId" maxlength="128" autocomplete="off">
+                <p class="hintText">יש להזין את ה-Client ID בן 32 תווים מממשק Spotify, לא מזהה קצר או API key.</p>
                 <label for="spotifyClientSecret">Spotify Client Secret (אופציונלי)</label>
                 <input type="password" id="spotifyClientSecret" maxlength="256" autocomplete="new-password" dir="ltr">
                 <span id="spotifyClientSecretStatus"></span>
@@ -1074,45 +1079,15 @@
                 <button type="button" id="spotifyDisconnect">ניתוק</button>
                 <button type="button" id="spotifyRefresh">רענון מצב ומכשירים</button>
                 <p id="spotifyStatus" class="logText" role="status" aria-live="polite"></p>
-            </details>
-        </div>
-
-        <div class="content column page" id="interactions">
-            <p2>אינטראקציות</p2>
-            <details class="staff-section" open>
-                <summary>פעולות ותגובות Spotify</summary>
-                <p class="hintText">שליטה בנגן ותגובות להזמנות. רשימות הלקוחות חייבות להיות בבעלות החשבון המחובר.</p>
-                <p id="spotifyInteractionStatus" class="logText" role="status" aria-live="polite"></p>
+                <p class="hintText">ניגון מתבצע רק באמצעות אינטראקציות מותאמות. רשימות הלקוחות חייבות להיות בבעלות החשבון המחובר.</p>
                 <label for="spotifyDevice">מכשיר</label>
                 <select id="spotifyDevice"><option value="">המכשיר הפעיל</option></select>
-                <button type="button" data-spotify-action="transfer">העברה למכשיר</button>
-                <div>
-                    <button type="button" data-spotify-action="previous">הקודם</button>
-                    <button type="button" data-spotify-action="play">נגן</button>
-                    <button type="button" data-spotify-action="pause">השהה</button>
-                    <button type="button" data-spotify-action="next">הבא</button>
-                </div>
-                <label for="spotifyVolume">עוצמה (0–100)</label>
-                <input type="number" id="spotifyVolume" min="0" max="100" value="50">
-                <button type="button" data-spotify-action="volume">קבע עוצמה</button>
-                <label for="spotifySeek">מיקום בשניות</label>
-                <input type="number" id="spotifySeek" min="0" value="0">
-                <button type="button" data-spotify-action="seek">דלג למיקום</button>
-                <button type="button" data-spotify-action="shuffle-on">ערבוב פעיל</button>
-                <button type="button" data-spotify-action="shuffle-off">ערבוב כבוי</button>
-                <label for="spotifyRepeat">חזרה</label>
-                <select id="spotifyRepeat">
-                    <option value="off">כבוי</option><option value="track">שיר</option><option value="context">רשימה</option>
-                </select>
-                <button type="button" data-spotify-action="repeat">קבע חזרה</button>
                 <div>
                     <label for="spotifyNormalPlaylist">רשימת ברירת מחדל (קישור Spotify)</label>
                     <input type="text" id="spotifyNormalPlaylist" maxlength="500">
-                    <button type="button" data-spotify-action="context">נגן רשימה</button>
-                    <label><input type="checkbox" id="spotifyAutomationEnabled"> נגן שיר מהזמנה</label>
                     <label for="spotifyMaxVolume">עוצמה מרבית (0–100)</label>
                     <input type="number" id="spotifyMaxVolume" min="0" max="100" value="100">
-                    <button type="button" id="spotifySaveSettings">שמירת הגדרות אוטומציה</button>
+                    <button type="button" id="spotifySaveSettings">שמירת הגדרות ניגון</button>
                 </div>
                 <div>
                     <label for="spotifyCustomerId">מספר לקוח</label>
@@ -1122,9 +1097,6 @@
                     <button type="button" id="spotifySaveCustomer">שמירת רשימת לקוח</button>
                 </div>
                 <div>
-                    <label for="spotifyQueueTrack">URI של שיר לתור</label>
-                    <input type="text" id="spotifyQueueTrack" maxlength="64">
-                    <button type="button" data-spotify-action="queue">הוספה לתור</button>
                     <button type="button" id="spotifyShowQueue">מצב התור</button>
                     <span id="spotifyQueueStatus"></span>
                 </div>
@@ -1150,7 +1122,7 @@
                         <label class="botConfigField">שם
                             <input id="interactionName" maxlength="80" required>
                         </label>
-                        <label class="botConfigField">בקר ברירת מחדל לפעולות בקר
+                        <label class="botConfigField" id="interactionDeviceField">בקר ברירת מחדל לפעולות בקר
                             <select id="interactionDevice"></select>
                         </label>
                         <label class="botConfigField">אירוע מפעיל
@@ -1165,7 +1137,9 @@
                     </div>
                     <label><input id="interactionEnabled" type="checkbox"> האינטראקציה פעילה</label>
                     <p class="hintText">הטריגר הוא הזמנה מוצלחת מהקיוסק או מהאפליקציה האישית. שני מסננים שהוגדרו חייבים להתאים.</p>
+                    <p class="hintText">אינטראקציות נפרדות של ספוטיפיי ובקרים פועלות במקביל. בקושחה המעודכנת גם יציאות בפינים שונים באותו בקר פועלות במקביל; עצירת בקר או כשל עלולים לעצור את כולן. אינטראקציה של ספוטיפיי בלבד אינה דורשת בקר.</p>
                     <p class="hintText">הפעולות פועלות לפי הסדר. ניתן לסמן פעולה שתתחיל במקביל לפעולה שלפניה; הקבוצה הבאה תתחיל לאחר שכולן הסתיימו. באותה קבוצה כל בקר וספוטיפיי יכולים להופיע פעם אחת בלבד.</p>
+                    <p class="hintText">לשיר מהפלייליסט המועדף: הגדירו התקן מנגן ופלייליסט רגיל. הלקוח צריך לשמור פלייליסט נגיש לחשבון המחובר. הבקשה ממתינה לסיום השיר הנוכחי, מנגנת שיר אחד ומנסה לחזור לניגון הקודם; אי אפשר לשחזר את תור Spotify במדויק. השלבים הבאים אינם ממתינים לשיר. בדיקה דורשת הזמנה אמיתית.</p>
                     <div id="interactionSteps"></div>
                     <div class="staff-actions">
                         <button type="button" id="interactionAddStep">הוספת שלב</button>
@@ -1204,12 +1178,13 @@
                                     <option value="shuffle">ערבוב (true/false)</option><option value="repeat">חזרה (off/track/context)</option>
                                     <option value="context">ניגון פלייליסט</option><option value="queue">הוספת שיר לתור</option>
                                     <option value="transfer">העברת ניגון להתקן</option>
+                                    <option value="customer-track">שיר אקראי מהפלייליסט המועדף של המזמין</option>
                                 </select>
                             </label>
                             <label class="botConfigField interactionStepField" data-spotify-value>ערך הפקודה (פלייליסט: קישור או מזהה; שיר: URI)
                                 <input name="spotifyValue" maxlength="500" required>
                             </label>
-                            <label class="botConfigField interactionStepField" data-output-types="spotify">מזהה התקן Spotify (רשות, נדרש להעברה)
+                            <label class="botConfigField interactionStepField" data-output-types="spotify-control">מזהה התקן Spotify (רשות, נדרש להעברה)
                                 <input name="spotifyDevice" maxlength="128">
                             </label>
                             <label class="botConfigField interactionStepField" data-output-types="digital-output analog-rgb addressable-rgb relay">מספר GPIO

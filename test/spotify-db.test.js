@@ -50,37 +50,83 @@ test('Spotify queue and locks work against an isolated MariaDB instance', { time
             DB_TABLE_USERS: 'users', DB_TABLE_SESSIONS: 'sessions', DB_TABLE_POSTS: 'posts', DB_TABLE_FACTS: 'facts',
             DEFAULTADMIN: '', DEFAULTADMINPASS: '', SPOTIFY_CLIENT_ID: '', APP_PORT_ROLE: 'main'
         });
+        const audits = [];
+        let auditFailure = false;
+        t.mock.method(console, 'error', () => {});
+        t.mock.method(require('../module/tools/auditLog'), 'recordAction', async entry => {
+            if (auditFailure) throw new Error('audit unavailable');
+            audits.push(entry);
+        });
         db = require('../module/database/db');
         await db.dbInitSchema();
         connection = await connect({ socketPath: socket, user: 'root', database: 'spotify_test' });
         const customer = await connection.query("INSERT INTO clients (name, nick, account) VALUES ('Test', 'T', 1)");
         const clientId = Number(customer.insertId);
         const playlist = 'A'.repeat(22);
-        await db.dbSaveSpotifySettings({ enabled: true, deviceId: 'speaker', normalPlaylist: playlist, maxVolume: 70 });
+        await db.dbSaveSpotifySettings({ deviceId: 'speaker', normalPlaylist: playlist, maxVolume: 70 });
         await db.dbSaveSpotifyPlaylist(clientId, playlist);
+        const playlistDetails = await db.dbSpotifyPlaylistDetails(clientId);
+        assert.equal(playlistDetails.playlistId, playlist);
+        assert.ok(playlistDetails.updatedAt);
+        assert.ok(playlistDetails.lastValidatedAt);
+        await connection.query('UPDATE orders_spotify_settings SET enabled = 1');
         const order = await db.dbPlaceLegacyOrder(clientId, 'Test', 5);
+        assert.deepEqual(await db.dbSpotifyRecentRequests(), []);
+        await connection.query('ALTER TABLE orders_spotify_requests DROP COLUMN request_source');
+        await connection.query('INSERT INTO orders_spotify_requests (order_id, client_id, playlist_id) VALUES (?, ?, ?)',
+            [order.insertId, clientId, playlist]);
+        const playing = await db.dbPlaceLegacyOrder(clientId, 'Playing', 1);
+        await connection.query("INSERT INTO orders_spotify_requests (order_id, client_id, playlist_id, status) VALUES (?, ?, ?, 'playing')",
+            [playing.insertId, clientId, playlist]);
+        auditFailure = true;
+        await assert.rejects(db.dbInitSchema(), /audit unavailable/);
+        assert.equal((await connection.query('SELECT enabled FROM orders_spotify_settings'))[0].enabled, 1);
+        assert.equal((await connection.query('SELECT status FROM orders_spotify_requests WHERE order_id = ?', [order.insertId]))[0].status, 'pending');
+        auditFailure = false;
+        await db.dbInitSchema();
         const requests = await db.dbSpotifyRecentRequests();
-        assert.equal(requests.length, 1);
-        assert.equal(requests[0].orderId, String(order.insertId));
+        assert.equal(requests.length, 2);
+        assert.equal(requests.find(item => item.orderId === String(order.insertId)).error, 'automatic_retired');
+        assert.equal(requests.find(item => item.orderId === String(playing.insertId)).status, 'playing');
+        assert.equal((await connection.query('SELECT enabled FROM orders_spotify_settings'))[0].enabled, 0);
+        assert.ok(audits.some(entry => entry.action === '/jobs/spotify-retire-automatic'));
         await db.dbSpotifyWithLock(async store => {
             const job = await store.next();
             assert.equal(job.orderExists, true);
             assert.equal(job.playlistId, playlist);
+            assert.equal(job.source, 'automatic');
             assert.equal(await db.dbSpotifyWithLock(async () => {}), false);
-            assert.equal(await store.update(job, 'failed', { error: 'empty_playlist' }), true);
+            assert.equal(await store.update(job, 'done'), true);
         });
-        await db.dbSaveSpotifyPlaylist(clientId, 'C'.repeat(22));
-        assert.equal(await db.dbSpotifyRetryRequest(Number(order.insertId)), true);
+        const interactionOrder = await db.dbPlaceLegacyOrder(clientId, 'Interaction', 1);
+        const interactionId = Number(interactionOrder.insertId);
+        assert.equal(await db.dbSpotifyQueueInteraction(interactionId, clientId + 1), false);
+        assert.equal(await db.dbSpotifyQueueInteraction(interactionId, clientId), true);
+        assert.equal(await db.dbSpotifyQueueInteraction(interactionId, clientId), true);
+        const nextInteraction = await db.dbPlaceLegacyOrder(clientId, 'Another interaction', 1);
+        assert.equal(await db.dbSpotifyQueueInteraction(Number(nextInteraction.insertId), clientId), true);
+        await db.dbSaveSpotifySettings({ deviceId: 'speaker', normalPlaylist: playlist, maxVolume: 70 });
+        const interactionRows = await connection.query('SELECT request_source, status FROM orders_spotify_requests WHERE order_id = ?', [interactionId]);
+        assert.equal(interactionRows.length, 1);
+        assert.equal(interactionRows[0].request_source, 'interaction');
+        assert.equal(interactionRows[0].status, 'pending');
         await db.dbSpotifyWithLock(async store => {
             const job = await store.next();
-            assert.equal(job.playlistId, 'C'.repeat(22));
-            assert.equal(await store.update(job, 'playing', { trackUri: `spotify:track:${'B'.repeat(22)}`,
-                snapshot: { deviceId: 'speaker' } }), true);
+            assert.equal(job.source, 'interaction');
+            assert.equal(await store.update(job, 'waiting', { snapshot: { deviceId: 'speaker' } }), true);
         });
-        assert.equal((await db.dbSpotifyRecentRequests())[0].status, 'playing');
-        await db.dbPlaceLegacyOrder(clientId, 'Second', 1);
-        await db.dbSaveSpotifySettings({ enabled: false, deviceId: 'speaker', normalPlaylist: playlist, maxVolume: 70 });
-        assert.equal((await db.dbSpotifyRecentRequests())[0].status, 'skipped');
+        await db.dbSpotifyWithLock(async store => {
+            const first = await store.next();
+            assert.equal(first.status, 'waiting');
+            assert.equal(first.orderId, String(interactionId));
+        });
+        await db.dbSaveSpotifyPlaylist(clientId, null);
+        assert.equal((await db.dbSpotifyRecentRequests()).find(item => item.orderId === String(interactionId)).error, 'playlist_removed');
+        const otherCustomer = await connection.query("INSERT INTO clients (name, nick, account) VALUES ('Other', 'O', 1)");
+        const otherId = Number(otherCustomer.insertId);
+        const noPlaylist = await db.dbPlaceLegacyOrder(otherId, 'No playlist', 1);
+        assert.equal(await db.dbSpotifyQueueInteraction(Number(noPlaylist.insertId), otherId), false);
+        assert.equal(await db.dbSpotifyQueueInteraction(999999, clientId), false);
         const generation = (await db.dbSpotifySettings()).authGeneration;
         await db.dbSpotifyClearData();
         assert.equal((await db.dbSpotifySettings()).authGeneration, generation + 1);
@@ -89,7 +135,7 @@ test('Spotify queue and locks work against an isolated MariaDB instance', { time
         await connection.query('DROP TABLE orders_spotify_requests');
         await db.dbPlaceLegacyOrder(clientId, 'Another', 3);
         const rows = await connection.query('SELECT COUNT(*) AS count FROM orders');
-        assert.equal(Number(rows[0].count), 3);
+        assert.equal(Number(rows[0].count), 6);
     } finally {
         if (connection) await connection.end();
         if (db) await db.dbClose();

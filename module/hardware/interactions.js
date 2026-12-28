@@ -4,11 +4,10 @@ const os = require('node:os');
 const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const hub = require('./deviceHub');
 const auditLog = require('../tools/auditLog');
-const { normalizeOutput, outputTime } = require('./outputActions');
+const { normalizeOutput, outputTime, outputPins } = require('./outputActions');
 const spotifyControl = require('../tools/spotifyControl');
 
 const positive = value => Number.isSafeInteger(value) && value > 0;
-const limit = 100;
 const queueLimit = 20;
 const queueAge = 120000;
 
@@ -62,11 +61,14 @@ function validate(rule) {
                 const { action: operation, value, deviceId } = item.control;
                 const hasValue = ['volume', 'seek', 'shuffle', 'repeat', 'context', 'queue'].includes(operation);
                 if (hasValue && typeof value === 'string' && value.length > 500) throw new Error('invalid-rule');
+                if (operation === 'customer-track' && (value !== undefined || deviceId !== undefined)) throw new Error('invalid-rule');
                 const control = { action: operation, ...(hasValue ? { value } : {}),
                     ...(deviceId === undefined ? {} : { deviceId }) };
-                try { spotifyControl.command(control); } catch (error) {
-                    if (error.code !== 'INVALID_CONTROL') throw error;
-                    throw new Error('invalid-rule');
+                if (operation !== 'customer-track') {
+                    try { spotifyControl.command(control); } catch (error) {
+                        if (error.code !== 'INVALID_CONTROL') throw error;
+                        throw new Error('invalid-rule');
+                    }
                 }
                 if (item.name !== undefined && (typeof item.name !== 'string' || item.name.length > 80)) {
                     throw new Error('invalid-rule');
@@ -93,6 +95,28 @@ function resourcesFor(rule) {
         action.kind === 'device' ? `device:${action.deviceRef}` : 'spotify'))];
 }
 
+function schedulingResources(rule, hardware) {
+    const devices = hardware.list().devices;
+    return [...new Set(groupsFor(rule).flat().flatMap(action => {
+        if (action.kind === 'spotify') return ['spotify'];
+        const base = `device:${action.deviceRef}`;
+        const device = devices.find(item => item.reference === action.deviceRef);
+        if (!device?.firmware?.capabilities?.includes('parallel-outputs')) return [base];
+        return [...outputPins(action.output).map(pin => `${base}:pin:${pin}`),
+            ...(action.output.type === 'analog-rgb' ? [`${base}:analog`] : [])];
+    }))];
+}
+
+function deviceResource(resource) {
+    return /^device:\d+/.exec(resource)?.[0];
+}
+
+function conflicts(first, second) {
+    if (first === second) return true;
+    const device = deviceResource(first);
+    return Boolean(device && device === deviceResource(second) && (first === device || second === device));
+}
+
 function outputsFor(rule) {
     return rule ? groupsFor(rule).flat().filter(action => action.kind === 'device').map(action => action.output) : [];
 }
@@ -102,8 +126,8 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
     let rules = [];
     const waiting = [];
     const running = new Set();
-    const reserved = new Set();
     const stopping = new Set();
+    const physicalStops = new Map();
     const statuses = new Map();
     if (file) {
         try {
@@ -113,7 +137,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
                 throw new Error('Interaction configuration must be private');
             }
             const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-            if (!data || !Array.isArray(data.rules) || data.rules.length > limit) throw new Error('Invalid interaction configuration');
+            if (!data || !Array.isArray(data.rules)) throw new Error('Invalid interaction configuration');
             const ids = new Set();
             rules = data.rules.map(rule => {
                 if (!positive(rule.id) || ids.has(rule.id)) throw new Error('Invalid interaction ID');
@@ -164,7 +188,6 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
         if (resourcesFor(rule).some(resource => resource !== 'spotify' && !devices.has(resource))) throw new Error('missing-device');
         if (id !== undefined && !rules.some(item => item.id === id)) throw new Error('missing-rule');
         if (id === undefined) {
-            if (rules.length >= limit) throw new Error('rule-limit');
             do { id = randomBytes(6).readUIntBE(0, 6) + 1; } while (rules.some(item => item.id === id));
         }
         const next = { id, ...rule };
@@ -199,16 +222,33 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
 
     function stopDevice(job, reference, log) {
         if (job.stops.has(reference)) return job.stops.get(reference);
-        const operation = (async () => {
-            let error;
-            let auditError;
-            try { await hardware.stopOutput(reference); } catch (caught) { error = caught; }
-            if (log) {
-                try { await record(job, '/jobs/interaction-safety-stop', error ? 'failed' : 'succeeded', reference); }
-                catch (caught) { auditError = caught; }
+        const resource = `device:${reference}`;
+        let operation = physicalStops.get(reference);
+        if (!operation) {
+            let settle;
+            operation = new Promise(resolve => { settle = resolve; }).finally(() => {
+                physicalStops.delete(reference);
+                pump();
+            });
+            physicalStops.set(reference, operation);
+            (async () => {
+                let error;
+                let auditError;
+                try { await hardware.stopOutput(reference); } catch (caught) { error = caught; }
+                if (log) {
+                    try { await record(job, '/jobs/interaction-safety-stop', error ? 'failed' : 'succeeded', reference); }
+                    catch (caught) { auditError = caught; }
+                }
+                settle({ error, auditError });
+            })();
+            for (const other of running) {
+                if (other !== job && other.resources.some(item => deviceResource(item) === resource)) {
+                    other.cancelled = true;
+                    other.stops.set(reference, operation);
+                    stopTouched(other);
+                }
             }
-            return { error, auditError };
-        })();
+        }
         job.stops.set(reference, operation);
         return operation;
     }
@@ -227,13 +267,24 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
             await hardware.runOutput(action.deviceRef, action.output);
         } else {
             try {
-                await spotifyControl.execute(action.control, { database: database || require('../database/db'),
-                    service: spotify || require('../tools/spotifyService'), audit,
-                    refresh: true, check: () => check(job) });
+                if (action.control.action === 'customer-track') {
+                    let queued;
+                    try {
+                        queued = await (database || require('../database/db')).dbSpotifyQueueInteraction(job.orderId, job.customerId);
+                    } catch (error) {
+                        console.error('Unable to queue Spotify interaction:', error.code || 'database error');
+                        throw Object.assign(new Error('Spotify queue failed', { cause: error }), { code: 'SPOTIFY_QUEUE_FAILED' });
+                    }
+                    if (!queued) throw new Error('spotify-order-or-playlist-missing');
+                } else {
+                    await spotifyControl.execute(action.control, { database: database || require('../database/db'),
+                        service: spotify || require('../tools/spotifyService'), audit,
+                        refresh: true, check: () => check(job) });
+                }
             } catch (error) {
                 await record(job, '/jobs/interaction-spotify', 'failed');
-                if (!['AUDIT_FAILED', 'SPOTIFY_BUSY', 'VOLUME_LIMIT', 'NOT_CONNECTED', 'TOKEN_EXPIRED'].includes(error.code) &&
-                    error.message !== 'disabled' && error.message !== 'device-stopped') {
+                if (!['AUDIT_FAILED', 'SPOTIFY_BUSY', 'SPOTIFY_QUEUE_FAILED', 'VOLUME_LIMIT', 'NOT_CONNECTED', 'TOKEN_EXPIRED'].includes(error.code) &&
+                    !['disabled', 'device-stopped', 'spotify-order-or-playlist-missing'].includes(error.message)) {
                     throw Object.assign(new Error('Spotify unavailable', { cause: error }), { code: 'SPOTIFY_UNAVAILABLE' });
                 }
                 throw error;
@@ -264,9 +315,10 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
         } catch (error) {
             const known = ['expired', 'disabled', 'device-offline', 'device-busy', 'device-send-failed',
                 'device-timeout', 'device-rejected', 'device-disconnected', 'device-stopped',
-                'device-unsupported', 'invalid-output'];
+                'device-unsupported', 'invalid-output', 'spotify-order-or-playlist-missing'];
             let code = error.code === 'AUDIT_FAILED' ? 'audit-failed' :
                 error.code === 'SPOTIFY_BUSY' ? 'spotify-busy' :
+                error.code === 'SPOTIFY_QUEUE_FAILED' ? 'spotify-queue-failed' :
                 error.code === 'VOLUME_LIMIT' ? 'spotify-volume-limit' :
                     ['NOT_CONNECTED', 'TOKEN_EXPIRED', 'SPOTIFY_UNAVAILABLE'].includes(error.code) ? 'spotify-unavailable' :
                         known.includes(error.message) ? error.message : 'internal-error';
@@ -284,38 +336,52 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
     }
 
     function pump() {
-        const blocked = new Set();
+        const blocked = [];
         for (let index = 0; index < waiting.length;) {
             const job = waiting[index];
-            if (job.resources.some(resource => reserved.has(resource) || stopping.has(resource) || blocked.has(resource))) {
-                job.resources.forEach(resource => blocked.add(resource));
+            job.resources = schedulingResources(job.rule, hardware);
+            const activeResources = [...running].flatMap(item => item.resources);
+            const unavailable = job.resources.some(resource => {
+                const device = deviceResource(resource);
+                if (device && (stopping.has(device) || physicalStops.has(Number(device.slice(7))))) return true;
+                if (blocked.some(item => conflicts(resource, item))) return true;
+                if (resource.endsWith(':analog')) {
+                    return activeResources.filter(item => item === resource).length >= 2 ||
+                        activeResources.some(item => item === device);
+                }
+                return activeResources.some(item => conflicts(resource, item));
+            });
+            if (unavailable) {
+                blocked.push(...job.resources);
                 index++;
                 continue;
             }
             waiting.splice(index, 1);
-            job.resources.forEach(resource => reserved.add(resource));
             running.add(job);
             job.done = runJob(job).catch(() => {
                 setStatus(job, { state: 'failed', error: 'internal-error' });
                 console.error('Interaction queue failed');
             }).finally(() => {
                 running.delete(job);
-                job.resources.forEach(resource => reserved.delete(resource));
                 pump();
             });
         }
     }
 
-    async function enqueue(rule, orderId, manual = false) {
-        const resources = resourcesFor(rule);
-        const job = { rule, orderId, manual, resources, queuedAt: now(), cancelled: false,
+    async function enqueue(rule, orderId, manual = false, customerId) {
+        const resources = schedulingResources(rule, hardware);
+        const job = { rule, orderId, customerId, manual, resources, queuedAt: now(), cancelled: false,
             touched: new Set(), stops: new Map() };
-        if (resources.some(resource => stopping.has(resource))) {
+        if (resources.some(resource => {
+            const device = deviceResource(resource);
+            return device && (stopping.has(device) || physicalStops.has(Number(device.slice(7))));
+        })) {
             setStatus(job, { state: 'failed', error: 'device-stopped' });
             await record(job, '/jobs/interaction-finish', 'failed');
             throw new Error('device-stopping');
         }
-        if (resources.some(resource => waiting.filter(item => item.resources.includes(resource)).length >= queueLimit)) {
+        if (resources.some(resource => waiting.filter(item =>
+            schedulingResources(item.rule, hardware).some(other => conflicts(resource, other))).length >= queueLimit)) {
             statuses.set(rule.id, { state: 'failed', error: 'queue-full' });
             await record(job, '/jobs/interaction-finish', 'failed');
             throw new Error('queue-full');
@@ -333,7 +399,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
                 (rule.filters.customerId !== null && rule.filters.customerId !== event.customerId) ||
                 (rule.filters.productId !== null && !event.productIds.includes(rule.filters.productId))) continue;
             try {
-                await enqueue(rule, event.orderId);
+                await enqueue(rule, event.orderId, false, event.customerId);
             } catch (error) {
                 if (!['queue-full', 'device-stopping'].includes(error.message)) throw error;
                 console.error('Interaction queue unavailable:', error.message);
@@ -349,6 +415,9 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
         testRule: async id => {
             const rule = rules.find(item => item.id === id);
             if (!rule) throw new Error('missing-rule');
+            if (groupsFor(rule).flat().some(action => action.kind === 'spotify' && action.control.action === 'customer-track')) {
+                throw new Error('order-required');
+            }
             await enqueue(rule, undefined, true);
         },
         stop: async reference => {
@@ -358,14 +427,14 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
             const resource = `device:${reference}`;
             if (stopping.has(resource)) throw new Error('device-stopping');
             stopping.add(resource);
-            const cancelled = waiting.filter(job => job.resources.includes(resource));
+            const cancelled = waiting.filter(job => job.resources.some(item => deviceResource(item) === resource));
             for (const job of cancelled) waiting.splice(waiting.indexOf(job), 1);
-            const active = [...running].find(job => job.resources.includes(resource));
+            const active = [...running].filter(job => job.resources.some(item => deviceResource(item) === resource));
             try {
-                if (active) active.cancelled = true;
-                const stopPromise = active ? stopDevice(active, reference, false) :
+                active.forEach(job => { job.cancelled = true; });
+                const stopPromise = active.length ? stopDevice(active[0], reference, false) :
                     Promise.resolve().then(() => hardware.stopOutput(reference)).then(() => ({}), error => ({ error }));
-                if (active) stopTouched(active);
+                active.forEach(stopTouched);
                 const records = Promise.allSettled(cancelled.map(async job => {
                     setStatus(job, { state: 'failed', error: 'device-stopped' });
                     await record(job, '/jobs/interaction-finish', 'failed');
@@ -376,9 +445,10 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
                     throw new Error('audit-failed');
                 }
                 if (stopResult.error) throw stopResult.error;
-                if (active) await active.done;
-                if (active && [...(await Promise.all(active.stops.values()))].some(result => result.auditError)) throw new Error('audit-failed');
-                if (active && [...(await Promise.all(active.stops.values()))].some(result => result.error)) throw new Error('safety-stop-failed');
+                await Promise.all(active.map(job => job.done));
+                const results = (await Promise.all(active.map(job => Promise.all(job.stops.values())))).flat();
+                if (results.some(result => result.auditError)) throw new Error('audit-failed');
+                if (results.some(result => result.error)) throw new Error('safety-stop-failed');
             } finally {
                 stopping.delete(resource);
                 pump();

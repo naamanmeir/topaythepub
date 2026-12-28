@@ -34,7 +34,7 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
             ['color', 'analog-rgb addressable-rgb'], ['fade', 'analog-rgb addressable-rgb'],
             ['mode', 'relay'], ['duration', null], ['repeats', null], ['pause', null],
             ['deviceRef', 'digital-output analog-rgb addressable-rgb relay'], ['pin', 'digital-output analog-rgb addressable-rgb relay'],
-            ['spotifyAction', 'spotify'], ['spotifyDevice', 'spotify'], ['spotifyValue', 'value']
+            ['spotifyAction', 'spotify'], ['spotifyDevice', 'spotify-control'], ['spotifyValue', 'value']
         ].map(([field, types]) => ({
             hidden: false,
             getAttribute: name => name === 'data-output-types' && types !== 'value' ? types : null,
@@ -48,7 +48,7 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
         return row;
     }
     const ids = ['interactions', 'interactionList', 'interactionStatus', 'interactionForm', 'interactionTitle',
-        'interactionName', 'interactionDevice', 'interactionTrigger', 'interactionCustomer', 'interactionProduct', 'interactionEnabled',
+        'interactionName', 'interactionDevice', 'interactionDeviceField', 'interactionTrigger', 'interactionCustomer', 'interactionProduct', 'interactionEnabled',
         'interactionSteps', 'interactionStepTemplate', 'interactionSave', 'interactionNew', 'interactionCancel',
         'interactionAddStep', 'interactionRefresh'];
     const elements = Object.fromEntries(ids.map(id => [id, element()]));
@@ -191,6 +191,29 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
     await elements.interactionForm.handlers.submit({ preventDefault() {} });
     assert.equal(saved, before);
     assert.match(elements.interactionStatus.textContent, /פעם אחת בלבד/);
+
+    elements.interactionNew.handlers.click();
+    elements.interactionName.value = 'Customer song';
+    const customerSong = elements.interactionSteps.children[0];
+    customerSong.querySelector('[name="type"]').value = 'spotify';
+    customerSong.querySelector('[name="type"]').handlers.change();
+    assert.equal(elements.interactionDeviceField.hidden, true);
+    assert.equal(elements.interactionDevice.disabled, true);
+    customerSong.querySelector('[name="spotifyDevice"]').value = 'ignored';
+    customerSong.querySelector('[name="spotifyAction"]').value = 'customer-track';
+    customerSong.querySelector('[name="type"]').handlers.change();
+    assert.equal(customerSong.querySelector('[name="spotifyDevice"]').disabled, true);
+    assert.equal(customerSong.querySelector('[name="spotifyValue"]').disabled, true);
+    await elements.interactionForm.handlers.submit({ preventDefault() {} });
+    assert.equal(saved.rule.enabled, false);
+    assert.deepEqual(saved.rule.groups[0][0].control, { action: 'customer-track' });
+    serverRules = [{ id: 4, ...saved.rule }];
+    await context.window.loadInteractions();
+    assert.equal(elements.interactionList.children[0].children[2].disabled, true);
+    elements.interactionList.children[0].children[1].handlers.click();
+    assert.equal(elements.interactionSteps.children[0].querySelector('[name="spotifyAction"]').value, 'customer-track');
+    await elements.interactionForm.handlers.submit({ preventDefault() {} });
+    assert.deepEqual(saved.rule.groups[0][0].control, { action: 'customer-track' });
 });
 
 test('interaction timing inputs use tenths of a second', () => {

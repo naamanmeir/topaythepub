@@ -322,6 +322,58 @@ test('capability-aware controller receives RGB and relay commands', async () => 
     await hub.deleteAccount('color-1');
 });
 
+test('parallel firmware independently acknowledges outputs and stops or disconnects all pending commands', async () => {
+    await hub.createAccount('parallel-1', '1234');
+    const reference = hub.list().devices.find(device => device.id === 'parallel-1').reference;
+    const ws = open('parallel-1', '1234');
+    const ready = once(ws, 'message');
+    await once(ws, 'open');
+    await ready;
+    ws.send('V2:1.3.0:ESP32:31');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(hub.list().devices.find(device => device.id === 'parallel-1').firmware.capabilities.includes('parallel-outputs'));
+    const step = { pin: 18, activeLevel: 1, duration: 1000, repeats: 1, pause: 0 };
+    async function start(output) {
+        const message = once(ws, 'message');
+        const result = hub.runOutput(reference, output);
+        const id = (await message)[0].toString().split(':')[1];
+        return { result, id };
+    }
+    const first = await start(step);
+    const second = await start({ ...step, pin: 19 });
+    assert.notEqual(first.id, second.id);
+    await assert.rejects(hub.runOutput(reference, step), /device-busy/);
+    await assert.rejects(hub.runOutput(reference, { type: 'analog-rgb', pin: 21, greenPin: 19, bluePin: 22,
+        activeLevel: 1, color: '#ffffff', fade: 0, duration: 1000, repeats: 1, pause: 0 }), /device-busy/);
+    ws.send(`A1:${second.id}:started`);
+    ws.send(`A1:${first.id}:started`);
+    ws.send(`A1:${second.id}:done`);
+    await second.result;
+    ws.send(`A1:${first.id}:done`);
+    await first.result;
+
+    const third = await start(step);
+    const fourth = await start({ ...step, pin: 19 });
+    const thirdStopped = assert.rejects(third.result, /device-stopped/);
+    const fourthStopped = assert.rejects(fourth.result, /device-stopped/);
+    const message = once(ws, 'message');
+    const stopped = hub.stopOutput(reference);
+    await assert.rejects(hub.runOutput(reference, { ...step, pin: 21 }), /device-busy/);
+    const stopId = (await message)[0].toString().split(':')[1];
+    ws.send(`A1:${stopId}:stopped`);
+    await Promise.all([stopped, thirdStopped, fourthStopped]);
+
+    const fifth = await start(step);
+    const sixth = await start({ ...step, pin: 19 });
+    const failures = Promise.all([assert.rejects(fifth.result, /device-disconnected/),
+        assert.rejects(sixth.result, /device-disconnected/)]);
+    const closed = once(ws, 'close');
+    ws.close();
+    await closed;
+    await failures;
+    await hub.deleteAccount('parallel-1');
+});
+
 test('connection metadata write failures are reported and clear after a successful write', async () => {
     const directory = path.join(dir, 'metadata-store');
     const savedDirectory = path.join(dir, 'metadata-store-saved');

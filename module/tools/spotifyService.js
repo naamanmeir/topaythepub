@@ -71,7 +71,7 @@ function createSpotifyService({ directory = defaultDirectory, env = process.env 
 
     async function configure({ clientId, redirectUri, clientSecret = '', removeClientSecret = false } = {}) {
         if (env.APP_PORT_ROLE === 'agent') throw Object.assign(new Error('Spotify is disabled on the agent port'), { code: 'NOT_CONFIGURED' });
-        if (typeof clientId !== 'string' || !/^[a-zA-Z0-9]{1,128}$/.test(clientId) ||
+        if (typeof clientId !== 'string' || !/^[a-zA-Z0-9]{32}$/.test(clientId) ||
             typeof redirectUri !== 'string' || redirectUri.length > 2048 ||
             typeof clientSecret !== 'string' || (clientSecret && !/^[a-zA-Z0-9]{1,256}$/.test(clientSecret)) ||
             typeof removeClientSecret !== 'boolean' || (clientSecret && removeClientSecret)) {

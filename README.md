@@ -40,8 +40,10 @@ In **אינטראקציות > אינטראקציות לבקרים ולספוטי
 sequences after successful kiosk or personal-app orders, optionally filtering
 by customer and product ID. Actions include digital outputs, three-channel RGB,
 whole-strip WS2812 color, relay control and Spotify playback. Actions can target
-different controllers and run sequentially or in parallel groups. RGB actions support fades; relay
-actions may be timed or latched. Firmware 1.2.0 is required for the new actions.
+different controllers and run sequentially or in parallel groups. Separate
+Spotify and hardware rules can run independently. Firmware 1.3.0 enables
+parallel outputs on different pins of one controller; older firmware serializes
+them. RGB actions support fades; relay actions may be timed or latched.
 Speaker playback is a placeholder, not yet implemented. See the
 [hardware guide](hardware/README.md#digital-output-interactions) before wiring.
 
@@ -110,12 +112,13 @@ validating the certificate; private CAs require configuration. For setup and fir
 ## Spotify playback controls
 
 For private, personal use, create a Spotify developer application. Open
-**Management > התקנים חיצוניים > Spotify**, enter its Client ID and the
+**Management > אינטראקציות > הגדרות ומצב Spotify**, enter its Client ID and the
 callback URL, and save. The Client Secret is optional: when provided the server
 uses Spotify's Authorization Code flow; otherwise it uses PKCE. The secret is
 never displayed after saving. Leave its field blank to keep it, or select
 removal to return to PKCE. When changing Client ID, replace or remove the
-existing secret. Use `https://YOUR-HOST/manage/spotify/callback`, or
+existing secret. The Client ID must be Spotify's 32-character alphanumeric
+Client ID, not a dashboard API key or shorter identifier. Use `https://YOUR-HOST/manage/spotify/callback`, or
 `http://127.0.0.1:PORT/manage/spotify/callback` for local use. Register the
 exact same callback URL in the Spotify developer dashboard. Access the
 manager over HTTPS through a reverse proxy on the same host, or directly
@@ -131,12 +134,30 @@ Invalid environment settings no longer stop the app; correct them in the
 panel. Disconnect a connected account before changing its connection settings;
 disconnecting also removes playlist assignments and request history.
 
-Link your Spotify Premium account. Playback controls and order automation are under
-**Management > אינטראקציות > פעולות ותגובות Spotify**. If it was linked before playlist support was
+Link your Spotify Premium account. If it was linked before playlist support was
 added, link it again to grant playlist access. Select an available Spotify
 Connect device, enter a normal playlist, set the volume limit, and save the
-settings. Enable **נגן שיר מהזמנה** to opt in to order-triggered songs. Spotify
-may not support every control on every device.
+settings. Spotify may not support every control on every device.
+
+Playback actions are configured only through interactions. Under
+**אינטראקציות לבקרים ולספוטיפיי**, add an interaction,
+select **הזמנה מוצלחת**, optionally set customer and product filters, and add a
+**ספוטיפיי** action with **שיר אקראי מהפלייליסט המועדף של המזמין**. Enable and
+save the interaction. No rule is created automatically. The configured Spotify
+device must already be playing and a normal fallback playlist must be saved.
+The customer must have a playlist saved; otherwise the interaction reports a
+failure. Testing this action requires a real eligible order; the manager's
+manual test button cannot supply an ordering customer. Each order produces at
+most one music request, even if multiple rules match. The former automatic
+order-song option and direct manager playback controls have been removed.
+Pending requests from the former option are cancelled during startup; requests
+already playing are allowed to finish recovery.
+
+The interaction action finishes when it queues the request, not when the song
+finishes; later interaction steps do not wait for playback or restoration. The
+interaction job is in memory until it queues the durable Spotify request, so a
+restart before that point can lose it. Disabling a rule does not cancel a
+request already queued. See the recent Spotify requests for playback outcomes.
 
 Customers can save or remove a playlist link on their kiosk or personal
 account page; a manager can also assign one by customer ID. Playlist contents
@@ -144,23 +165,26 @@ must be accessible to, and under Spotify's current restrictions owned by, the
 single connected home account. Other customers do not connect their Spotify
 accounts. Personal mode and kiosk customer selection do not verify identity.
 
-An eligible saved order queues one random playable track. Requests are handled
-one at a time; the configured device must already be playing. The app attempts
-to restore the previous playlist or album and position after the track, or the
-configured normal playlist if the previous context was not a playlist or album.
+An eligible matching interaction queues one random playable track. Requests
+are handled one at a time; the configured device must already be playing.
+The worker waits for the current song to finish, then starts the requested
+song and attempts to restore the playback that followed the original song, or
+the configured normal playlist if the previous context was not a playlist or
+album. Polling means the transition may take a few seconds. Pauses, skips,
+seeks, device changes or a missed transition can cancel the request.
 Spotify does not provide exact queue restoration or reliable notifications for
 every manual change, so restoration is best effort; manual playback changes
 detected during an interruption cancel it. A transition can take a few
 seconds. Playback and queue failures never undo an order; a database failure
 while saving a music request is reported in server logs and that request may
-be lost. Pending requests expire after 30 minutes. The manager page lists
-recent outcomes and allows safe failures to be retried; uncertain playback
-outcomes are not automatically repeated.
+be lost. Pending and waiting requests expire after 30 minutes. The manager
+page lists recent outcomes; uncertain playback outcomes are not automatically
+repeated.
 
 Back up the orders database and its `_spotify_settings`, `_spotify_playlists`
 and `_spotify_requests` tables together. Disconnecting Spotify deletes the
-local token, saved playlist assignments and request history and disables the
-automation. Access can also be revoked in Spotify account settings. The
+local token, saved playlist assignments and request history. Access can also
+be revoked in Spotify account settings. The
 agent-port instance cannot connect to Spotify or run the Spotify worker.
 
 ## Install on a phone

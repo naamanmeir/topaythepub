@@ -113,6 +113,145 @@ test('waiting jobs are bounded and expire before execution', async t => {
     assert.equal(entries.filter(entry => entry.outcome === 'failed').length, 21);
 });
 
+test('more than 100 saved rules survive reload', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'rules.json');
+    const hardware = { list: () => ({ devices: [{ reference: 7 }] }) };
+    const engine = createInteractions({ file, hardware });
+    for (let i = 0; i < 101; i++) engine.upsert({ ...rule(), name: `Rule ${i}` });
+    assert.equal(createInteractions({ file, hardware }).list().rules.length, 101);
+});
+
+test('independent Spotify-only and hardware rules run concurrently', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    let releaseHardware;
+    let releaseSpotify;
+    const calls = [];
+    const hardware = { list: () => ({ devices: [{ reference: 7 }] }),
+        runOutput: () => { calls.push('hardware'); return new Promise(resolve => { releaseHardware = resolve; }); } };
+    const database = { dbSpotifyQueueInteraction: () => {
+        calls.push('spotify'); return new Promise(resolve => { releaseSpotify = resolve; });
+    } };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware, database,
+        audit: { recordAction: async () => {} } });
+    engine.upsert({ ...rule(), steps: [rule().steps[0]] });
+    engine.upsert({ ...rule(), name: 'Spotify', groups: [[{ kind: 'spotify', control: { action: 'customer-track' } }]] });
+    await engine.triggerOrder({ orderId: 1, customerId: 3, productIds: [5] });
+    await tick();
+    assert.deepEqual(new Set(calls), new Set(['hardware', 'spotify']));
+    releaseHardware();
+    releaseSpotify(true);
+    await tick();
+});
+
+test('parallel-capable controllers serialize shared pins and limit analog RGB capacity', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const calls = [];
+    const releases = new Map();
+    const hardware = {
+        list: () => ({ devices: [{ reference: 7, firmware: { capabilities: ['parallel-outputs'] } }] }),
+        runOutput: (ref, output) => { calls.push(output.pin); return new Promise(resolve => releases.set(output.pin, resolve)); }
+    };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware, audit: { recordAction: async () => {} } });
+    const rgb = (pin, greenPin, bluePin) => ({ type: 'analog-rgb', pin, greenPin, bluePin, activeLevel: 1,
+        color: '#ff0000', fade: 0, duration: 1000, repeats: 1, pause: 0 });
+    const saved = [
+        rgb(18, 19, 21), rgb(22, 23, 25), rgb(26, 27, 32),
+        { ...rule().steps[1], pin: 19 }, { ...rule().steps[1], pin: 33 }
+    ].map((output, i) => engine.upsert({ ...rule(), name: `Rule ${i}`, steps: [output] }));
+    for (const item of saved) await engine.testRule(item.id);
+    await tick();
+    assert.deepEqual(calls, [18, 22, 33]);
+    releases.get(18)();
+    await tick();
+    assert.deepEqual(calls, [18, 22, 33, 26, 19]);
+    for (const pin of [22, 33, 26, 19]) releases.get(pin)();
+    await tick();
+});
+
+test('capability downgrade serializes waiting jobs against previously reserved pins', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    let capabilities = ['parallel-outputs'];
+    const calls = [];
+    const releases = [];
+    const hardware = {
+        list: () => ({ devices: [{ reference: 7, firmware: { capabilities } }] }),
+        runOutput: (ref, output) => { calls.push(output.pin); return new Promise(resolve => releases.push(resolve)); }
+    };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware, audit: { recordAction: async () => {} } });
+    const first = engine.upsert({ ...rule(), steps: [rule().steps[0]] });
+    const second = engine.upsert({ ...rule(), name: 'Other', steps: [rule().steps[1]] });
+    await engine.testRule(first.id);
+    await tick();
+    capabilities = [];
+    await engine.testRule(second.id);
+    await tick();
+    assert.deepEqual(calls, [18]);
+    releases.shift()();
+    await tick();
+    assert.deepEqual(calls, [18, 19]);
+    releases.shift()();
+    await tick();
+});
+
+test('controller stop cancels every parallel output and queued job with one physical stop', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    t.mock.method(console, 'error', () => {});
+    const pending = [];
+    let stops = 0;
+    const hardware = {
+        list: () => ({ devices: [{ reference: 7, firmware: { capabilities: ['stop', 'parallel-outputs'] } }] }),
+        runOutput: () => new Promise((resolve, reject) => pending.push(reject)),
+        stopOutput: async () => { stops++; pending.forEach(reject => reject(new Error('device-stopped'))); }
+    };
+    const entries = [];
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware,
+        audit: { recordAction: async entry => entries.push(entry) } });
+    const first = engine.upsert({ ...rule(), steps: [rule().steps[0]] });
+    const second = engine.upsert({ ...rule(), name: 'Other', steps: [rule().steps[1]] });
+    await engine.testRule(first.id);
+    await engine.testRule(second.id);
+    await engine.testRule(first.id);
+    await tick();
+    assert.equal(pending.length, 2);
+    await engine.stop(7);
+    assert.equal(stops, 1);
+    assert.equal(engine.list().rules.find(item => item.id === first.id).queued, 0);
+    assert.equal(entries.filter(entry => entry.action === '/jobs/interaction-finish' && entry.outcome === 'failed').length, 3);
+});
+
+test('a safety stop also cancels parallel jobs on the same controller', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    t.mock.method(console, 'error', () => {});
+    const pending = new Map();
+    const entries = [];
+    let stops = 0;
+    const hardware = {
+        list: () => ({ devices: [{ reference: 7, firmware: { capabilities: ['stop', 'parallel-outputs'] } }] }),
+        runOutput: (ref, output) => new Promise((resolve, reject) => pending.set(output.pin, reject)),
+        stopOutput: async () => { stops++; for (const reject of pending.values()) reject(new Error('device-stopped')); }
+    };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware,
+        audit: { recordAction: async entry => entries.push(entry) } });
+    const first = engine.upsert({ ...rule(), steps: [rule().steps[0]] });
+    const second = engine.upsert({ ...rule(), name: 'Other', steps: [rule().steps[1]] });
+    await engine.testRule(first.id);
+    await engine.testRule(second.id);
+    await tick();
+    pending.get(18)(new Error('device-rejected'));
+    await tick();
+    assert.equal(stops, 1);
+    assert.equal(engine.list().rules.find(item => item.id === first.id).status.error, 'device-rejected');
+    assert.equal(engine.list().rules.find(item => item.id === second.id).status.error, 'device-stopped');
+    assert.equal(entries.filter(entry => entry.action === '/jobs/interaction-safety-stop').length, 1);
+});
+
 test('a manager can test a disabled rule without enabling its order trigger', async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -130,6 +269,63 @@ test('a manager can test a disabled rule without enabling its order trigger', as
     assert.equal(runs, 2);
     assert.equal(entries.filter(entry => entry.outcome === 'succeeded').length, 2);
     assert.equal(entries[0].orderId, undefined);
+});
+
+test('customer playlist action queues only matching orders, requires an order for testing, and audits failures', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    t.mock.method(console, 'error', () => {});
+    const file = path.join(dir, 'rules.json');
+    const entries = [];
+    const calls = [];
+    let result = true;
+    let failAudit = false;
+    const database = { dbSpotifyQueueInteraction: async (...args) => {
+        calls.push(args);
+        if (result instanceof Error) throw result;
+        return result;
+    } };
+    const hardware = { list: () => ({ devices: [] }) };
+    const audit = { recordAction: async entry => {
+        if (failAudit && entry.action === '/jobs/interaction-spotify') throw new Error('audit unavailable');
+        entries.push(entry);
+    } };
+    const engine = createInteractions({ file, hardware, database, audit });
+    const input = { ...rule(), groups: [[{ kind: 'spotify', control: { action: 'customer-track' } }]] };
+    assert.deepEqual(engine.list().rules, []);
+    const saved = engine.upsert(input);
+    assert.deepEqual(createInteractions({ file, hardware, database, audit }).list().rules[0].groups, saved.groups);
+    assert.throws(() => engine.upsert({ ...input, groups: [[{
+        kind: 'spotify', control: { action: 'customer-track', deviceId: 'other' }
+    }]] }), /invalid-rule/);
+    await assert.rejects(engine.testRule(saved.id), /order-required/);
+    await engine.triggerOrder({ orderId: 1, customerId: 4, productIds: [5] });
+    await engine.triggerOrder({ orderId: 2, customerId: 3, productIds: [6] });
+    assert.deepEqual(calls, []);
+    await engine.triggerOrder({ orderId: 3, customerId: 3, productIds: [5] });
+    await tick();
+    assert.deepEqual(calls, [[3, 3]]);
+    assert.ok(entries.some(entry => entry.action === '/jobs/interaction-spotify' &&
+        entry.orderId === 3 && entry.outcome === 'succeeded'));
+    result = false;
+    await engine.triggerOrder({ orderId: 4, customerId: 3, productIds: [5] });
+    await tick();
+    assert.equal(engine.list().rules[0].status.error, 'spotify-order-or-playlist-missing');
+    result = new Error('database unavailable');
+    await engine.triggerOrder({ orderId: 5, customerId: 3, productIds: [5] });
+    await tick();
+    assert.equal(engine.list().rules[0].status.error, 'spotify-queue-failed');
+    assert.ok(entries.some(entry => entry.action === '/jobs/interaction-spotify' &&
+        entry.orderId === 5 && entry.outcome === 'failed'));
+    result = true;
+    failAudit = true;
+    await engine.triggerOrder({ orderId: 6, customerId: 3, productIds: [5] });
+    await tick();
+    assert.equal(engine.list().rules[0].status.error, 'audit-failed');
+    engine.upsert({ ...input, enabled: false }, saved.id);
+    await engine.triggerOrder({ orderId: 7, customerId: 3, productIds: [5] });
+    await tick();
+    assert.equal(calls.length, 4);
 });
 
 test('RGB and relay actions persist, validate and dispatch in order', async t => {
@@ -539,6 +735,13 @@ test('interaction routes require managers and audit changes without rule data', 
     assert.equal((await testRule(50, 'https://other.example')).status, 403);
     assert.equal((await testRule(50, base)).status, 202);
     await tick();
+    const customerRule = engine.upsert({ ...rule(), groups: [[{ kind: 'spotify', control: { action: 'customer-track' } }]] });
+    const customerTest = await fetch(`${base}/manage/interactions/test`, {
+        method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'x-class': '50' },
+        body: JSON.stringify({ id: customerRule.id })
+    });
+    assert.equal(customerTest.status, 409);
+    assert.equal((await customerTest.json()).error, 'order-required');
     const stop = level => fetch(`${base}/manage/interactions/stop`, {
         method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'x-class': String(level) },
         body: JSON.stringify({ id: 7 })
@@ -548,6 +751,7 @@ test('interaction routes require managers and audit changes without rule data', 
     const entries = (await audit.list()).entries;
     assert.ok(entries.some(entry => entry.action === '/manage/interactions/save' && entry.outcome === 'succeeded'));
     assert.ok(entries.some(entry => entry.action === '/manage/interactions/test' && entry.outcome === 'succeeded'));
+    assert.ok(entries.some(entry => entry.action === '/manage/interactions/test' && entry.outcome === 'failed'));
     assert.ok(entries.some(entry => entry.action === '/manage/interactions/stop' &&
         entry.subjectId === 7 && entry.outcome === 'succeeded'));
     assert.doesNotMatch(JSON.stringify(entries), /Light/);

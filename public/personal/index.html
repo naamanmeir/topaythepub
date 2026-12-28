@@ -99,23 +99,19 @@
         <div class="userInfoChip"><span data-text="accountId"></span><b id="accountId"></b></div>
       </div>
       <form id="nicknameForm" class="userInfoChangeNickDiv">
-        <label for="nickname" data-text="nickname"></label>
         <div class="userInfoNickRow">
+          <label for="nickname" data-text="nickname"></label>
           <input id="nickname" class="userInfoChangeNickText" maxlength="30" required>
           <button class="userInfoChangeNickButton" type="submit" data-text="save"></button>
         </div>
       </form>
-      <p id="accountStatus" role="status" aria-live="polite"></p>
-      <details id="spotifyPlaylistDetails">
-        <summary data-text="spotifyPlaylist"></summary>
-        <p data-text="spotifyPlaylistHelp"></p>
-        <form id="spotifyPlaylistForm">
-          <label for="spotifyPlaylistInput" data-text="spotifyPlaylist"></label>
-          <input id="spotifyPlaylistInput" type="text" maxlength="500" autocomplete="off">
-          <button type="submit" data-text="save"></button>
-        </form>
-        <p id="spotifyPlaylistStatus" role="status" aria-live="polite"></p>
-      </details>
+      <p id="accountStatus" class="userInfoFieldStatus" role="status" aria-live="polite"></p>
+      <form id="spotifyPlaylistForm" class="userInfoNickRow">
+        <label for="spotifyPlaylistInput" data-text="spotifyPlaylist"></label>
+        <input id="spotifyPlaylistInput" class="userInfoChangeNickText" type="text" maxlength="500" autocomplete="off" dir="ltr" disabled>
+        <button id="spotifyPlaylistSave" class="userInfoChangeNickButton" type="submit" data-text="spotifyApply" disabled></button>
+      </form>
+      <p id="spotifyPlaylistStatus" class="userInfoFieldStatus" role="status" aria-live="polite"></p>
       <div class="userInfoTableDiv">
         <table class="userInfoTable"><thead><tr>
           <th data-text="orderSign"></th><th data-text="orderAmount"></th><th data-text="orderDetails"></th><th data-text="orderDate"></th><th data-text="orderId"></th>
