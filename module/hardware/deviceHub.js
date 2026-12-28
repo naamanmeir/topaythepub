@@ -211,7 +211,8 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
             pins = outputPins(output);
             command = outputCommand(output, id);
         } catch (error) { return Promise.reject(error); }
-        const required = { R1: 'analog-rgb', N1: 'addressable-rgb', L1: 'relay' }[command.frame.slice(0, 2)];
+        const required = { R1: 'analog-rgb', N1: 'addressable-rgb', L1: 'relay',
+            C1: 'persistent-rgb', W1: 'persistent-rgb', X1: 'persistent-rgb' }[command.frame.slice(0, 2)];
         if (required && !device.firmware?.capabilities.includes(required)) {
             return Promise.reject(new Error('device-unsupported'));
         }
@@ -417,8 +418,8 @@ function createDeviceHub({ configPath, heartbeatMs = 20000, allowMissing = false
                 if (version && device.socket === ws && !device.firmware) {
                     const flags = version[1] === '2' && version[4] !== undefined ? Number(version[4]) :
                         version[1] === '1' && version[4] === undefined ? (version[2] === '1.1.0' ? 1 : 0) : -1;
-                    if (flags >= 0 && flags <= 31) {
-                        const capabilities = ['stop', 'analog-rgb', 'addressable-rgb', 'relay', 'parallel-outputs']
+                    if (flags >= 0 && flags <= 63) {
+                        const capabilities = ['stop', 'analog-rgb', 'addressable-rgb', 'relay', 'parallel-outputs', 'persistent-rgb']
                             .filter((_, bit) => flags & (1 << bit));
                         device.firmware = { version: version[2], board: version[3], capabilities };
                         return;

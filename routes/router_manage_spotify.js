@@ -4,8 +4,10 @@ const sessionClass = require('../module/session/sessionClass');
 const spotify = require('../module/tools/spotifyService');
 const db = require('../module/database/db');
 const playlists = require('../module/tools/spotifyPlaylists');
+const spotifyControl = require('../module/tools/spotifyControl');
+const auditLog = require('../module/tools/auditLog');
 
-function createRouter(service = spotify, database = db) {
+function createRouter(service = spotify, database = db, audit = auditLog) {
     const router = express.Router();
     router.use((req, res, next) => {
         res.set('Cache-Control', 'no-store');
@@ -103,6 +105,15 @@ function createRouter(service = spotify, database = db) {
     router.get('/queue', wrap(async (req, res) => res.json(await service.request('/me/player/queue'))));
     router.get('/settings', wrap(async (req, res) => res.json(await database.dbSpotifySettings())));
     router.get('/requests', wrap(async (req, res) => res.json(await database.dbSpotifyRecentRequests())));
+    router.post('/test-playback', wrap(async (req, res) => {
+        const { action, deviceId } = req.body || {};
+        if (!['play', 'pause', 'next', 'previous'].includes(action)) {
+            return res.status(400).json({ error: 'invalid_control' });
+        }
+        await spotifyControl.execute({ action, ...(deviceId === '' || deviceId === undefined ? {} : { deviceId }) },
+            { database, service, audit, refresh: true });
+        return res.json({ ok: true });
+    }));
     router.post('/settings', wrap(async (req, res) => {
         const { deviceId, normalPlaylist, maxVolume } = req.body || {};
         const playlist = normalPlaylist === '' || normalPlaylist === null ? null : playlists.playlistId(normalPlaylist);
@@ -136,10 +147,26 @@ function createRouter(service = spotify, database = db) {
     router.use((error, req, res, next) => {
         if (res.headersSent) return next(error);
         console.error('Spotify operation failed', error.code || error.status || '');
-        const status = error.code === 'NOT_CONFIGURED' ? 503 : error.code === 'INVALID_CONFIG' ? 400 :
+        if (req.path === '/test-playback') {
+            if (Number.isInteger(error.spotifyStatus) && error.spotifyStatus >= 400 && error.spotifyStatus <= 599) {
+                return res.status(502).json({ error: 'spotify_api_error', spotifyStatus: error.spotifyStatus });
+            }
+            if (error.code === 'SPOTIFY_NETWORK_ERROR') {
+                return res.status(502).json({ error: 'spotify_unreachable' });
+            }
+            if (!['INVALID_CONTROL', 'SPOTIFY_BUSY', 'AUDIT_FAILED', 'NOT_CONNECTED',
+                'NOT_CONFIGURED', 'TOKEN_EXPIRED'].includes(error.code)) {
+                return res.status(500).json({ error: 'playback_test_failed' });
+            }
+        }
+        const status = error.code === 'INVALID_CONTROL' ? 400 : error.code === 'SPOTIFY_BUSY' ? 409 :
+            error.code === 'AUDIT_FAILED' ? 500 : error.code === 'NOT_CONNECTED' ? 409 :
+            error.code === 'NOT_CONFIGURED' ? 503 : error.code === 'INVALID_CONFIG' ? 400 :
             error.code === 'CONNECTED' ? 409 : error.code === 'TOKEN_EXPIRED' ? 401 :
             error.code === 'VOLUME_LIMIT' ? 400 : 502;
-        return res.status(status).json({ error: error.code === 'NOT_CONFIGURED' ? 'not_configured' :
+        return res.status(status).json({ error: error.code === 'INVALID_CONTROL' ? 'invalid_control' :
+            error.code === 'SPOTIFY_BUSY' ? 'spotify_busy' : error.code === 'AUDIT_FAILED' ? 'audit_failed' :
+            error.code === 'NOT_CONNECTED' ? 'not_connected' : error.code === 'NOT_CONFIGURED' ? 'not_configured' :
             error.code === 'TOKEN_EXPIRED' ? 'spotify_token_expired' :
             error.code === 'VOLUME_LIMIT' ? 'volume_limit' : error.code === 'INVALID_CONFIG' ? 'invalid_config' :
             error.code === 'CONNECTED' ? 'spotify_connected' : 'spotify_unavailable' });

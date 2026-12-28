@@ -6,10 +6,16 @@ function normalizeOutput(step) {
         throw new Error('invalid-output');
     }
     const type = step.type === undefined ? 'digital-output' : step.type;
+    if (['analog-rgb', 'addressable-rgb'].includes(type) && step.mode === 'set') {
+        const checked = normalizeOutput({ ...step, mode: undefined, duration: 1000, repeats: 1, pause: 0, fade: 0 });
+        const { duration, repeats, pause, fade, ...output } = checked;
+        return { ...output, mode: 'set' };
+    }
     const name = step.name?.trim();
     const prefix = { ...(name ? { name } : {}), type };
     if (!pins.has(step.pin)) throw new Error('invalid-output');
     const singlePin = { ...prefix, pin: step.pin };
+    if (type === 'rgb-release') return singlePin;
     if (type === 'relay' && ['on', 'off'].includes(step.mode)) {
         if (![0, 1].includes(step.activeLevel)) throw new Error('invalid-output');
         return { ...singlePin, activeLevel: step.activeLevel, mode: step.mode };
@@ -63,7 +69,16 @@ function outputCommand(step, id) {
     if (output.type === 'relay') {
         return { frame: ['L1', id, output.pin, output.activeLevel, Number(output.mode === 'on')].join(':'), duration: 0 };
     }
+    if (output.type === 'rgb-release') {
+        return { frame: ['X1', id, output.pin].join(':'), duration: 0 };
+    }
     const color = [1, 3, 5].map(index => parseInt(output.color.slice(index, index + 2), 16));
+    if (output.mode === 'set') {
+        const params = output.type === 'analog-rgb' ?
+            ['C1', id, output.pin, output.greenPin, output.bluePin, output.activeLevel, ...color] :
+            ['W1', id, output.pin, output.ledCount, ...color];
+        return { frame: params.join(':'), duration: 0 };
+    }
     const params = output.type === 'analog-rgb' ?
         ['R1', id, output.pin, output.greenPin, output.bluePin, output.activeLevel, ...color] :
         ['N1', id, output.pin, output.ledCount, ...color];

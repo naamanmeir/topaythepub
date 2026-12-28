@@ -24,6 +24,7 @@ function setup() {
     let timerId = 0;
     let copy;
     const context = {
+        window: {},
         document: { getElementById: get, createElement: element },
         location: { origin: 'https://pub.example' },
         navigator: { clipboard: { writeText: async text => { copy = text; } } },
@@ -37,6 +38,7 @@ function setup() {
             return new Promise(resolve => requests.push({ url, body: JSON.parse(options.body), resolve }));
         }
     };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/customer-picker.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/personal-manage.js'), 'utf8'), context);
     return {
         get, requests,

@@ -15,6 +15,10 @@ let sessions = {};
 let conflict = false;
 let productEvent;
 let soundEvent;
+const interactionEvents = [];
+const interactionsPath = require.resolve('../module/hardware/interactions');
+require.cache[interactionsPath] = { id: interactionsPath, filename: interactionsPath, loaded: true,
+    exports: { triggerEvent: async (type, event) => { interactionEvents.push({ type, event }); } } };
 const eventsPath = require.resolve('../routes/router_client_events');
 require.cache[eventsPath] = { id: eventsPath, filename: eventsPath, loaded: true,
     exports: {
@@ -98,6 +102,15 @@ test('only managers can read and modify valid personal settings', async () => {
     assert.equal(settings.orderingEnabled, false);
 });
 
+test('manager customer lookup returns only the selected customer name', async () => {
+    assert.equal((await get('customers/1')).status, 403);
+    const response = await get('customers/1', '50');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { id: 1, name: 'Alice' });
+    assert.equal((await get('customers/0', '50')).status, 400);
+    assert.equal((await get('customers/2', '50')).status, 404);
+});
+
 test('existing color settings migrate without losing custom choices', () => {
     const { normalize } = require('../module/tools/personalSettings');
     const { useCustomColors, ...legacy } = defaults;
@@ -141,6 +154,7 @@ test('managers can manage customer product choices, invitations, messages and se
     assert.deepEqual(inviteHash, [1, crypto.createHash('sha256').update(token).digest('hex'), 24]);
     assert.equal((await post('message', { clientId: 1, message: ' hello ' })).status, 200);
     assert.deepEqual(saved, [1, 'hello']);
+    assert.deepEqual(interactionEvents.at(-1), { type: 'manager_personal', event: { customerId: 1, text: 'hello' } });
     assert.deepEqual(productEvent, ['messagesChanged', 1]);
     assert.deepEqual(soundEvent.event, { type: 'sound', cue: 'messageReceived' });
     assert.equal(soundEvent.filter({ personal: true, customerId: 1 }), true);

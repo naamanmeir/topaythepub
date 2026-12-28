@@ -286,7 +286,7 @@ p {
 .row {
     display: flex;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     width: 100%;
 }
 
@@ -1325,7 +1325,36 @@ p {
 
 #userSpotifyForm,
 #spotifyPlaylistForm {
+    flex-wrap: wrap;
     margin-bottom: 0.75rem;
+}
+
+#userSpotifyInput,
+#spotifyPlaylistInput {
+    flex: 1 1 16rem;
+}
+
+#userSpotifyPreference,
+#spotifyPreference {
+    min-width: 0;
+    flex: 0 0 auto;
+    max-width: 6rem;
+    width: auto;
+}
+
+@media screen and (max-width: 500px) {
+    #userSpotifyForm, #spotifyPlaylistForm { gap: 0.3rem; }
+    #userSpotifyForm label[for="userSpotifyInput"],
+    #spotifyPlaylistForm label[for="spotifyPlaylistInput"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    #userSpotifyForm .userInfoChangeNickButton,
+    #spotifyPlaylistForm .userInfoChangeNickButton { padding: 0 0.5rem; }
 }
 
 .userInfoFieldStatus {
@@ -1779,3 +1808,12 @@ p {
 body.scroll-display-off .display {
     display: none;
 }
+.rgbPickerToggle, .rgbPickerActions button { min-height: 44px; padding: 8px 18px; }
+.rgbPickerPanel { padding: 12px; margin: 8px 0; border-radius: 12px; background: rgba(0, 0, 0, .18); }
+.rgbPickerPanel[hidden] { display: none; }
+.rgbPickerPalette, .rgbPickerActions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.rgbPickerSwatch { width: 44px; height: 44px; border: 2px solid #fff; border-radius: 50%; }
+.rgbPickerPreview { min-height: 44px; border-radius: 8px; text-align: center; color: white; text-shadow: 0 1px 3px black, 0 0 4px black; }
+.rgbPickerSlider { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.rgbPickerSlider input { flex: 1; min-height: 36px; }
+.rgbPickerSlider output { width: 3em; text-align: end; }

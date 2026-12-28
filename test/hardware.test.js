@@ -322,6 +322,48 @@ test('capability-aware controller receives RGB and relay commands', async () => 
     await hub.deleteAccount('color-1');
 });
 
+test('persistent RGB commands require firmware support and encode both strip types', async () => {
+    await hub.createAccount('persistent-rgb', '1234');
+    const reference = hub.list().devices.find(device => device.id === 'persistent-rgb').reference;
+    const ws = open('persistent-rgb', '1234');
+    const ready = once(ws, 'message');
+    await once(ws, 'open');
+    await ready;
+    ws.send('V2:1.3.0:ESP32:31');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const analog = { type: 'analog-rgb', mode: 'set', pin: 18, greenPin: 19, bluePin: 21, activeLevel: 1, color: '#ff8000' };
+    await assert.rejects(hub.runOutput(reference, analog), /device-unsupported/);
+    const closed = once(ws, 'close');
+    ws.close();
+    await closed;
+    const updated = open('persistent-rgb', '1234');
+    const updatedReady = once(updated, 'message');
+    await once(updated, 'open');
+    await updatedReady;
+    updated.send('V2:1.4.0:ESP32:63');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(hub.list().devices.find(device => device.id === 'persistent-rgb').firmware.capabilities.includes('persistent-rgb'));
+    const cases = [
+        [analog, ['C1', '18', '19', '21', '1', '255', '128', '0']],
+        [{ type: 'addressable-rgb', mode: 'set', pin: 23, ledCount: 30, color: '#0000ff' },
+            ['W1', '23', '30', '0', '0', '255']],
+        [{ type: 'rgb-release', pin: 23 }, ['X1', '23']]
+    ];
+    for (const [step, expected] of cases) {
+        const message = once(updated, 'message');
+        const action = hub.runOutput(reference, step);
+        const frame = (await message)[0].toString().split(':');
+        assert.deepEqual([frame[0], ...frame.slice(2)], expected);
+        updated.send(`A1:${frame[1]}:started`);
+        updated.send(`A1:${frame[1]}:done`);
+        await action;
+    }
+    const updatedClosed = once(updated, 'close');
+    updated.close();
+    await updatedClosed;
+    await hub.deleteAccount('persistent-rgb');
+});
+
 test('parallel firmware independently acknowledges outputs and stops or disconnects all pending commands', async () => {
     await hub.createAccount('parallel-1', '1234');
     const reference = hub.list().devices.find(device => device.id === 'parallel-1').reference;

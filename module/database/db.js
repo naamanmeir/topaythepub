@@ -369,6 +369,8 @@ const schemaSteps = [
     { name: "Spotify customer playlist timestamps", run: () => pool.query(`ALTER TABLE ${quoteTable(tableSpotifyPlaylists)}
         ADD COLUMN IF NOT EXISTS updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         ADD COLUMN IF NOT EXISTS last_validated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP`) },
+    { name: "Spotify customer playback preference", run: () => pool.query(`ALTER TABLE ${quoteTable(tableSpotifyPlaylists)}
+        ADD COLUMN IF NOT EXISTS playback_preference VARCHAR(16) NOT NULL DEFAULT 'share'`) },
     { name: "Spotify order requests", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tableSpotifyRequests)} (
         order_id BIGINT NOT NULL PRIMARY KEY, client_id INT NOT NULL, playlist_id CHAR(22) NOT NULL,
         request_source VARCHAR(16) NOT NULL DEFAULT 'automatic',
@@ -387,6 +389,18 @@ const schemaSteps = [
         ADD COLUMN IF NOT EXISTS auth_generation INT UNSIGNED NOT NULL DEFAULT 0`) },
     { name: "Spotify request source", run: () => pool.query(`ALTER TABLE ${quoteTable(tableSpotifyRequests)}
         ADD COLUMN IF NOT EXISTS request_source VARCHAR(16) NOT NULL DEFAULT 'automatic'`) },
+    { name: "Spotify request timing", run: () => pool.query(`ALTER TABLE ${quoteTable(tableSpotifyRequests)}
+        ADD COLUMN IF NOT EXISTS playback_timing VARCHAR(16) NOT NULL DEFAULT 'next'`) },
+    { name: "Spotify request playback policy", run: () => pool.query(`ALTER TABLE ${quoteTable(tableSpotifyRequests)}
+        ADD COLUMN IF NOT EXISTS playback_policy VARCHAR(16) NOT NULL DEFAULT 'standard'`) },
+    { name: "Spotify test requests", run: async () => {
+        if (!await columnExists(tableSpotifyRequests, 'request_id')) {
+            await pool.query(`ALTER TABLE ${quoteTable(tableSpotifyRequests)}
+                DROP PRIMARY KEY, MODIFY order_id BIGINT DEFAULT NULL,
+                ADD COLUMN request_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST,
+                ADD UNIQUE INDEX spotify_order (order_id)`);
+        }
+    } },
     { name: "retire automatic Spotify orders", run: async () => {
         if (process.env.APP_PORT_ROLE === 'agent') return;
         const connection = await pool.getConnection();
@@ -406,7 +420,9 @@ const schemaSteps = [
         } finally {
             connection.release();
         }
-    } }
+    } },
+    { name: "customer RGB color", run: () => pool.query(`ALTER TABLE ${quoteTable(tableClients)}
+        ADD COLUMN IF NOT EXISTS rgb_color CHAR(7) NULL`) }
 ];
 
 async function ensureDefaultAdmin() {
@@ -627,7 +643,7 @@ async function recordCustomerEvent(connection, client, directory, event, details
         WHERE client_id = ? FOR UPDATE`, [client.id]))[0];
     const count = Number(isOrder ? counters.order_count : counters.login_count);
     if (!Number.isSafeInteger(count)) throw new Error('Personal automation counter exceeds safe range');
-    if (!Number(directory.registered) || Number(directory.blocked)) return;
+    if (!Number(directory.registered) || Number(directory.blocked)) return count;
     const keys = isOrder ? ['order', 'order_count'] : ['login_count'];
     const rules = await connection.query(`SELECT trigger_key, threshold, message FROM ${quoteTable(tablePersonalAutomations)}
         WHERE enabled = 1 AND trigger_key IN (?, ?) ORDER BY id`, [keys[0], keys[1] || keys[0]]);
@@ -643,6 +659,7 @@ async function recordCustomerEvent(connection, client, directory, event, details
                 [client.id, personalAutomations.render(rule.message, values)]);
         }
     }
+    return count;
 }
 
 exports.dbRegisterPersonalClient = async function(client) {
@@ -656,7 +673,8 @@ exports.dbRegisterPersonalClient = async function(client) {
         if (Number(directory.blocked)) {
             throw Object.assign(new Error('Personal access blocked'), { code: 'PERSONAL_BLOCKED' });
         }
-        if (Number(directory.registered) === 0) {
+        const firstRegistration = Number(directory.registered) === 0;
+        if (firstRegistration) {
             const rules = await connection.query(`SELECT message FROM ${quoteTable(tablePersonalAutomations)}
                 WHERE trigger_key = 'first_login' AND enabled = 1 ORDER BY id`);
             for (const rule of rules) {
@@ -669,6 +687,7 @@ exports.dbRegisterPersonalClient = async function(client) {
             WHERE client_id = ?`, [client.id]);
         await recordCustomerEvent(connection, client, { registered: 1, blocked: 0 }, 'login');
         await connection.commit();
+        return { firstRegistration };
     } catch (error) {
         if (started) await connection.rollback();
         throw error;
@@ -1016,20 +1035,50 @@ exports.dbDeletePersonalMessage = function(clientId, messageId) {
     return pool.query(`DELETE FROM ${quoteTable(tablePersonalMessages)} WHERE client_id = ? AND id = ?`, [clientId, messageId]);
 };
 
-exports.dbSpotifyQueueInteraction = async function(orderId, clientId) {
-    if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(clientId) || clientId <= 0) {
+exports.dbSpotifyQueueInteraction = async function(orderId, clientId, timing = 'next') {
+    if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(clientId) || clientId <= 0 ||
+        !['next', 'instant', 'customer'].includes(timing)) {
         throw new Error('Invalid Spotify order');
     }
-    const result = await pool.query(`INSERT INTO ${quoteTable(tableSpotifyRequests)} (order_id, client_id, playlist_id, request_source)
-        SELECT o.orderid, o.clientid, p.playlist_id, 'interaction'
+    const result = await pool.query(`INSERT INTO ${quoteTable(tableSpotifyRequests)} (order_id, client_id, playlist_id, request_source, playback_timing, playback_policy)
+        SELECT o.orderid, o.clientid, p.playlist_id, 'interaction',
+            CASE WHEN ? = 'customer' THEN CASE WHEN p.playback_preference = 'takeover' THEN 'instant' ELSE 'next' END ELSE ? END,
+            CASE WHEN ? = 'customer' THEN p.playback_preference ELSE 'standard' END
         FROM ${quoteTable(tableOrders)} o
         INNER JOIN ${quoteTable(tableSpotifyPlaylists)} p ON p.client_id = o.clientid
         WHERE o.orderid = ? AND o.clientid = ?
-        ON DUPLICATE KEY UPDATE order_id = VALUES(order_id)`, [orderId, clientId]);
+        ON DUPLICATE KEY UPDATE order_id = VALUES(order_id)`, [timing, timing, timing, orderId, clientId]);
     if (Number(result.affectedRows) > 0) return true;
     const existing = await pool.query(`SELECT 1 FROM ${quoteTable(tableSpotifyRequests)}
         WHERE order_id = ? AND client_id = ?`, [orderId, clientId]);
     return existing.length > 0;
+};
+
+exports.dbSpotifyTestCustomers = async function() {
+    const rows = await pool.query(`SELECT c.id, c.name, c.nick FROM ${quoteTable(tableClients)} c
+        INNER JOIN ${quoteTable(tableSpotifyPlaylists)} p ON p.client_id = c.id ORDER BY c.name, c.id`);
+    return rows.map(row => ({ id: Number(row.id), name: row.name, nick: row.nick }));
+};
+
+async function queueSpotifyCustomer(clientId, timing, source) {
+    if (!Number.isSafeInteger(clientId) || clientId <= 0 || !['next', 'instant', 'customer'].includes(timing)) {
+        throw new Error('Invalid Spotify customer');
+    }
+    const result = await pool.query(`INSERT INTO ${quoteTable(tableSpotifyRequests)} (client_id, playlist_id, request_source, playback_timing, playback_policy)
+        SELECT c.id, p.playlist_id, ?,
+            CASE WHEN ? = 'customer' THEN CASE WHEN p.playback_preference = 'takeover' THEN 'instant' ELSE 'next' END ELSE ? END,
+            CASE WHEN ? = 'customer' THEN p.playback_preference ELSE 'standard' END
+        FROM ${quoteTable(tableClients)} c
+        INNER JOIN ${quoteTable(tableSpotifyPlaylists)} p ON p.client_id = c.id WHERE c.id = ?`, [source, timing, timing, timing, clientId]);
+    return Number(result.affectedRows) === 1;
+}
+
+exports.dbSpotifyQueueTest = function(clientId, timing = 'next') {
+    return queueSpotifyCustomer(clientId, timing, 'test');
+};
+
+exports.dbSpotifyQueueCustomer = function(clientId, timing = 'next') {
+    return queueSpotifyCustomer(clientId, timing, 'event');
 };
 
 exports.dbSpotifySettings = async function() {
@@ -1079,18 +1128,34 @@ exports.dbSpotifyPlaylist = async function(clientId) {
     return rows.length ? rows[0].playlist_id : null;
 };
 
+exports.dbCustomerRgbColor = async function(clientId) {
+    if (!Number.isSafeInteger(clientId) || clientId <= 0) throw new Error('Invalid customer ID');
+    const rows = await pool.query(`SELECT rgb_color FROM ${quoteTable(tableClients)} WHERE id = ?`, [clientId]);
+    if (!rows.length) throw new Error('Customer not found');
+    return rows[0].rgb_color;
+};
+
+exports.dbSetCustomerRgbColor = async function(clientId, color) {
+    if (!Number.isSafeInteger(clientId) || clientId <= 0 ||
+        (color !== null && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)))) throw new Error('Invalid customer color');
+    const result = await pool.query(`UPDATE ${quoteTable(tableClients)} SET rgb_color = ? WHERE id = ?`,
+        [color && color.toLowerCase(), clientId]);
+    if (!Number(result.affectedRows)) await exports.dbCustomerRgbColor(clientId);
+};
+
 exports.dbSpotifyPlaylistDetails = async function(clientId) {
     if (!Number.isSafeInteger(clientId) || clientId <= 0) throw new Error('Invalid customer ID');
-    const rows = await pool.query(`SELECT playlist_id, updated_at, last_validated_at
+    const rows = await pool.query(`SELECT playlist_id, playback_preference, updated_at, last_validated_at
         FROM ${quoteTable(tableSpotifyPlaylists)} WHERE client_id = ?`, [clientId]);
-    if (!rows.length) return { playlistId: null, updatedAt: null, lastValidatedAt: null };
-    return { playlistId: rows[0].playlist_id, updatedAt: rows[0].updated_at,
+    if (!rows.length) return { playlistId: null, preference: 'share', updatedAt: null, lastValidatedAt: null };
+    return { playlistId: rows[0].playlist_id, preference: rows[0].playback_preference, updatedAt: rows[0].updated_at,
         lastValidatedAt: rows[0].last_validated_at };
 };
 
-exports.dbSaveSpotifyPlaylist = async function(clientId, playlistId) {
+exports.dbSaveSpotifyPlaylist = async function(clientId, playlistId, preference) {
     if (!Number.isSafeInteger(clientId) || clientId <= 0 ||
-        (playlistId !== null && (typeof playlistId !== 'string' || !/^[a-zA-Z0-9]{22}$/.test(playlistId)))) {
+        (playlistId !== null && (typeof playlistId !== 'string' || !/^[a-zA-Z0-9]{22}$/.test(playlistId))) ||
+        (preference !== undefined && !['share', 'takeover'].includes(preference))) {
         throw new Error('Invalid Spotify playlist');
     }
     if (playlistId === null) {
@@ -1110,16 +1175,18 @@ exports.dbSaveSpotifyPlaylist = async function(clientId, playlistId) {
             connection.release();
         }
     } else {
-        await pool.query(`INSERT INTO ${quoteTable(tableSpotifyPlaylists)} (client_id, playlist_id) VALUES (?, ?)
+        await pool.query(`INSERT INTO ${quoteTable(tableSpotifyPlaylists)} (client_id, playlist_id, playback_preference) VALUES (?, ?, COALESCE(?, 'share'))
             ON DUPLICATE KEY UPDATE playlist_id = VALUES(playlist_id),
-                updated_at = NOW(), last_validated_at = NOW()`, [clientId, playlistId]);
+                playback_preference = COALESCE(?, playback_preference),
+                updated_at = NOW(), last_validated_at = NOW()`, [clientId, playlistId, preference ?? null, preference ?? null]);
     }
 };
 
 exports.dbSpotifyRecentRequests = async function() {
-    const rows = await pool.query(`SELECT order_id, client_id, status, error_code, created_at, updated_at
-        FROM ${quoteTable(tableSpotifyRequests)} ORDER BY order_id DESC LIMIT 50`);
-    return rows.map(row => ({ orderId: String(row.order_id), clientId: Number(row.client_id), status: row.status,
+    const rows = await pool.query(`SELECT order_id, client_id, request_source, status, error_code, created_at, updated_at
+        FROM ${quoteTable(tableSpotifyRequests)} ORDER BY request_id DESC LIMIT 50`);
+    return rows.map(row => ({ orderId: row.order_id === null ? null : String(row.order_id), source: row.request_source,
+        clientId: Number(row.client_id), status: row.status,
         error: row.error_code, createdAt: row.created_at, updatedAt: row.updated_at }));
 };
 
@@ -1133,18 +1200,21 @@ exports.dbSpotifyWithLock = async function(callback) {
         locked = true;
         const store = {
             async next() {
-                const requests = await connection.query(`SELECT r.order_id, r.client_id, r.playlist_id, r.request_source, r.status, r.track_uri, r.snapshot,
+                const requests = await connection.query(`SELECT r.request_id, r.order_id, r.client_id, r.playlist_id, r.request_source, r.playback_timing, r.playback_policy, r.status, r.track_uri, r.snapshot,
                     r.attempts, r.retry_after_ms,
                     EXISTS(SELECT 1 FROM ${quoteTable(tableOrders)} o WHERE o.orderid = r.order_id AND o.clientid = r.client_id) AS order_exists,
+                    EXISTS(SELECT 1 FROM ${quoteTable(tableClients)} c WHERE c.id = r.client_id) AS client_exists,
                     UNIX_TIMESTAMP(created_at) * 1000 AS created_ms, UNIX_TIMESTAMP(updated_at) * 1000 AS updated_ms
                     FROM ${quoteTable(tableSpotifyRequests)} r WHERE r.status IN ('pending', 'waiting', 'starting', 'playing', 'restoring')
-                    ORDER BY CASE WHEN r.status = 'pending' THEN 1 ELSE 0 END, r.order_id LIMIT 1`);
+                    ORDER BY CASE WHEN r.status = 'pending' THEN 1 ELSE 0 END, r.request_id LIMIT 1`);
                 if (!requests.length) return null;
                 const row = requests[0];
-                return { orderId: String(row.order_id), clientId: Number(row.client_id), playlistId: row.playlist_id,
-                    source: row.request_source,
+                return { requestId: String(row.request_id), orderId: row.order_id === null ? null : String(row.order_id),
+                    clientId: Number(row.client_id), playlistId: row.playlist_id,
+                    source: row.request_source, timing: row.playback_timing, policy: row.playback_policy,
                     status: row.status, trackUri: row.track_uri, snapshot: row.snapshot ? JSON.parse(row.snapshot) : null,
                     createdMs: Number(row.created_ms), updatedMs: Number(row.updated_ms), orderExists: Boolean(Number(row.order_exists)),
+                    clientExists: Boolean(Number(row.client_exists)),
                     attempts: Number(row.attempts), retryAfterMs: Number(row.retry_after_ms) };
             },
             async update(job, status, values = {}) {
@@ -1153,8 +1223,8 @@ exports.dbSpotifyWithLock = async function(callback) {
                 const entries = Object.entries(values);
                 if (entries.some(([key]) => !Object.hasOwn(columns, key))) throw new Error('Invalid Spotify request update');
                 const result = await connection.query(`UPDATE ${quoteTable(tableSpotifyRequests)} SET status = ?, updated_at = NOW()${entries.map(([key]) => `, ${columns[key]} = ?`).join('')}
-                    WHERE order_id = ? AND status = ?`,
-                [status, ...entries.map(([key, value]) => key === 'snapshot' && value !== null ? JSON.stringify(value) : value), job.orderId, job.status]);
+                    WHERE request_id = ? AND status = ?`,
+                [status, ...entries.map(([key, value]) => key === 'snapshot' && value !== null ? JSON.stringify(value) : value), job.requestId, job.status]);
                 return Number(result.affectedRows) === 1;
             }
         };
@@ -1265,13 +1335,13 @@ exports.dbPlacePersonalOrder = async function(clientId, requestId, fingerprint, 
             SET last_action = NOW(), sum = sum + ? WHERE id = ?`, [total, clientId]);
         await connection.query(`UPDATE ${quoteTable(tablePersonalOrders)}
             SET order_id = ?, total = ? WHERE request_id = ?`, [result.insertId, total, requestId]);
-        await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
+        const orderCount = await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
             { orderId: String(result.insertId), total });
         await connection.commit();
         transactionStarted = false;
         if (onCommitted) {
             try {
-                await onCommitted(Number(result.insertId));
+                await onCommitted(Number(result.insertId), orderCount);
             } catch (error) {
                 console.error('Unable to trigger order interactions');
             }
@@ -1305,10 +1375,10 @@ exports.dbPlaceLegacyOrder = async function(clientId, orderInfo, totalPrice) {
         [orderInfo, totalPrice, clientId, clients[0].name]);
         await connection.query(`UPDATE ${quoteTable(tableClients)} SET last_action = NOW(), sum = sum + ? WHERE id = ?`,
             [totalPrice, clientId]);
-        await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
+        const orderCount = await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
             { orderId: String(result.insertId), total: totalPrice });
         await connection.commit();
-        return result;
+        return { ...result, orderCount };
     } catch (error) {
         if (started) await connection.rollback();
         throw error;
@@ -1757,7 +1827,7 @@ exports.dbEditProductImage = async function(productId, filename) {
     );
 };
 
-exports.dbEditProduct = async function(values) {
+exports.dbEditProduct = async function(values, onStockChanged) {
     let productId = values[0];
     let newName = values[1];
     let newPrice = values[2];
@@ -1765,16 +1835,33 @@ exports.dbEditProduct = async function(values) {
     let newStock = values[4];
     let newOrder = values[5];
     
+    const connection = await pool.getConnection();
+    let started = false;
+    let changedStock;
     try {
-        let editProductRes = await pool.query("UPDATE " + tableProducts +
+        await connection.beginTransaction();
+        started = true;
+        const previous = await connection.query(`SELECT stock FROM ${quoteTable(tableProducts)} WHERE itemid = ? FOR UPDATE`, [productId]);
+        await connection.query("UPDATE " + tableProducts +
                 " SET itemname = ? ,price = ? ,itemimgpath = ? ,stock = ? ,itemorder = ? WHERE itemid = ?;",
                 [newName, newPrice, newImage, newStock, newOrder, productId]);
-        
-        return (productId);
+        const updated = previous.length ? await connection.query(`SELECT stock FROM ${quoteTable(tableProducts)} WHERE itemid = ?`, [productId]) : [];
+        await connection.commit();
+        started = false;
+        if (updated.length && Number(previous[0].stock) !== Number(updated[0].stock)) {
+            changedStock = Number(updated[0].stock);
+        }
     } catch (err) {
+        if (started) await connection.rollback();
         console.error("Error editing product:", err);
         throw err;
+    } finally {
+        connection.release();
     }
+    if (onStockChanged && changedStock !== undefined) {
+        await onStockChanged(Number(productId), changedStock);
+    }
+    return productId;
 }
 
 //--------------------DELETE PRODUCT BY ID----------------//

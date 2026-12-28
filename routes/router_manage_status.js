@@ -132,8 +132,7 @@ router.get('/current', async (req, res) => {
 
 const MAX_MESSAGE_LENGTH = 2000;
 
-async function getMessageRecipients(req) {
-    const store = req.app.locals.sessionStore;
+async function getMessageRecipients(store) {
     if (!store || typeof store.get !== 'function') throw new Error('Session store is unavailable');
     const connections = clientEvents.getConnectedClients().filter(client => client.sessionId && client.shop);
     const sessions = new Map(await Promise.all(
@@ -180,7 +179,7 @@ async function getMessageRecipients(req) {
 
 router.get('/message/recipients', async (req, res) => {
     try {
-        res.json({ recipients: await getMessageRecipients(req) });
+        res.json({ recipients: await getMessageRecipients(req.app.locals.sessionStore) });
     } catch (error) {
         console.error('Unable to load message recipients:', error.message);
         res.status(503).json({ error: 'Unable to load message recipients' });
@@ -203,10 +202,16 @@ router.post('/message', async (req, res) => {
         return res.status(400).json({ error: 'Choose recipients' });
     }
     try {
-        const recipients = await getMessageRecipients(req);
+        const recipients = await getMessageRecipients(req.app.locals.sessionStore);
         const selected = audience === 'selected' ? new Set(ids) : null;
         const wanted = new Set(recipients.filter(client => !selected || selected.has(client.id)).map(client => client.id));
-        res.json({ sent: await clientEvents.sendEventTo({ type: 'message', text }, client => wanted.has(client.id)) });
+        const sent = await clientEvents.sendEventTo({ type: 'message', text }, client => wanted.has(client.id));
+        try {
+            await require('../module/hardware/interactions').triggerEvent('manager_broadcast', { text, audience });
+        } catch (error) {
+            console.error('Unable to trigger broadcast interactions');
+        }
+        res.json({ sent });
     } catch (error) {
         console.error('Unable to send message:', error.message);
         res.status(503).json({ error: 'Unable to send message' });
@@ -215,7 +220,7 @@ router.post('/message', async (req, res) => {
 
 router.get('/audio/recipients', async (req, res) => {
     try {
-        return res.json({ recipients: await getMessageRecipients(req) });
+        return res.json({ recipients: await getMessageRecipients(req.app.locals.sessionStore) });
     } catch (error) {
         console.error('Unable to load audio recipients:', error.message);
         return res.status(503).json({ error: 'Unable to load audio recipients' });
@@ -262,7 +267,7 @@ router.post('/audio/saved', async (req, res) => {
             for (const id of ids) clientEvents.sendPersonalEvent('messagesChanged', id);
             try {
                 const selected = new Set(ids);
-                const recipients = await getMessageRecipients(req);
+                const recipients = await getMessageRecipients(req.app.locals.sessionStore);
                 const eligible = new Set(recipients.filter(client => client.personal).map(client => client.id));
                 const connections = clientEvents.getConnectedClients().filter(client =>
                     client.personal && eligible.has(client.id) && selected.has(client.customerId));
@@ -315,7 +320,7 @@ router.post('/audio', async (req, res) => {
             data = await audioLibrary.read(audioId);
             if (!data) return res.status(400).json({ error: 'Invalid audio file' });
         }
-        const recipients = await getMessageRecipients(req);
+        const recipients = await getMessageRecipients(req.app.locals.sessionStore);
         const selected = audience === 'selected' ? new Set(ids) : null;
         const wanted = new Set(recipients.filter(client => !selected || selected.has(client.id)).map(client => client.id));
         if (!wanted.size) return res.json({ sent: 0 });
@@ -330,3 +335,4 @@ router.post('/audio', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.getMessageRecipients = getMessageRecipients;

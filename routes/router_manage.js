@@ -387,6 +387,11 @@ routerManage.post('/message-board/custom', async (req, res) => {
             : 1;
         const displayTemporary = req.body && req.body.display_is_temporary ? 1 : 0;
         await db.dbInsertManagePost(text, durationMin, displayOrder, displayPriority, displayTemporary);
+        try {
+            await require('../module/hardware/interactions').triggerEvent('manager_board', { text });
+        } catch (error) {
+            console.error('Unable to trigger message-board interactions');
+        }
         clientEvents.sendEvents('reloadPosts');
         res.json({ ok: true });
     } catch (err) {
@@ -578,9 +583,17 @@ routerManage.post('/editProduct/:data', async (req, res) => {
     let newArray = newData.split(',');
     // let productID = newArray[0];
     var response;
-    response = await db.dbEditProduct(newArray).then((res) => { return (res) })
+    let interactionFailed = false;
+    response = await db.dbEditProduct(newArray, async (productId, stock) => {
+        try {
+            await require('../module/hardware/interactions').triggerEvent('low_stock', { productId, stock });
+        } catch (error) {
+            interactionFailed = true;
+            console.error('Unable to trigger low-stock interactions');
+        }
+    }).then((res) => { return (res) })
     clientEvents.sendEvents("reloadItems");
-    res.send(response);
+    res.send(interactionFailed ? `${response} — עדכון המלאי נשמר, אך האינטראקציה נכשלה.` : response);
 });
 
 routerManage.post('/product-image/:id', async (req, res) => {

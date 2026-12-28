@@ -103,7 +103,8 @@ test('a concurrent customer block prevents registration and delivery', async () 
 });
 
 test('first registration sends enabled rules once even for concurrent sign-ins', async () => {
-    await Promise.all([db.dbRegisterPersonalClient(client), db.dbRegisterPersonalClient(client)]);
+    const registrations = await Promise.all([db.dbRegisterPersonalClient(client), db.dbRegisterPersonalClient(client)]);
+    assert.deepEqual(registrations.map(item => item.firstRegistration).sort(), [false, true]);
     assert.deepEqual(messages, [{ clientId: 1, message: 'Hello Alice (Ali)' }]);
     assert.equal(registered.has(1), true);
     await db.dbRegisterPersonalClient(client);
@@ -134,7 +135,9 @@ test('order rules fire for each order and each milestone multiple', async () => 
         { enabled: true, trigger_key: 'order', message: 'Order {{order_id}}: {{order_total}}' },
         { enabled: true, trigger_key: 'order_count', threshold: 2, message: 'Count {{order_count}}' }
     ];
-    for (let i = 0; i < 4; i++) await db.dbPlaceLegacyOrder(1, 'Tea - 1, ', 7);
+    const counts = [];
+    for (let i = 0; i < 4; i++) counts.push((await db.dbPlaceLegacyOrder(1, 'Tea - 1, ', 7)).orderCount);
+    assert.deepEqual(counts, [1, 2, 3, 4]);
     assert.deepEqual(messages.map(item => item.message), [
         'Order 41: 7', 'Order 42: 7', 'Count 2', 'Order 43: 7', 'Order 44: 7', 'Count 4'
     ]);

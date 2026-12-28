@@ -1,6 +1,6 @@
 {
   "sources": {
-    "esp32.ino": "56c7cddac6bbc99c996deccf06aeef3c2f98b66f0d90472c95222a7cd6d72d54",
+    "esp32.ino": "6696eb0660ce5182875b59647baddc0b27de73fbf4421700ee065903a4164bf4",
     "wifiCredentials.h": "3f773c4f283058ea96457ae823bee4dafdff717aabc6ec01711a07a322636108",
     "publicCaBundle.h": "8f84807d1e2a8969fa85dd6efc8188ae09594a68ca02a1cd4e42412a490df022",
     "config.example.h": "e4d00031451353faa23c14c99fc6ab13a1d0cb032b0d2451af19ff2d192510b0",
@@ -31,8 +31,8 @@
         {
           "name": "firmware.bin",
           "offset": 65536,
-          "size": 1054032,
-          "sha256": "b897ea1b547432d41451a2cf222128588aa3eff5f39c8da85ae5854624220d72"
+          "size": 1055904,
+          "sha256": "d2aca4795ac19c838f21d92dbba67588d1c4a70f8f5d3f6d08f940a528f73297"
         }
       ]
     },
@@ -60,8 +60,8 @@
         {
           "name": "firmware.bin",
           "offset": 65536,
-          "size": 999888,
-          "sha256": "59f4176e0b9333b9a28d21d0e82e8bba6d11205a5cc2ed576bc3e49378a4bcb1"
+          "size": 1001840,
+          "sha256": "307b15a51cdf66f76ee8b64dca91c23cd685c4b3930f83b954f6dc8bf2ce3977"
         }
       ]
     }

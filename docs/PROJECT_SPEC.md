@@ -286,12 +286,45 @@ or passwords. Hardware is disabled
 on the agent port. Devices cannot control Spotify. Timed digital output
 sequences for successful orders are described in the hardware guide. See
 [hardware setup](../hardware/README.md).
-The external devices page contains controller settings.
-Spotify connection settings and interaction actions are on the interactions page.
-The same page configures best-effort ESP32 digital-output, three-channel RGB,
-whole-strip WS2812, timed or latched relay and Spotify actions for successful
-kiosk and personal orders, with customer and product ID filters. A macro can
-combine controllers and Spotify in sequential or parallel groups; Spotify-only
+The external devices page contains controller and Spotify settings and status.
+Managers configure named WS2812 or analog RGB strips separately from rules,
+including wiring and a default color (initially blue). A nullable per-customer
+color is editable in the kiosk and personal account windows. Firmware 1.4.0
+keeps the most recent valid login's color until the login changes; logout or
+session invalidation restores the previous valid login's color or each strip's
+default. Personal sessions remain logged in until logout, expiry or revocation;
+kiosk logins are cleared on server restart. Pre-existing personal sessions
+without a recorded RGB login time use their last activity at first observation.
+Reconciliation occurs on changes and at five-second intervals; a disconnected
+strip retains its last color and is reconciled on reconnection. Stop turns off
+all controller outputs; do not treat the strip as a safety control. Rewiring or
+deleting a configured strip requires the original controller online so the old
+output can be released. Configured strips reserve their pins while lit.
+Customer RGB interaction actions use the event customer's color or the strip
+default; login state is reapplied on the next reconciliation. Missing or changed
+strip configurations invalidate queued actions.
+The interactions page lets managers select hardware, Spotify and/or message destinations
+and shows the corresponding action choices. It configures best-effort ESP32 digital-output, three-channel RGB,
+whole-strip WS2812, timed or latched relay and Spotify actions. Triggers include
+successful kiosk/personal orders, order minimums and customer order-count
+multiples (also for WhatsApp), kiosk customer selection and logout, first
+personal registration, manager personal messages, new manager display-board
+posts, display broadcasts, manual stock changes at or below a threshold, and
+weekly schedules in Asia/Jerusalem. The original order trigger remains limited
+to kiosk/personal orders. Order counts are the existing automation counters,
+not backfilled history; deleting the personal profile resets its counter.
+Orders do not decrement stock. Each changed stock value at or below the threshold
+fires independently. Schedules are process-local and skip occurrences missed
+while stopped. Customer/product filters apply only where the event supplies
+them; customer-playlist actions require a customer-specific event. Manager-message
+triggers optionally match full message text exactly, case-sensitively after
+trimming surrounding whitespace, and display broadcasts can filter by
+all-screen or selected-screen audience. Message actions persist a public board
+post or broadcast to currently connected, authenticated shop displays; no
+recipients is reported as a failure. Automatic messages do not fire
+manager-message triggers, avoiding loops. Tests send messages for real. Message
+text is stored in private rule configuration but never in the action audit.
+A macro can combine controllers, Spotify and messages in sequential or parallel groups; Spotify-only
 rules require no controller. Separate rules run concurrently on independent
 resources. Firmware 1.3.0 supports separate pins on one controller in parallel;
 older or unidentified firmware reserves the entire controller. Analog RGB
@@ -310,21 +343,44 @@ output failure after a sequence starts requests a controller stop when supported
 and audits that cleanup; controller stops cancel all active outputs on that
 controller and may turn off latched outputs from other rules.
 Managers configure the Spotify client ID, redirect URI and optional Client
-Secret on the interactions page; saved settings override optional environment defaults. Invalid
+Secret on the external devices page; saved settings override optional environment defaults. Invalid
 configuration disables Spotify without stopping the application.
 Authorization uses the server-side Authorization Code flow when a Client
 Secret is saved, and PKCE otherwise. The secret and access and refresh tokens
 are stored in private files outside the repository and the secret is not
 returned to the browser. Spotify is disabled on the agent port.
 Customers can save playlists owned by the connected account. Only matching
-custom interactions can queue a random customer-playlist track. The serialized
-worker waits for the current track to finish, plays the selected track, then
-tries to restore the previous playback. Queue restoration and manual-change
+custom interactions can queue a random customer-playlist track. Customers can
+choose share (the default) or takeover in either account UI. A separate
+customer-choice interaction snapshots that choice with the playlist at enqueue
+time. Takeover immediately continues the customer playlist; share plays one
+track after the current track, or immediately if playback is idle or paused,
+and attempts to restore the observed next item, including an item without
+playlist context. When paused, it checks the exposed Spotify queue for the
+next item; without one it plays the customer track and then pauses. If Spotify
+rejects queue access, returns invalid queue data, or the next item is unsupported,
+it still plays the track, then pauses and reports that restoration was unavailable.
+Temporary API or network errors can delay playback. Share attempts
+restoration even after manual changes and may
+override them. Exact queue restoration and later playlist continuation are not
+guaranteed by Spotify's API; failed or uncertain operations are reported.
+The existing customer-track action retains its previous timing behavior. The serialized
+worker either waits for the current track or switches immediately according to
+the interaction's timing, then tries to restore a previously playing playlist
+or album. An immediate switch restores the interrupted track and position.
+When playback is paused
+or has no playlist or album context, it starts the customer's playlist at the
+selected track and lets Spotify continue normally. It uses the active device
+when no device is configured, or the sole available device when none is active.
+Queue restoration and manual-change
 detection are best effort; failures do not undo purchases. Requests are
-deduplicated per order and cannot be manually tested without an order. The
+deduplicated per order; a manager can test with a selected customer without
+creating an order, using the same persisted playback queue and restoration. The
 interaction completes on enqueue, not playback; a restart before enqueue can
-lose its in-memory job. Queued requests survive rule changes. Direct playback
-controls and automatic order songs outside interactions are removed; pending
+lose its in-memory job. Queued requests survive rule changes. Automatic order
+songs outside interactions are removed; managers can use
+play, pause, previous and next test buttons in Spotify settings. Tests use the
+shared playback lock and can cancel an active customer-song request; pending
 legacy automatic requests are retired, while in-flight requests can recover.
 Disconnect deletes tokens, assignments and request history. See the
 [Spotify setup](../README.md#spotify-playback-controls).

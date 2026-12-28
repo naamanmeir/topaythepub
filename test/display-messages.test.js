@@ -5,7 +5,9 @@ const express = require('express');
 const dbPath = require.resolve('../module/database/db');
 const eventsPath = require.resolve('../routes/router_client_events');
 const configPath = require.resolve('../module/tools/uiConfigStore');
+const interactionsPath = require.resolve('../module/hardware/interactions');
 const events = [];
+const interactionEvents = [];
 const posts = [];
 let nextId = 1;
 let config = { theme: 'default', scrollEnabled: true };
@@ -74,6 +76,8 @@ require.cache[configPath] = {
     id: configPath, filename: configPath, loaded: true,
     exports: { getConfig: () => config, setConfig: next => { config = next; return config; } }
 };
+require.cache[interactionsPath] = { id: interactionsPath, filename: interactionsPath, loaded: true,
+    exports: { triggerEvent: async (type, event) => { interactionEvents.push({ type, event }); } } };
 
 const app = express();
 app.use(express.json());
@@ -105,6 +109,7 @@ test('create, order, edit, hide, unpin, expire and delete messages', async () =>
     assert.equal((await post('/manage/message-board/custom', {
         text: 'First', display_order: 2, display_priority: 1
     })).status, 200);
+    assert.deepEqual(interactionEvents.at(-1), { type: 'manager_board', event: { text: 'First' } });
     assert.equal((await post('/manage/message-board/custom', {
         text: 'Second', display_order: 1, display_priority: 2,
         display_is_temporary: true, display_duration_min: 1
@@ -130,11 +135,21 @@ test('create, order, edit, hide, unpin, expire and delete messages', async () =>
 });
 
 test('reject invalid messages and report missing rows', async () => {
+    const before = interactionEvents.length;
     assert.equal((await post('/manage/message-board/custom', { text: '   ' })).status, 400);
     assert.equal((await post('/manage/message-board/custom', { text: 'x'.repeat(401) })).status, 400);
+    assert.equal(interactionEvents.length, before);
     assert.equal((await post('/manage/message-board/post', { postid: 2, post: '' })).status, 400);
     assert.equal((await post('/manage/message-board/delete', { postid: 999 })).status, 404);
     assert.equal((await post('/client/getDisplayInfo', {})).status, 400);
+});
+
+test('automatic board messages are persisted without generating manager triggers', async () => {
+    const before = interactionEvents.length;
+    await require('../module/tools/interactionMessages').createMessageSender(null)(
+        { destination: 'board', text: 'Automatic board message' });
+    assert.equal(posts.at(-1).post, 'Automatic board message');
+    assert.equal(interactionEvents.length, before);
 });
 
 test('bulk deletion validates all ids, deletes existing posts and notifies once', async () => {

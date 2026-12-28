@@ -100,11 +100,11 @@ test('new personal orders notify interactions only after commit and never on ret
     const observed = [];
     const submit = callback => db.dbPlacePersonalOrder(1, 'request', 'hash',
         [{ id: 5, quantity: 2, expectedPrice: 7 }], 14, callback);
-    await submit(async id => { observed.push([id, calls.includes('commit')]); });
-    assert.deepEqual(observed, [[42, true]]);
+    await submit(async (id, count) => { observed.push([id, count, calls.includes('commit')]); });
+    assert.deepEqual(observed, [[42, 1, true]]);
     existingRequest = { client_id: 1, fingerprint: 'hash', order_id: 42n, total: 14 };
     await submit(async () => { observed.push('duplicate'); });
-    assert.deepEqual(observed, [[42, true]]);
+    assert.deepEqual(observed, [[42, 1, true]]);
 });
 
 test('a personal order sends its automation once and an idempotent retry sends nothing', async () => {

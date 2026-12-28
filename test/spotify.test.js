@@ -66,6 +66,43 @@ test('Spotify rejects unsafe configuration and insecure stored credentials', asy
     await assert.rejects(spotify.status(), /private/);
 });
 
+test('Spotify API and network errors remain distinguishable without response details', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'spotify-errors-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const tokenFile = path.join(dir, 'token.json');
+    await fs.writeFile(tokenFile, JSON.stringify({ access_token: 'access', refresh_token: 'refresh',
+        expires_at: Date.now() + 3600000 }), { mode: 0o600 });
+    let networkFailure = false;
+    const spotify = createSpotify({ clientId: 'client', redirectUri: 'http://127.0.0.1/manage/spotify/callback', tokenFile,
+        fetchImpl: async () => {
+            if (networkFailure) throw new Error('network failure');
+            return { ok: false, status: 404, headers: { get: () => null } };
+        } });
+    await assert.rejects(spotify.request('/me/player/play'), error => error.status === 404 && error.spotifyStatus === 404);
+    networkFailure = true;
+    await assert.rejects(spotify.request('/me/player/play'), error =>
+        error.code === 'SPOTIFY_NETWORK_ERROR' && error.cause.message === 'network failure');
+});
+
+test('Spotify accepts empty successful playback responses but rejects malformed data', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'spotify-response-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const tokenFile = path.join(dir, 'token.json');
+    await fs.writeFile(tokenFile, JSON.stringify({ access_token: 'access', refresh_token: 'refresh',
+        expires_at: Date.now() + 3600000 }), { mode: 0o600 });
+    let response = () => new Response(null, { status: 200 });
+    const spotify = createSpotify({ clientId: 'client', redirectUri: 'http://127.0.0.1/manage/spotify/callback', tokenFile,
+        fetchImpl: async () => response() });
+    assert.equal(await spotify.request('/me/player/pause', { method: 'PUT' }), null);
+    response = () => new Response(null, { status: 202 });
+    assert.equal(await spotify.request('/me/player/next', { method: 'POST' }), null);
+    await assert.rejects(spotify.request('/me/player'), /Invalid Spotify response/);
+    response = () => new Response('invalid', { status: 200 });
+    await assert.rejects(spotify.request('/me/player/pause', { method: 'PUT' }), /Invalid Spotify response/);
+    response = () => Response.json({ is_playing: true });
+    assert.deepEqual(await spotify.request('/me/player'), { is_playing: true });
+});
+
 test('Spotify playlist validation requires access and rejects another owner', async () => {
     const id = 'A'.repeat(22);
     const owned = {
@@ -190,6 +227,104 @@ test('manager routes validate authorization and settings; legacy playback routes
     const base = `http://127.0.0.1:${server.address().port}`;
     const post = (endpoint, body, origin = base) => fetch(`${base}/manage/spotify/${endpoint}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body)
+    });
+
+    await t.test('playback tests require a manager, use the Spotify lock and audit interrupted requests', async t => {
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'spotify-playback-test-'));
+        t.after(() => fs.rm(dir, { recursive: true, force: true }));
+        t.mock.method(console, 'error', () => {});
+        const audit = createAuditLog(path.join(dir, 'audit.jsonl'));
+        const session = { userid: 'manager', userclass: 50 };
+        const calls = [];
+        let busy = false;
+        let connected = true;
+        let expired = true;
+        let job = { status: 'waiting' };
+        let failAudit = false;
+        let playbackFailure;
+        const service = {
+            status: async () => ({ configured: true, connected, expired }),
+            refresh: async () => { calls.push('refresh'); expired = false; },
+            request: async (endpoint, options) => {
+                if (playbackFailure) throw playbackFailure;
+                calls.push([endpoint, options.method]);
+            }
+        };
+        const database = {
+            dbSpotifyWithLock: async callback => {
+                if (busy) return false;
+                await callback({
+                    next: async () => job,
+                    update: async (current, status, changes) => { calls.push([status, changes.error]); job = null; return true; }
+                });
+                return true;
+            }
+        };
+        const auditProxy = { recordAction: async entry => {
+            if (failAudit) throw new Error('audit unavailable');
+            await audit.recordAction(entry);
+        } };
+        const app = express();
+        app.use(express.json());
+        app.use((req, res, next) => { req.session = session; next(); });
+        app.use(audit.middleware);
+        app.use('/manage/spotify', createRouter(service, database, auditProxy));
+        const server = http.createServer(app);
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => new Promise(resolve => server.close(resolve)));
+        const base = `http://127.0.0.1:${server.address().port}`;
+        const post = (body, origin = base) => fetch(`${base}/manage/spotify/test-playback`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body)
+        });
+
+        assert.equal((await post({ action: 'play' }, 'https://evil.example')).status, 403);
+        assert.equal((await post({ action: 'volume', value: 100 })).status, 400);
+        assert.equal((await post({ action: 'play', deviceId: 'invalid device' })).status, 400);
+        assert.deepEqual(calls, []);
+        assert.equal((await post({ action: 'pause', deviceId: 'device1' })).status, 200);
+        assert.deepEqual(calls, ['refresh', ['skipped', 'manual_change'], ['/me/player/pause?device_id=device1', 'PUT']]);
+        for (const [action, endpoint, method] of [
+            ['play', '/me/player/play', 'PUT'], ['next', '/me/player/next', 'POST'],
+            ['previous', '/me/player/previous', 'POST']
+        ]) {
+            assert.equal((await post({ action })).status, 200);
+            assert.deepEqual(calls.at(-1), [endpoint, method]);
+        }
+        const count = calls.length;
+        busy = true;
+        assert.equal((await post({ action: 'play' })).status, 409);
+        busy = false;
+        connected = false;
+        assert.equal((await post({ action: 'play' })).status, 409);
+        connected = true;
+        assert.equal(calls.length, count);
+        for (const upstreamStatus of [403, 404, 429]) {
+            playbackFailure = Object.assign(new Error('upstream private detail'), { spotifyStatus: upstreamStatus });
+            const response = await post({ action: 'play' });
+            assert.equal(response.status, 502);
+            assert.deepEqual(await response.json(), { error: 'spotify_api_error', spotifyStatus: upstreamStatus });
+        }
+        playbackFailure = Object.assign(new Error('network private detail'), { code: 'SPOTIFY_NETWORK_ERROR' });
+        const network = await post({ action: 'play' });
+        assert.equal(network.status, 502);
+        assert.deepEqual(await network.json(), { error: 'spotify_unreachable' });
+        playbackFailure = new Error('database private detail');
+        const local = await post({ action: 'play' });
+        assert.equal(local.status, 500);
+        assert.deepEqual(await local.json(), { error: 'playback_test_failed' });
+        playbackFailure = null;
+        job = { status: 'playing' };
+        failAudit = true;
+        assert.equal((await post({ action: 'play' })).status, 500);
+        assert.deepEqual(calls.at(-1), ['skipped', 'manual_change']);
+        session.userclass = 100;
+        assert.equal((await post({ action: 'play' })).status, 403);
+        const entries = (await audit.list()).entries;
+        assert.ok(entries.some(entry => entry.action === '/manage/spotify/test-playback' && entry.status === 200));
+        assert.ok(entries.some(entry => entry.action === '/jobs/spotify-manual-change' && entry.outcome === 'succeeded'));
+        assert.ok(entries.some(entry => entry.action === '/jobs/spotify-refresh' && entry.outcome === 'succeeded'));
+        assert.doesNotMatch(JSON.stringify(entries), /device1|invalid device/);
     });
 
     assert.equal((await post('authorize', {}, 'https://evil.example')).status, 403);

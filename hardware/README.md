@@ -174,20 +174,54 @@ If the store Wi-Fi and server are on different networks, ensure the ESP32 can
 reach the proxy. The controller automatically retries Wi-Fi and the server;
 the manager list refreshes while the hardware page is open.
 
+## Customer RGB lighting
+
+Install firmware 1.4.0 using the hardware installer. Under Management >
+external devices > ESP32 > RGB strips, add a named strip, choose its controller,
+wiring and default color (blue initially). WS2812 uses one data pin and 1–120
+pixels; analog RGB uses three distinct PWM pins and an active level. Use the
+drivers, supply, common ground and signal-level conversion described below.
+Never drive a strip directly from GPIO. The controller must be connected to
+release the old pins before changing wiring or deleting a strip.
+
+Customers can open the color panel in either account window, choose a palette
+color or adjust RGB sliders, and save it or return to the strip default. The
+most recently logged-in valid customer takes precedence across kiosk and
+personal sessions. Logout, expiry or revocation restores the next most recent
+valid customer, or the configured default. Personal sessions persist until
+logout or expiry; kiosk selections do not survive a server restart. Older
+personal sessions without a recorded login time use their last activity when
+first observed. State is checked every five seconds and on relevant changes.
+
+A customer-color interaction targets a configured strip and requires an event
+with a customer; its color is replaced by the current login color at the next
+reconciliation. If the strip was changed or removed while an interaction was
+queued, the action fails instead of using stale wiring. Configured strips hold
+their pins, so unrelated output actions must not use them. A disconnected
+controller keeps its last persistent color; after reconnection the server
+reapplies current state. The stop command turns persistent lights off as well
+as other outputs. Later state changes or reconnection can turn them on again.
+Power loss, firmware reset and explicit stop are not covered by disconnect
+persistence. Do not use this feature as a safety or emergency control.
+
 ## Digital output interactions
 
 New or changed duration, pause and fade values use 0.1-second increments.
 Older saved values retain their original millisecond precision until changed.
 
 Install firmware 1.2.0 before using RGB or latched relay actions. In Management >
-אינטראקציות > אינטראקציות לבקרים ולספוטיפיי, create a rule and optionally
-specify a customer ID and product ID. A successful kiosk or personal order
-must match both nonempty filters. Add controller or Spotify actions and enable
+אינטראקציות > אינטראקציות לבקרים ולספוטיפיי, create a rule, select its
+hardware, Spotify and/or message destinations, and select a trigger. Customer and
+product filters are available when the trigger supplies those values. Other
+events include kiosk selection/logout, registration, manager messages, stock
+changes, order thresholds and scheduled times; see the main README for timing
+and limitations. Add controller, Spotify or message actions and enable
 the rule. Choose a default controller and optionally a different controller
 for each output. A Spotify-only rule requires no controller. Actions normally run in order; choose "in parallel with the
 previous action" to add one to the preceding group. The next group starts
 only after all actions in the current group finish. A group can contain at most
-one action for each controller and one Spotify action. The rule has a maximum
+one action for each controller, one Spotify action and one per message
+destination. The rule has a maximum
 of 10 actions. Set GPIOs, active level, ON duration, number of activations and
 pause between activations as applicable. For example, four 3-second
 activations with 1-second pauses take 15 seconds total; zero pause does not
@@ -201,13 +235,13 @@ track URI. An action completes when Spotify accepts the request, not when a
 song finishes. A busy or unavailable Spotify account fails the macro rather
 than retrying it. In-flight Spotify effects cannot be undone by a controller stop.
 
-The customer-playlist action instead queues a random song for the successful
-order and completes immediately, before playback or restoration. It requires a
-saved customer playlist and the Spotify worker's configured, playing device and
-fallback playlist. The worker waits for the current song to finish and attempts
-to restore playback after the customer song; Spotify's queue cannot be restored
-exactly. It cannot be run using the manual test button. Multiple matching
-rules share one request per order.
+The customer-playlist action queues a random song for events identifying a
+customer and completes before playback or restoration. It requires a saved
+customer playlist and an available Spotify device. Depending on the action and
+customer's choice, the worker may switch immediately or attempt to resume prior
+playback; Spotify's queue cannot be restored exactly. Manual tests select a
+customer without creating an order. Multiple matching rules share one request
+per order.
 The interaction job can be lost on restart before the request is queued; once
 queued, later rule changes do not cancel the request. Playback results appear
 in the Spotify request list.
@@ -302,7 +336,7 @@ trust roots from the server.
 Older device configurations may still contain `spotifyActions` or
 `SPOTIFY_*_PIN` settings; these have no effect and can be removed. After the
 server update, older firmware attempting Spotify control is disconnected;
-reflash it to stop those requests. Spotify playback is controlled through
+reflash it to stop those requests. Automatic Spotify playback is controlled through
 custom interactions.
 
 For example, inside an existing nginx HTTPS server block (replace port 3000

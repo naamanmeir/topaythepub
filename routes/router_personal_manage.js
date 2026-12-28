@@ -43,6 +43,13 @@ router.get('/customers', wrap(async (req, res) => {
     if (query.length < 2 || query.length > 99) return res.status(400).json({ error: 'Invalid search' });
     return res.json(await db.dbPersonalSearchClients(query));
 }));
+router.get('/customers/:id', wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!validId(id)) return res.status(400).json({ error: 'Invalid customer' });
+    const customer = await db.dbPersonalClient(id);
+    if (!customer) return res.status(404).json({ error: 'Customer not found' });
+    return res.json({ id: Number(customer.id), name: customer.name, nick: customer.nick });
+}));
 router.get('/registered', wrap(async (req, res) => {
     const store = req.app.locals.sessionStore;
     if (!store || typeof store.all !== 'function') throw new Error('Session store cannot list personal sessions');
@@ -184,6 +191,11 @@ router.post('/message', wrap(async (req, res) => {
         return res.status(400).json({ error: 'Invalid message' });
     }
     await db.dbSendPersonalMessage(clientId, message.trim());
+    try {
+        await require('../module/hardware/interactions').triggerEvent('manager_personal', { customerId: clientId, text: message.trim() });
+    } catch (error) {
+        console.error('Unable to trigger personal message interactions');
+    }
     clientEvents.sendPersonalEvent('messagesChanged', clientId);
     await clientEvents.sendEventTo({ type: 'sound', cue: 'messageReceived' },
         client => client.personal && client.customerId === clientId);

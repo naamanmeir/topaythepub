@@ -12,6 +12,14 @@ sessionClass.hasValidSession = session => Boolean(session && session.userid && N
 mock('../module/session/sessionClass', sessionClass);
 let staffVersion = 0;
 const spotifyPlaylists = new Map();
+const spotifyPreferences = new Map();
+const rgbColors = new Map();
+let rgbSaveGate;
+let rgbSaveStarted;
+const interactionEvents = [];
+mock('../module/hardware/interactions', {
+    triggerEvent: async (type, event) => { interactionEvents.push({ type, event }); }
+});
 mock('../module/database/db', {
     getStaffSessionState: async () => ({ user: 'staff', class: 100, session_version: staffVersion }),
     dbRecordKioskLogin: async () => {},
@@ -19,9 +27,21 @@ mock('../module/database/db', {
         id, name: `Customer ${id}`, nick: `C${id}`, account: 10
     }] : [],
     dbSpotifyPlaylist: async id => spotifyPlaylists.get(id) || null,
-    dbSaveSpotifyPlaylist: async (id, playlist) => {
-        if (playlist) spotifyPlaylists.set(id, playlist);
-        else spotifyPlaylists.delete(id);
+    dbCustomerRgbColor: async id => rgbColors.get(id) || null,
+    dbSetCustomerRgbColor: async (id, color) => {
+        if (rgbSaveGate) { rgbSaveStarted(); await rgbSaveGate; }
+        rgbColors.set(id, color && color.toLowerCase());
+    },
+    dbSpotifyPlaylistDetails: async id => ({ playlistId: spotifyPlaylists.get(id) || null,
+        preference: spotifyPreferences.get(id) || 'share', updatedAt: null, lastValidatedAt: null }),
+    dbSaveSpotifyPlaylist: async (id, playlist, preference) => {
+        if (playlist) {
+            spotifyPlaylists.set(id, playlist);
+            if (preference) spotifyPreferences.set(id, preference);
+        } else {
+            spotifyPlaylists.delete(id);
+            spotifyPreferences.delete(id);
+        }
     }
 });
 mock('../module/tools/spotifyService', {
@@ -171,6 +191,63 @@ test('client login and logout maintain the current logged-in user per session', 
     }
 });
 
+test('kiosk RGB color requires the active customer and a same-origin request', async () => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const post = (route, body, session = 'session-one', source = origin) => fetch(`${origin}/client/${route}`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-session': session, origin: source },
+        body: JSON.stringify(body)
+    });
+    try {
+        assert.equal((await post('rgb-color', { customerId: 1, color: '#ffffff' })).status, 401);
+        await post('userLogin', { id: 1 });
+        await post('userLogin', { id: 2 }, 'session-two');
+        assert.equal((await post('rgb-color', { customerId: 2, color: '#ffffff' })).status, 409);
+        assert.equal((await post('rgb-color', { customerId: 1, color: '#ffffff' }, 'session-one', 'http://example.test')).status, 403);
+        assert.equal((await post('rgb-color', { customerId: 1, color: '#123456' })).status, 200);
+        assert.deepEqual(await (await fetch(`${origin}/client/rgb-color`, { headers: { 'x-session': 'session-two' } })).json(), { color: null });
+        assert.equal(rgbColors.get(1), '#123456');
+    } finally {
+        clientRouter.removeCurrentLogin('session-one');
+        clientRouter.removeCurrentLogin('session-two');
+        rgbColors.clear();
+        await new Promise(resolve => server.close(resolve));
+    }
+});
+
+test('kiosk customer changes wait for an in-flight color save', async () => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const post = (route, body) => fetch(`${origin}/client/${route}`, { method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-session': 'session-one', origin }, body: JSON.stringify(body) });
+    let release;
+    try {
+        await post('userLogin', { id: 1 });
+        rgbSaveGate = new Promise(resolve => { release = resolve; });
+        const started = new Promise(resolve => { rgbSaveStarted = resolve; });
+        const saving = post('rgb-color', { customerId: 1, color: '#ff0000' });
+        await started;
+        let changed = false;
+        const switching = post('userLogin', { id: 2 }).then(response => { changed = true; return response; });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(changed, false);
+        release();
+        assert.equal((await saving).status, 200);
+        assert.equal((await switching).status, 200);
+        assert.equal(clientRouter.getCurrentLogins().find(item => item.sessionId === 'session-one').id, 2);
+        assert.equal(rgbColors.get(1), '#ff0000');
+    } finally {
+        if (release) release();
+        rgbSaveGate = undefined;
+        rgbSaveStarted = undefined;
+        clientRouter.removeCurrentLogin('session-one');
+        rgbColors.clear();
+        await new Promise(resolve => server.close(resolve));
+    }
+});
+
 test('kiosk Spotify playlists follow the selected customer in each session', async () => {
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
@@ -184,17 +261,27 @@ test('kiosk Spotify playlists follow the selected customer in each session', asy
         assert.equal((await get('session-one')).status, 401);
         await post('userLogin', { id: 1 }, 'session-one');
         await post('userLogin', { id: 2 }, 'session-two');
+        assert.ok(interactionEvents.some(item => item.type === 'kiosk_login' && item.event.customerId === 1));
         const playlist = 'A'.repeat(22);
-        assert.equal((await post('spotify-playlist', { playlist, clientId: 2 }, 'session-one')).status, 200);
+        assert.equal((await post('spotify-playlist', { playlist, preference: 'takeover', clientId: 2 }, 'session-one')).status, 200);
         assert.equal((await (await get('session-one')).json()).playlistId, playlist);
+        assert.equal((await (await get('session-one')).json()).preference, 'takeover');
         assert.equal((await (await get('session-two')).json()).playlistId, null);
+        assert.equal((await post('spotify-playlist', { playlist, preference: 'invalid' }, 'session-one')).status, 400);
+        assert.equal((await (await get('session-one')).json()).preference, 'takeover');
         assert.equal((await post('spotify-playlist', { playlist: '' }, 'session-one', 'https://other.example')).status, 403);
         assert.equal((await post('spotify-playlist', { playlist: '' }, 'session-one')).status, 200);
         assert.equal((await (await get('session-one')).json()).playlistId, null);
+        const beforeLogout = interactionEvents.filter(item => item.type === 'kiosk_logout').length;
+        await post('userLogout', { id: 2 }, 'session-one');
+        assert.equal(interactionEvents.filter(item => item.type === 'kiosk_logout').length, beforeLogout);
+        await post('userLogout', { id: 1 }, 'session-one');
+        assert.ok(interactionEvents.some(item => item.type === 'kiosk_logout' && item.event.customerId === 1));
     } finally {
         clientRouter.removeCurrentLogin('session-one');
         clientRouter.removeCurrentLogin('session-two');
         spotifyPlaylists.clear();
+        spotifyPreferences.clear();
         await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
 });
@@ -249,11 +336,17 @@ test('messages reach selected and all authenticated shop streams, not management
             const first = connections.find(client => client.sessionId === 'session-one' && client.shop);
             const selected = await post({ audience: 'selected', ids: [first.id], message: 'selected\nmessage' });
             assert.deepEqual(await selected.json(), { sent: 1 });
+            assert.deepEqual(interactionEvents.at(-1), { type: 'manager_broadcast',
+                event: { text: 'selected\nmessage', audience: 'selected' } });
             assert.match(await readUntil(readers[0], 'selected\\nmessage'), /"type":"message"/);
 
             storedSessions.delete('session-three');
             const all = await post({ audience: 'loggedIn', message: 'broadcast' });
             assert.deepEqual(await all.json(), { sent: 2 });
+            const triggeredBeforeAutomatic = interactionEvents.length;
+            await require('../module/tools/interactionMessages').createMessageSender(app.locals.sessionStore)(
+                { destination: 'broadcast', text: 'automatic' });
+            assert.equal(interactionEvents.length, triggeredBeforeAutomatic);
             const excludedIds = connections
                 .filter(client => client.sessionId === 'session-three' || !client.shop)
                 .map(client => client.id);
@@ -263,6 +356,7 @@ test('messages reach selected and all authenticated shop streams, not management
             for (const reader of readers.slice(0, 2)) {
                 const content = await readUntil(reader, 'test-marker');
                 assert.match(content, /"text":"broadcast"/);
+                assert.match(content, /"text":"automatic"/);
                 assert.doesNotMatch(content, /selected/);
             }
             let expired;
@@ -274,7 +368,13 @@ test('messages reach selected and all authenticated shop streams, not management
             assert.equal((await post({ audience: 'loggedIn', message: 'x' }, 'https://other.invalid')).status, 403);
             assert.equal((await post({ audience: 'selected', ids: [], message: 'x' })).status, 400);
             assert.equal((await post({ audience: 'loggedIn', message: 'x'.repeat(2001) })).status, 400);
+            storedSessions.delete('session-one');
+            storedSessions.delete('session-two');
+            await assert.rejects(require('../module/tools/interactionMessages').createMessageSender(app.locals.sessionStore)(
+                { destination: 'broadcast', text: 'nobody' }), /No connected displays/);
         } finally {
+            storedSessions.set('session-one', { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 });
+            storedSessions.set('session-two', { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 });
             storedSessions.set('session-three', { userid: 'staff', userclass: 100, staffUserId: 1, staffSessionVersion: 0 });
             controllers.forEach(controller => controller.abort());
             server.close();

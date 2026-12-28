@@ -6,8 +6,51 @@ const validatorClient = require("../module/input/inputValidatorClient.js");
 const localizationService = require('../module/localization/LocalizationService');
 const spotify = require('../module/tools/spotifyService');
 const spotifyPlaylists = require('../module/tools/spotifyPlaylists');
+const rgbPresence = require('../module/hardware/rgbPresence');
 
 const activeClientLogins = new Map();
+const customerOperations = new Map();
+
+function serializeCustomer(handler) {
+    return (req, res, next) => {
+        const key = req.sessionID;
+        const prior = customerOperations.get(key) || Promise.resolve();
+        const operation = prior.then(() => handler(req, res, next));
+        const tail = operation.catch(() => {});
+        customerOperations.set(key, tail);
+        tail.then(() => { if (customerOperations.get(key) === tail) customerOperations.delete(key); });
+        operation.catch(next);
+    };
+}
+
+routerClient.get('/rgb-color', async (req, res, next) => {
+    const customer = activeClientLogins.get(req.sessionID);
+    if (!customer) return res.status(401).json({ error: 'customer_required' });
+    try { return res.set('Cache-Control', 'no-store').json({ color: await db.dbCustomerRgbColor(customer.id) }); }
+    catch (error) { return next(error); }
+});
+
+routerClient.post('/rgb-color', serializeCustomer(async (req, res, next) => {
+    const customer = activeClientLogins.get(req.sessionID);
+    if (!customer) return res.status(401).json({ error: 'customer_required' });
+    let origin;
+    try { origin = new URL(req.get('origin')); } catch (error) { return res.status(403).json({ error: 'invalid_origin' }); }
+    if (origin.host !== req.get('host') || origin.protocol !== `${req.protocol}:` || !req.is('application/json') ||
+        (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin')) {
+        return res.status(403).json({ error: 'invalid_origin' });
+    }
+    const color = req.body?.color;
+    if (Number(req.body?.customerId) !== customer.id) return res.status(409).json({ error: 'customer_changed' });
+    if (color !== null && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) {
+        return res.status(400).json({ error: 'invalid_color' });
+    }
+    try {
+        await db.dbSetCustomerRgbColor(customer.id, color);
+        if (activeClientLogins.get(req.sessionID) !== customer) return res.status(409).json({ error: 'customer_changed' });
+        rgbPresence.notify();
+        return res.json({ color: color && color.toLowerCase() });
+    } catch (error) { return next(error); }
+}));
 
 routerClient.get('/spotify-playlist', async (req, res, next) => {
     const customer = activeClientLogins.get(req.sessionID);
@@ -31,10 +74,11 @@ routerClient.post('/spotify-playlist', async (req, res, next) => {
         return res.status(403).json({ error: 'invalid_origin' });
     }
     try {
-        const id = await spotifyPlaylists.saveForCustomer(db, spotify, customer.id, req.body && req.body.playlist);
+        const id = await spotifyPlaylists.saveForCustomer(db, spotify, customer.id, req.body && req.body.playlist, req.body && req.body.preference);
         return res.json({ playlistId: id });
     } catch (error) {
         if (error.code === 'INVALID_PLAYLIST') return res.status(400).json({ error: 'invalid_playlist' });
+        if (error.code === 'INVALID_PREFERENCE') return res.status(400).json({ error: 'invalid_preference' });
         if (error.code === 'PLAYLIST_OWNER_MISMATCH') return res.status(409).json({ error: 'playlist_owner_mismatch' });
         if (error.code === 'NOT_CONNECTED' || error.status === 403 || error.status === 404) {
             return res.status(409).json({ error: 'playlist_unavailable' });
@@ -71,7 +115,7 @@ routerClient.post('/searchName/', async(req, res) => {
     }
 });
 
-routerClient.post('/userLogin/', async(req, res) => {
+routerClient.post('/userLogin/', serializeCustomer(async(req, res) => {
     try {
         const id = Number(req.body && req.body.id);
         if (!Number.isInteger(id) || id <= 0 || !req.sessionID) {
@@ -93,22 +137,38 @@ routerClient.post('/userLogin/', async(req, res) => {
             ...response,
             loggedInAt: new Date().toISOString()
         });
+        req.session.kioskRgbLogin = rgbPresence.kioskLogin(id);
+        res.once('finish', () => rgbPresence.notify());
+        try {
+            await require('../module/hardware/interactions').triggerEvent('kiosk_login', { customerId: id });
+        } catch (error) {
+            console.error('Unable to trigger kiosk login interactions');
+        }
         return res.json(response);
     } catch (err) {
         console.error("Error in userLogin:", err);
         return res.status(500).send("Server Error");
     }
-});
+}));
 
-routerClient.post('/userLogout/', async(req, res) => {
+routerClient.post('/userLogout/', serializeCustomer(async(req, res) => {
     const id = Number(req.body && req.body.id);
     if (!Number.isInteger(id) || id <= 0 || !req.sessionID) {
         return res.status(400).json({ error: 'Valid user ID required' });
     }
     const activeLogin = activeClientLogins.get(req.sessionID);
-    if (activeLogin && activeLogin.id === id) activeClientLogins.delete(req.sessionID);
+    if (activeLogin && activeLogin.id === id) {
+        activeClientLogins.delete(req.sessionID);
+        delete req.session.kioskRgbLogin;
+        res.once('finish', () => rgbPresence.notify());
+        try {
+            await require('../module/hardware/interactions').triggerEvent('kiosk_logout', { customerId: id });
+        } catch (error) {
+            console.error('Unable to trigger kiosk logout interactions');
+        }
+    }
     return res.json({ message: `userId ${id} logged out` });
-});
+}));
 
 routerClient.post('/getUserPage/', async(req, res) => {
     try {
@@ -141,7 +201,7 @@ routerClient.post('/getUserPage/', async(req, res) => {
     }
 });
 
-routerClient.post('/userAutoLogout/', async(req, res) => {
+routerClient.post('/userAutoLogout/', serializeCustomer(async(req, res) => {
     try {
         const id = Number(req.body && req.body.id);
         if (!Number.isInteger(id) || id <= 0 || !req.sessionID) {
@@ -151,7 +211,11 @@ routerClient.post('/userAutoLogout/', async(req, res) => {
         if (!autoLoggedOutUserDetails.length) return res.status(404).json({ error: 'User not found' });
         const user = autoLoggedOutUserDetails[0];
         const messages = getMessages(req);
-        activeClientLogins.delete(req.sessionID);
+        if (activeClientLogins.get(req.sessionID)?.id === id) {
+            activeClientLogins.delete(req.sessionID);
+            delete req.session.kioskRgbLogin;
+            res.once('finish', () => rgbPresence.notify());
+        }
         const response = {
             'id': id,
             'name': user.name,
@@ -164,7 +228,7 @@ routerClient.post('/userAutoLogout/', async(req, res) => {
         console.error("Error in userAutoLogout:", err);
         return res.status(500).send("Server Error");
     }
-});
+}));
 
 routerClient.getCurrentLogins = () => Array.from(activeClientLogins.entries(), ([sessionId, user]) => ({
     sessionId,
@@ -263,7 +327,8 @@ routerClient.post('/placeOrder/', async function(req, res) {
         const placed = await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum);
         try {
             await require('../module/hardware/interactions').triggerOrder({
-                orderId: Number(placed.insertId), customerId: Number(userId),
+                orderId: Number(placed.insertId), customerId: Number(userId), total: orderPriceSum,
+                orderCount: placed.orderCount,
                 productIds: orderData.map(([id]) => Number(id))
             });
         } catch (error) {

@@ -4,6 +4,8 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const sessionClass = require('../module/session/sessionClass');
 const hub = require('../module/hardware/deviceHub');
+const rgbStrips = require('../module/hardware/rgbStrips');
+const rgbPresence = require('../module/hardware/rgbPresence');
 const firmwareDir = path.join(__dirname, '../hardware/firmware');
 const sourceDir = path.join(__dirname, '../hardware/esp32');
 const sources = ['esp32.ino', 'wifiCredentials.h', 'publicCaBundle.h', 'config.example.h', 'platformio.ini'];
@@ -58,7 +60,7 @@ function installerGuard(req, res, next) {
     return next();
 }
 
-function createRouter(hardwareHub = hub) {
+function createRouter(hardwareHub = hub, strips = rgbStrips, lighting = rgbPresence) {
     const router = express.Router();
     router.use('/installer', installerGuard);
     router.get('/installer/library.js', (req, res) => {
@@ -84,6 +86,24 @@ function createRouter(hardwareHub = hub) {
     router.get('/devices', (req, res) => {
         res.set('Cache-Control', 'no-store').json(hardwareHub.list());
     });
+    router.get('/rgb-strips', installerGuard, (req, res) => res.json({ strips: strips.list(),
+        devices: hardwareHub.list().devices, lighting: lighting.status() }));
+    for (const action of ['save', 'delete']) {
+        router.post(`/rgb-strips-${action}`, installerGuard, async (req, res) => {
+            try {
+                const { result, error } = await lighting.configure({ action, id: req.body?.id, strip: req.body?.strip });
+                req.auditOutcome = 'succeeded';
+                return res.json({ ok: true, ...(result ? { strip: result } : {}), lightingError: error });
+            } catch (error) {
+                req.auditOutcome = 'failed';
+                const codes = { 'invalid-strip': 400, 'missing-device': 404, 'missing-strip': 404,
+                    'strip-conflict': 409, 'device-offline': 409, 'device-unsupported': 409, disabled: 503 };
+                if (codes[error.message]) return res.status(codes[error.message]).json({ error: error.message });
+                console.error('Unable to update RGB configuration');
+                return res.status(500).json({ error: 'Unable to update RGB configuration' });
+            }
+        });
+    }
 
     router.get('/activity/:reference/:before?', installerGuard, async (req, res) => {
         try {

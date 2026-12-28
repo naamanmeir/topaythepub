@@ -37,13 +37,39 @@ account management and connection activity in one scrollable list. It refreshes
 every five seconds while open. Devices cannot control Spotify.
 
 In **אינטראקציות > אינטראקציות לבקרים ולספוטיפיי**, managers can configure
-sequences after successful kiosk or personal-app orders, optionally filtering
-by customer and product ID. Actions include digital outputs, three-channel RGB,
-whole-strip WS2812 color, relay control and Spotify playback. Actions can target
+sequences for orders, kiosk customer sign-in and sign-out, first personal-app
+registration, manager messages, stock changes, and scheduled times.
+Order triggers also include a minimum total and every Nth customer order; the
+count uses the existing automation counter, not historical orders before that
+counter began, and resets if the personal profile is deleted. The original
+order trigger covers kiosk and personal orders; the new total and milestone
+triggers also cover WhatsApp orders. Customer and product filters are available
+where the event identifies them.
+Stock alerts fire on each manager stock change at or below the selected
+threshold. Orders do not reduce stock. Schedules use Israel time and skip
+occurrences missed while the server is stopped. Manager-message triggers cover
+direct personal messages, newly created manager display-board posts, or display
+broadcasts, as selected. Actions include digital outputs, three-channel RGB,
+whole-strip WS2812 color, relay control, Spotify playback and messages.
+Manager-message triggers can optionally match the full text exactly (case
+sensitive, ignoring surrounding whitespace); display broadcasts can also
+filter all-screen versus selected-screen sends. Interactions can post a message
+to the public board or send it to currently connected, authenticated shop
+displays. Board messages persist; display messages are not delivered to
+disconnected screens and fail if no display receives them. Automated messages
+do not trigger manager-message rules. Testing an interaction sends its messages
+for real. Message filters and action text are stored in the private interactions
+configuration but are not written to the action audit log. Actions can target
 different controllers and run sequentially or in parallel groups. Separate
 Spotify and hardware rules can run independently. Firmware 1.3.0 enables
 parallel outputs on different pins of one controller; older firmware serializes
 them. RGB actions support fades; relay actions may be timed or latched.
+Managers can configure WS2812 or analog RGB strips under ESP32 hardware, with a
+blue default color. Customers can choose a color in either customer window.
+The most recent valid kiosk or personal login determines the strip color;
+logout restores the previous login or the configured default. A customer-color
+interaction briefly sets that customer's color before login state is reapplied.
+This requires firmware 1.4.0; see the hardware guide for wiring and limitations.
 Speaker playback is a placeholder, not yet implemented. See the
 [hardware guide](hardware/README.md#digital-output-interactions) before wiring.
 
@@ -112,7 +138,7 @@ validating the certificate; private CAs require configuration. For setup and fir
 ## Spotify playback controls
 
 For private, personal use, create a Spotify developer application. Open
-**Management > אינטראקציות > הגדרות ומצב Spotify**, enter its Client ID and the
+**Management > התקנים חיצוניים > הגדרות Spotify**, enter its Client ID and the
 callback URL, and save. The Client Secret is optional: when provided the server
 uses Spotify's Authorization Code flow; otherwise it uses PKCE. The secret is
 never displayed after saving. Leave its field blank to keep it, or select
@@ -135,21 +161,39 @@ panel. Disconnect a connected account before changing its connection settings;
 disconnecting also removes playlist assignments and request history.
 
 Link your Spotify Premium account. If it was linked before playlist support was
-added, link it again to grant playlist access. Select an available Spotify
-Connect device, enter a normal playlist, set the volume limit, and save the
-settings. Spotify may not support every control on every device.
+added, link it again to grant playlist access. Optionally select a Spotify
+Connect device and a fallback playlist, set the volume limit, and save the
+settings. Use the play, pause, previous and next test buttons there to check
+the selected device (or the active device when none is selected). These tests
+change playback and can cancel an active customer-song request. Spotify may not
+support every control on every device. If a test reports Spotify status 404,
+open Spotify on a device, start playback and select that device; a 403 can
+indicate account, permission or device restrictions. Server-side failures are
+reported separately; check the server log for their cause.
 
-Playback actions are configured only through interactions. Under
-**אינטראקציות לבקרים ולספוטיפיי**, add an interaction,
-select **הזמנה מוצלחת**, optionally set customer and product filters, and add a
-**ספוטיפיי** action with **שיר אקראי מהפלייליסט המועדף של המזמין**. Enable and
-save the interaction. No rule is created automatically. The configured Spotify
-device must already be playing and a normal fallback playlist must be saved.
+Automatic playback actions are configured through interactions. Under
+**אינטראקציות לבקרים ולספוטיפיי**, select the **Spotify**
+destination (and optionally hardware). Select
+**הזמנה מוצלחת**, optionally set customer and product filters, and select
+**שיר אקראי מהפלייליסט המועדף של המזמין**. Choose whether to play
+after the current song or switch immediately, then enable and save the interaction.
+No rule is created automatically. If a playlist or album is playing, the
+customer song plays at the selected time and playback is then restored. An
+immediate switch resumes the interrupted track at its previous position.
+If playback is paused or has no playlist or album context, the
+customer's playlist continues normally instead. Customer-playlist actions also
+work for other customer-specific events; scheduled, stock and public-message
+events can use ordinary Spotify controls instead. An available Spotify Connect
+device is required; when none is active, select one in settings if several
+are available.
 The customer must have a playlist saved; otherwise the interaction reports a
-failure. Testing this action requires a real eligible order; the manager's
-manual test button cannot supply an ordering customer. Each order produces at
+failure. To test it without a sale, select a customer with a saved playlist next
+to the interaction and press the test button. For customer filters, playlist
+assignment and tests, type at least two characters and select a name from the
+results. The test affects real playback,
+uses the chosen timing and the same restoration behavior. Each order produces at
 most one music request, even if multiple rules match. The former automatic
-order-song option and direct manager playback controls have been removed.
+order-song option has been removed.
 Pending requests from the former option are cancelled during startup; requests
 already playing are allowed to finish recovery.
 
@@ -160,22 +204,35 @@ restart before that point can lose it. Disabling a rule does not cancel a
 request already queued. See the recent Spotify requests for playback outcomes.
 
 Customers can save or remove a playlist link on their kiosk or personal
-account page; a manager can also assign one by customer ID. Playlist contents
+account page and choose **משתף** (share) or **משתלט** (take over); a manager
+can also assign a playlist by customer ID without changing the saved choice.
+Existing customers default to share. To honor this choice, add the separate
+Spotify interaction **הפלייליסט המועדף לפי בחירת הלקוח (משתף / משתלט)**.
+The choice and playlist are captured when the request is queued.
+Takeover immediately starts the customer's playlist at a random track and leaves
+it playing. Share waits for the current song if one is playing; otherwise it
+starts the customer song immediately. It then attempts to resume the actual
+next song and its context. If playback was paused, it checks Spotify's
+available queue; if there is no previous next song, it plays the customer song
+and then pauses. If the next item is unsupported or the queue cannot be read
+because Spotify rejects access or returns invalid data, it still plays the
+customer song, then pauses and reports the restoration failure. Temporary API
+or network errors may still delay playback. Share attempts restoration even if playback
+is changed during the customer song, so it may override a manual change.
+Playlist contents
 must be accessible to, and under Spotify's current restrictions owned by, the
 single connected home account. Other customers do not connect their Spotify
 accounts. Personal mode and kiosk customer selection do not verify identity.
 
-An eligible matching interaction queues one random playable track. Requests
-are handled one at a time; the configured device must already be playing.
-The worker waits for the current song to finish, then starts the requested
-song and attempts to restore the playback that followed the original song, or
-the configured normal playlist if the previous context was not a playlist or
-album. Polling means the transition may take a few seconds. Pauses, skips,
-seeks, device changes or a missed transition can cancel the request.
-Spotify does not provide exact queue restoration or reliable notifications for
-every manual change, so restoration is best effort; manual playback changes
-detected during an interruption cancel it. A transition can take a few
-seconds. Playback and queue failures never undo an order; a database failure
+Requests are handled one at a time. The original customer-track action retains
+its selected timing and fallback behavior; detected manual changes can cancel
+it. Polling means transitions may take a few seconds, and changes or a missed
+transition can cancel a waiting request. Spotify does not provide a way to
+replace or fully restore its queue, so even share mode cannot guarantee the
+original queue or playlist continuation. If the next item has no usable
+context, or Spotify rejects that context, only that item is restarted. Device,
+API and network failures can prevent restoration; uncertain operations are
+reported rather than blindly repeated. Playback and queue failures never undo an order; a database failure
 while saving a music request is reported in server logs and that request may
 be lost. Pending and waiting requests expire after 30 minutes. The manager
 page lists recent outcomes; uncertain playback outcomes are not automatically

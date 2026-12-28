@@ -410,10 +410,14 @@ function openUserPage(content) {
     deleteOrderButton.className = ("windowButton no");
     const spotifyForm = document.getElementById('userSpotifyForm');
     const spotifyInput = document.getElementById('userSpotifyInput');
+    const spotifyPreference = document.getElementById('userSpotifyPreference');
     const spotifySave = spotifyForm.querySelector('button[type="submit"]');
     const spotifyStatus = document.getElementById('userSpotifyStatus');
     const spotifyCustomerId = currentUserLogged.id;
     const spotifyPageActive = () => document.contains(spotifyForm) && currentUserLogged?.id === spotifyCustomerId;
+    const colorPicker = document.getElementById('userRgbPicker');
+    window.createRgbPicker({ container: colorPicker, endpoint: '/client/rgb-color', customerId: spotifyCustomerId,
+        active: spotifyPageActive, text: colorPicker.dataset });
     (async () => {
         try {
             const response = await fetch('/client/spotify-playlist', { cache: 'no-store' });
@@ -421,8 +425,10 @@ function openUserPage(content) {
             const data = await response.json();
             if (!spotifyPageActive()) return;
             spotifyInput.value = data.playlistId ? `https://open.spotify.com/playlist/${data.playlistId}` : '';
+            spotifyPreference.value = data.preference || 'share';
             spotifyStatus.textContent = '';
             spotifyInput.disabled = false;
+            spotifyPreference.disabled = false;
             spotifySave.disabled = false;
         } catch (error) {
             if (spotifyPageActive()) spotifyStatus.textContent = spotifyStatus.dataset.loadError;
@@ -432,14 +438,15 @@ function openUserPage(content) {
         event.preventDefault();
         if (spotifySave.disabled) return;
         spotifyInput.disabled = true;
+        spotifyPreference.disabled = true;
         spotifySave.disabled = true;
         try {
             const response = await fetch('/client/spotify-playlist', { method: 'POST',
-                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playlist: spotifyInput.value }) });
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playlist: spotifyInput.value, preference: spotifyPreference.value }) });
             const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
             if (!spotifyPageActive()) return;
             spotifyStatus.textContent = response.ok ? spotifyStatus.dataset.saved :
-                response.status === 400 ? spotifyStatus.dataset.invalid :
+                response.status === 400 && data.error === 'invalid_playlist' ? spotifyStatus.dataset.invalid :
                 response.status === 409 && data.error === 'playlist_owner_mismatch' ? spotifyStatus.dataset.owner :
                 response.status === 409 ? spotifyStatus.dataset.unavailable : spotifyStatus.dataset.error;
         } catch (error) {
@@ -447,6 +454,7 @@ function openUserPage(content) {
         } finally {
             if (spotifyPageActive()) {
                 spotifyInput.disabled = false;
+                spotifyPreference.disabled = false;
                 spotifySave.disabled = false;
             }
         }

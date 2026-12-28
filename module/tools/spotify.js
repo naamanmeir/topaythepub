@@ -169,19 +169,28 @@ function createSpotify({ clientId, clientSecret, redirectUri, tokenFile, fetchIm
             error.code = 'TOKEN_EXPIRED';
             throw error;
         }
-        const response = await fetchImpl(`https://api.spotify.com/v1${endpoint}`, {
-            ...options, headers: { Authorization: `Bearer ${token.access_token}`, ...options.headers },
-            signal: AbortSignal.timeout(10000)
-        });
+        let response;
+        try {
+            response = await fetchImpl(`https://api.spotify.com/v1${endpoint}`, {
+                ...options, headers: { Authorization: `Bearer ${token.access_token}`, ...options.headers },
+                signal: AbortSignal.timeout(10000)
+            });
+        } catch (error) {
+            throw Object.assign(new Error('Spotify request could not be completed', { cause: error }),
+                { code: 'SPOTIFY_NETWORK_ERROR' });
+        }
         if (!response.ok) {
             const error = new Error(`Spotify request failed (${response.status})`);
             error.status = response.status;
+            error.spotifyStatus = response.status;
             const retryAfter = Number(response.headers.get('retry-after'));
             if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfter = retryAfter;
             throw error;
         }
         if (response.status === 204) return null;
-        try { return await response.json(); }
+        const body = await response.text();
+        if (!body && ['PUT', 'POST', 'DELETE'].includes((options.method || 'GET').toUpperCase())) return null;
+        try { return JSON.parse(body); }
         catch (error) {
             if (error instanceof SyntaxError) throw new Error('Invalid Spotify response');
             throw error;

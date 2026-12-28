@@ -231,7 +231,13 @@ async function dbInit() {
     try {
         await db.dbInitSchema();
         personalAutomationScheduler.start();
-        if (portRole === 'main') spotifyAutomation.start();
+        if (portRole === 'main') {
+            spotifyAutomation.start();
+            const interactions = require('./module/hardware/interactions');
+            interactions.setMessageSender(require('./module/tools/interactionMessages').createMessageSender(sessionStore));
+            interactions.startScheduler();
+            require('./module/hardware/rgbPresence').start(sessionStore);
+        }
     } catch (err) {
         console.error("database init failed. exiting now...");
         process.exit(1);

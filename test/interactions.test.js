@@ -19,6 +19,233 @@ function rule() {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test('configured RGB customer action uses customer color and rejects stale strip wiring', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rgb-interaction-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    let strip = { id: 8, deviceRef: 7, name: 'bar', type: 'addressable-rgb', pin: 18, ledCount: 12, defaultColor: '#0000ff' };
+    const calls = [];
+    let finish;
+    const hardware = {
+        list: () => ({ devices: [{ reference: 7, firmware: { capabilities: ['parallel-outputs'] } }] }),
+        runOutput: async (id, output) => {
+            calls.push({ id, output: { ...output } });
+            if (output.type === 'digital-output') await new Promise(resolve => { finish = resolve; });
+        }
+    };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware,
+        strips: { get: id => id === 8 && strip ? { ...strip } : null },
+        database: { dbCustomerRgbColor: async id => id === 3 ? '#ff0000' : null },
+        audit: { recordAction: async () => {} } });
+    const rgb = { name: 'Customer color', enabled: true, trigger: 'order',
+        filters: { customerId: null, productId: null }, groups: [[{ kind: 'customer-rgb', stripId: 8 }]] };
+    const saved = engine.upsert(rgb);
+    await engine.triggerOrder({ orderId: 1, customerId: 3, productIds: [] });
+    await tick();
+    assert.equal(calls[0].output.color, '#ff0000');
+    await engine.triggerOrder({ orderId: 2, customerId: 4, productIds: [] });
+    await tick();
+    assert.equal(calls[1].output.color, '#0000ff');
+    const blocker = engine.upsert({ ...rule(), enabled: false, filters: { customerId: null, productId: null }, steps: [rule().steps[0]] });
+    await engine.testRule(blocker.id);
+    await tick();
+    await engine.triggerOrder({ orderId: 3, customerId: 3, productIds: [] });
+    strip = { ...strip, pin: 19 };
+    finish();
+    await tick();
+    await tick();
+    assert.equal(calls.filter(item => item.output.mode === 'set').length, 2);
+    assert.equal(engine.list().rules.find(item => item.id === saved.id).status.error, 'missing-strip');
+    assert.throws(() => engine.upsert({ ...rgb, trigger: 'manager_board', triggerConfig: {} }), /invalid-rule/);
+    assert.throws(() => engine.upsert({ ...rgb, groups: [[{ kind: 'customer-rgb', stripId: 8 },
+        { kind: 'device', deviceRef: 7, output: rule().steps[0] }]] }), /invalid-rule/);
+});
+
+test('new interaction triggers match their event, filters and thresholds', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const actions = [];
+    const auditEntries = [];
+    const hardware = { list: () => ({ devices: [{ reference: 7 }] }), runOutput: async () => { actions.push('run'); } };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware,
+        audit: { recordAction: async entry => auditEntries.push(entry) } });
+    const base = { ...rule(), steps: [rule().steps[0]], filters: { customerId: null, productId: null } };
+    for (const [type, event] of [
+        ['kiosk_login', { customerId: 3 }], ['kiosk_logout', { customerId: 3 }],
+        ['first_registration', { customerId: 3 }], ['manager_personal', { customerId: 3 }],
+        ['manager_board', {}], ['manager_broadcast', {}]
+    ]) {
+        const saved = engine.upsert({ ...base, trigger: type });
+        const before = actions.length;
+        await engine.triggerEvent(type, event);
+        await tick();
+        assert.equal(actions.length, before + 1, type);
+        engine.remove(saved.id);
+    }
+    const threshold = engine.upsert({ ...base, trigger: 'order_total', filters: { customerId: 3, productId: 5 },
+        triggerConfig: { threshold: 20 } });
+    await engine.triggerOrder({ orderId: 1, customerId: 3, productIds: [5], total: 19, orderCount: 2 });
+    await tick();
+    const before = actions.length;
+    await engine.triggerOrder({ orderId: 2, customerId: 3, productIds: [5], total: 20, orderCount: 2 });
+    await tick();
+    assert.equal(actions.length, before + 1);
+    engine.remove(threshold.id);
+    const milestone = engine.upsert({ ...base, trigger: 'order_count', triggerConfig: { threshold: 3 } });
+    await engine.triggerOrder({ orderId: 3, customerId: 3, productIds: [5], total: 20, orderCount: 2 });
+    await engine.triggerOrder({ orderId: 4, customerId: 3, productIds: [5], total: 20, orderCount: 3 });
+    await tick();
+    assert.equal(actions.length, before + 2);
+    engine.remove(milestone.id);
+    const ordinary = engine.upsert({ ...base, trigger: 'order' });
+    const whatsappMilestone = engine.upsert({ ...base, trigger: 'order_count', triggerConfig: { threshold: 3 } });
+    await engine.triggerOrder({ orderId: 5, customerId: 3, productIds: [5], total: 20, orderCount: 3, source: 'whatsapp' });
+    await tick();
+    assert.equal(actions.length, before + 3);
+    engine.remove(ordinary.id);
+    engine.remove(whatsappMilestone.id);
+    engine.upsert({ ...base, trigger: 'low_stock', filters: { customerId: null, productId: 5 },
+        triggerConfig: { threshold: 2 } });
+    await engine.triggerEvent('low_stock', { productId: 6, stock: 1 });
+    await engine.triggerEvent('low_stock', { productId: 5, stock: 3 });
+    await engine.triggerEvent('low_stock', { productId: 5, stock: 2 });
+    await engine.triggerEvent('low_stock', { productId: 5, stock: 1 });
+    await tick();
+    assert.equal(actions.length, before + 5);
+    assert.ok(auditEntries.some(entry => entry.action === '/jobs/interaction-finish' && entry.outcome === 'succeeded'));
+    assert.throws(() => engine.upsert({ ...base, trigger: 'low_stock', triggerConfig: { threshold: -1 } }), /invalid-rule/);
+    assert.throws(() => engine.upsert({ ...base, trigger: 'schedule', triggerConfig: { time: '99:00', days: [0] } }), /invalid-rule/);
+    assert.throws(() => engine.upsert({ ...base, trigger: 'manager_board', groups: [[{
+        kind: 'spotify', control: { action: 'customer-preference' }
+    }]] }), /invalid-rule/);
+});
+
+test('scheduled interactions run at the configured Israel time and skip missed occurrences', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    let time = Date.parse('2026-12-28T07:59:50Z');
+    let runs = 0;
+    const hardware = { list: () => ({ devices: [{ reference: 7 }] }), runOutput: async () => { runs++; } };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware, now: () => time,
+        audit: { recordAction: async () => {} } });
+    engine.upsert({ ...rule(), trigger: 'schedule', filters: { customerId: null, productId: null },
+        triggerConfig: { time: '10:00', days: [1] }, steps: [rule().steps[0]] });
+    await engine.runSchedules();
+    time += 10000;
+    await engine.runSchedules();
+    await tick();
+    assert.equal(runs, 1);
+    await engine.runSchedules();
+    assert.equal(runs, 1);
+    time += 7 * 86400000 + 61000;
+    await engine.runSchedules();
+    await tick();
+    assert.equal(runs, 1);
+});
+
+test('scheduled interactions run only once when Israel time repeats at daylight saving end', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    let time = Date.parse('2026-10-24T22:29:50Z');
+    let runs = 0;
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), now: () => time,
+        hardware: { list: () => ({ devices: [{ reference: 7 }] }), runOutput: async () => { runs++; } },
+        audit: { recordAction: async () => {} } });
+    engine.upsert({ ...rule(), trigger: 'schedule', filters: { customerId: null, productId: null },
+        triggerConfig: { time: '01:30', days: [0] }, steps: [rule().steps[0]] });
+    await engine.runSchedules();
+    time += 10000;
+    await engine.runSchedules();
+    await tick();
+    assert.equal(runs, 1);
+    time += 3600000;
+    await engine.runSchedules();
+    await tick();
+    assert.equal(runs, 1);
+});
+
+test('customer events queue the selected customer playlist without an order', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const calls = [];
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'),
+        hardware: { list: () => ({ devices: [] }) },
+        database: { dbSpotifyQueueCustomer: async (...args) => { calls.push(args); return true; } },
+        audit: { recordAction: async () => {} } });
+    engine.upsert({ ...rule(), trigger: 'kiosk_login', filters: { customerId: 3, productId: null },
+        groups: [[{ kind: 'spotify', control: { action: 'customer-preference' } }]] });
+    await engine.triggerEvent('kiosk_login', { customerId: 3 });
+    await tick();
+    assert.deepEqual(calls, [[3, 'customer']]);
+});
+
+test('message triggers match exact text, recipient and broadcast audience', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    let runs = 0;
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'),
+        hardware: { list: () => ({ devices: [{ reference: 7 }] }), runOutput: async () => { runs++; } },
+        audit: { recordAction: async () => {} } });
+    const base = { ...rule(), steps: [rule().steps[0]], filters: { customerId: null, productId: null } };
+    const board = engine.upsert({ ...base, trigger: 'manager_board', triggerConfig: { text: 'Hello' } });
+    await engine.triggerEvent('manager_board', { text: 'hello' });
+    await engine.triggerEvent('manager_board', { text: 'Hello!' });
+    await engine.triggerEvent('manager_board', { text: 'Hello' });
+    await tick();
+    assert.equal(runs, 1);
+    engine.remove(board.id);
+    const personal = engine.upsert({ ...base, trigger: 'manager_personal', filters: { customerId: 3, productId: null },
+        triggerConfig: { text: 'Welcome' } });
+    await engine.triggerEvent('manager_personal', { customerId: 4, text: 'Welcome' });
+    await engine.triggerEvent('manager_personal', { customerId: 3, text: 'Welcome' });
+    await tick();
+    assert.equal(runs, 2);
+    engine.remove(personal.id);
+    engine.upsert({ ...base, trigger: 'manager_broadcast', triggerConfig: { text: '', audience: 'selected' } });
+    await engine.triggerEvent('manager_broadcast', { text: 'Hi', audience: 'loggedIn' });
+    await engine.triggerEvent('manager_broadcast', { text: 'Hi', audience: 'selected' });
+    await tick();
+    assert.equal(runs, 3);
+    assert.throws(() => engine.upsert({ ...base, trigger: 'manager_broadcast',
+        triggerConfig: { text: 'Hi', audience: 'invalid' } }), /invalid-rule/);
+});
+
+test('message actions send independently and audit outcomes without message text', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const messages = [];
+    const audits = [];
+    let fail = false;
+    let auditFail = false;
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'),
+        hardware: { list: () => ({ devices: [] }) },
+        sendMessage: async action => { if (fail) throw new Error('delivery failed'); messages.push(action); },
+        audit: { recordAction: async entry => {
+            if (auditFail && entry.action === '/jobs/interaction-message') throw new Error('audit unavailable');
+            audits.push(entry);
+        } } });
+    const saved = engine.upsert({ ...rule(), trigger: 'manager_board',
+        filters: { customerId: null, productId: null }, groups: [[
+            { kind: 'message', destination: 'board', text: 'Private board text' },
+            { kind: 'message', destination: 'broadcast', text: 'Private display text' }
+        ]] });
+    await engine.triggerEvent('manager_board', { text: 'Manual message' });
+    await tick();
+    assert.deepEqual(messages.map(item => item.destination).sort(), ['board', 'broadcast']);
+    assert.equal(audits.filter(entry => entry.action === '/jobs/interaction-message' && entry.outcome === 'succeeded').length, 2);
+    assert.doesNotMatch(JSON.stringify(audits), /Private|Manual message/);
+    fail = true;
+    await engine.testRule(saved.id);
+    await tick();
+    assert.equal(engine.list().rules[0].status.error, 'message-delivery-failed');
+    assert.ok(audits.some(entry => entry.action === '/jobs/interaction-message' && entry.outcome === 'failed'));
+    fail = false;
+    auditFail = true;
+    await engine.testRule(saved.id);
+    await tick();
+    assert.equal(engine.list().rules[0].status.error, 'audit-failed');
+    assert.throws(() => engine.upsert({ ...rule(), groups: [[{ kind: 'message', destination: 'board', text: 'x'.repeat(401) }]] }), /invalid-rule/);
+});
+
 test('rules persist and matching order sequences queue per device in step order', async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -271,7 +498,7 @@ test('a manager can test a disabled rule without enabling its order trigger', as
     assert.equal(entries[0].orderId, undefined);
 });
 
-test('customer playlist action queues only matching orders, requires an order for testing, and audits failures', async t => {
+test('customer playlist action queues matching orders and selected-customer tests and audits failures', async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interactions-test-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     t.mock.method(console, 'error', () => {});
@@ -280,7 +507,9 @@ test('customer playlist action queues only matching orders, requires an order fo
     const calls = [];
     let result = true;
     let failAudit = false;
-    const database = { dbSpotifyQueueInteraction: async (...args) => {
+    const database = { dbSpotifyPlaylist: async id => id === 3 ? 'A'.repeat(22) : null,
+        dbSpotifyQueueTest: async (id, timing) => { calls.push(['test', id, timing]); return true; },
+        dbSpotifyQueueInteraction: async (...args) => {
         calls.push(args);
         if (result instanceof Error) throw result;
         return result;
@@ -298,13 +527,24 @@ test('customer playlist action queues only matching orders, requires an order fo
     assert.throws(() => engine.upsert({ ...input, groups: [[{
         kind: 'spotify', control: { action: 'customer-track', deviceId: 'other' }
     }]] }), /invalid-rule/);
-    await assert.rejects(engine.testRule(saved.id), /order-required/);
+    assert.throws(() => engine.upsert({ ...input, groups: [[{
+        kind: 'spotify', control: { action: 'customer-track', timing: 'invalid' }
+    }]] }), /invalid-rule/);
+    assert.throws(() => engine.upsert({ ...input, groups: [[{
+        kind: 'spotify', control: { action: 'pause', timing: 'instant' }
+    }]] }), /invalid-rule/);
+    await assert.rejects(engine.testRule(saved.id), /customer-required/);
+    await assert.rejects(engine.testRule(saved.id, 4), /playlist-required/);
+    await engine.testRule(saved.id, 3);
+    await tick();
+    assert.deepEqual(calls, [['test', 3, 'next']]);
+    calls.length = 0;
     await engine.triggerOrder({ orderId: 1, customerId: 4, productIds: [5] });
     await engine.triggerOrder({ orderId: 2, customerId: 3, productIds: [6] });
     assert.deepEqual(calls, []);
     await engine.triggerOrder({ orderId: 3, customerId: 3, productIds: [5] });
     await tick();
-    assert.deepEqual(calls, [[3, 3]]);
+    assert.deepEqual(calls, [[3, 3, 'next']]);
     assert.ok(entries.some(entry => entry.action === '/jobs/interaction-spotify' &&
         entry.orderId === 3 && entry.outcome === 'succeeded'));
     result = false;
@@ -326,6 +566,25 @@ test('customer playlist action queues only matching orders, requires an order fo
     await engine.triggerOrder({ orderId: 7, customerId: 3, productIds: [5] });
     await tick();
     assert.equal(calls.length, 4);
+    failAudit = false;
+    engine.upsert({ ...input, groups: [[{ kind: 'spotify', control: { action: 'customer-track', timing: 'instant' } }]] }, saved.id);
+    await engine.testRule(saved.id, 3);
+    await tick();
+    assert.deepEqual(calls.at(-1), ['test', 3, 'instant']);
+    await engine.triggerOrder({ orderId: 8, customerId: 3, productIds: [5] });
+    await tick();
+    assert.deepEqual(calls.at(-1), [8, 3, 'instant']);
+    engine.upsert({ ...input, groups: [[{ kind: 'spotify', control: { action: 'customer-preference' } }]] }, saved.id);
+    assert.throws(() => engine.upsert({ ...input, groups: [[{
+        kind: 'spotify', control: { action: 'customer-preference', timing: 'instant' }
+    }]] }), /invalid-rule/);
+    await assert.rejects(engine.testRule(saved.id), /customer-required/);
+    await engine.testRule(saved.id, 3);
+    await tick();
+    assert.deepEqual(calls.at(-1), ['test', 3, 'customer']);
+    await engine.triggerOrder({ orderId: 9, customerId: 3, productIds: [5] });
+    await tick();
+    assert.deepEqual(calls.at(-1), [9, 3, 'customer']);
 });
 
 test('RGB and relay actions persist, validate and dispatch in order', async t => {
@@ -709,7 +968,15 @@ test('interaction routes require managers and audit changes without rule data', 
     const hardware = { list: () => ({ devices: [{ reference: 7 }] }), runOutput: async () => {},
         stopOutput: async () => {} };
     const audit = createAuditLog(path.join(dir, 'audit.jsonl'));
-    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware, audit });
+    const testedCustomers = [];
+    let resolveTest;
+    const testQueued = new Promise(resolve => { resolveTest = resolve; });
+    const database = {
+        dbSpotifyTestCustomers: async () => [{ id: 3, name: 'Customer' }],
+        dbSpotifyPlaylist: async id => id === 3 ? 'A'.repeat(22) : null,
+        dbSpotifyQueueTest: async id => { testedCustomers.push(id); resolveTest(); return true; }
+    };
+    const engine = createInteractions({ file: path.join(dir, 'rules.json'), hardware, audit, database });
     const app = express();
     app.use(express.json());
     app.use((req, res, next) => { req.session = { userid: 'manager', userclass: Number(req.get('x-class')) }; next(); });
@@ -740,8 +1007,19 @@ test('interaction routes require managers and audit changes without rule data', 
         method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'x-class': '50' },
         body: JSON.stringify({ id: customerRule.id })
     });
-    assert.equal(customerTest.status, 409);
-    assert.equal((await customerTest.json()).error, 'order-required');
+    assert.equal(customerTest.status, 400);
+    assert.equal((await customerTest.json()).error, 'customer-required');
+    const customers = level => fetch(`${base}/manage/interactions/test-customers`, { headers: { 'x-class': String(level) } });
+    assert.equal((await customers(75)).status, 403);
+    assert.deepEqual(await (await customers(50)).json(), [{ id: 3, name: 'Customer' }]);
+    const runCustomerTest = customerId => fetch(`${base}/manage/interactions/test`, {
+        method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'x-class': '50' },
+        body: JSON.stringify({ id: customerRule.id, customerId })
+    });
+    assert.equal((await runCustomerTest(4)).status, 409);
+    assert.equal((await runCustomerTest(3)).status, 202);
+    await testQueued;
+    assert.deepEqual(testedCustomers, [3]);
     const stop = level => fetch(`${base}/manage/interactions/stop`, {
         method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'x-class': String(level) },
         body: JSON.stringify({ id: 7 })

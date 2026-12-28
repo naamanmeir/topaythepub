@@ -15,6 +15,7 @@ const audioClips = require('../module/tools/audioClips');
 const audioLibrary = require('../module/tools/audioLibrary');
 const spotify = require('../module/tools/spotifyService');
 const spotifyPlaylists = require('../module/tools/spotifyPlaylists');
+const rgbPresence = require('../module/hardware/rgbPresence');
 
 const router = express.Router();
 const assets = path.join(__dirname, '../public/personal');
@@ -23,7 +24,7 @@ const registrationLimit = rateLimit({ windowMs: 60 * 1000, max: 120, standardHea
 router.use(express.static(assets, { index: false }));
 router.get('/', (req, res) => res.sendFile(path.join(assets, 'index.html')));
 router.get('/shared/:script', (req, res) => {
-    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js'].includes(req.params.script)) {
+    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js', 'rgb-picker.js'].includes(req.params.script)) {
         return res.sendStatus(404);
     }
     return res.sendFile(path.join(__dirname, '../public/js', req.params.script));
@@ -216,6 +217,7 @@ router.post('/api/invite-register', registrationLimit, async (req, res, next) =>
             req.session.personalUserVersion = profile.sessionVersion;
             req.session.personalLastActivity = Date.now();
             req.session.personalPresenceAt = Date.now();
+            req.session.rgbLoginAt = rgbPresence.timestamp();
             req.session.personalPendingRegistration = true;
             req.session.cookie.maxAge = req.personalSettings.sessionDays * 86400000;
             const failRegistration = registrationError => req.session.destroy(destroyError => {
@@ -226,10 +228,20 @@ router.post('/api/invite-register', registrationLimit, async (req, res, next) =>
             req.session.save(async saveError => {
                 if (saveError) return failRegistration(saveError);
                 try {
-                    await db.dbRegisterPersonalClient(client);
+                    const registration = await db.dbRegisterPersonalClient(client);
                     delete req.session.personalPendingRegistration;
-                    return req.session.save(finalSaveError =>
-                        finalSaveError ? failRegistration(finalSaveError) : res.json({ client }));
+                    return req.session.save(async finalSaveError => {
+                        if (finalSaveError) return failRegistration(finalSaveError);
+                        if (registration?.firstRegistration) {
+                            try {
+                                await require('../module/hardware/interactions').triggerEvent('first_registration', { customerId: Number(client.id) });
+                            } catch (error) {
+                                console.error('Unable to trigger registration interactions');
+                            }
+                        }
+                        rgbPresence.notify();
+                        return res.json({ client });
+                    });
                 } catch (registrationError) {
                     return failRegistration(registrationError);
                 }
@@ -271,6 +283,24 @@ router.get('/api/display', async (req, res, next) => {
     try { return res.json(await db.dbGetDisplayPosts(true)); } catch (error) { return next(error); }
 });
 
+router.get('/api/rgb-color', async (req, res, next) => {
+    try { return res.json({ color: await db.dbCustomerRgbColor(Number(req.personalClient.id)) }); }
+    catch (error) { return next(error); }
+});
+
+router.post('/api/rgb-color', async (req, res, next) => {
+    const color = req.body?.color;
+    if (Number(req.body?.customerId) !== Number(req.personalClient.id)) return res.status(409).json({ error: 'customer_changed' });
+    if (color !== null && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) {
+        return res.status(400).json({ error: 'invalid_color' });
+    }
+    try {
+        await db.dbSetCustomerRgbColor(Number(req.personalClient.id), color);
+        rgbPresence.notify();
+        return res.json({ color: color && color.toLowerCase() });
+    } catch (error) { return next(error); }
+});
+
 router.get('/api/spotify-playlist', async (req, res, next) => {
     try {
         const details = typeof db.dbSpotifyPlaylistDetails === 'function' ?
@@ -284,10 +314,11 @@ router.get('/api/spotify-playlist', async (req, res, next) => {
 router.post('/api/spotify-playlist', async (req, res, next) => {
     const value = req.body && req.body.playlist;
     try {
-        const id = await spotifyPlaylists.saveForCustomer(db, spotify, req.personalClient.id, value);
+        const id = await spotifyPlaylists.saveForCustomer(db, spotify, req.personalClient.id, value, req.body && req.body.preference);
         return res.json({ playlistId: id });
     } catch (error) {
         if (error.code === 'INVALID_PLAYLIST') return res.status(400).json({ error: 'invalid_playlist' });
+        if (error.code === 'INVALID_PREFERENCE') return res.status(400).json({ error: 'invalid_preference' });
         if (error.code === 'PLAYLIST_OWNER_MISMATCH') return res.status(409).json({ error: 'playlist_owner_mismatch' });
         if (error.code === 'NOT_CONNECTED' || error.status === 403 || error.status === 404) {
             return res.status(409).json({ error: 'playlist_unavailable' });
@@ -479,8 +510,9 @@ router.post('/api/order', async (req, res, next) => {
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ items: normalized, expectedTotal })).digest('hex');
     try {
         const result = await db.dbPlacePersonalOrder(req.personalClient.id, requestId, fingerprint, normalized, expectedTotal,
-            orderId => require('../module/hardware/interactions').triggerOrder({
-                orderId, customerId: Number(req.personalClient.id), productIds: normalized.map(item => item.id)
+            (orderId, orderCount) => require('../module/hardware/interactions').triggerOrder({
+                orderId, orderCount, total: expectedTotal, customerId: Number(req.personalClient.id),
+                productIds: normalized.map(item => item.id)
             }));
         return res.json(result);
     } catch (error) {
@@ -497,6 +529,7 @@ router.post('/api/order', async (req, res, next) => {
 router.post('/api/logout', (req, res, next) => {
     req.session.destroy(error => {
         if (error) return next(error);
+        rgbPresence.notify();
         res.clearCookie('pub.personal.sid', { path: '/personal' });
         return res.json({ ok: true });
     });

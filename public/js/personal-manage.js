@@ -203,42 +203,9 @@ document.getElementById('personalCustomerPolicy').addEventListener('submit', asy
 });
 
 function setupPersonalCustomerSearch(searchId, resultsId, statusId, select, onInput = () => {}) {
-    let sequence = 0;
-    let timer;
-    const search = document.getElementById(searchId);
-    const results = document.getElementById(resultsId);
-    const status = document.getElementById(statusId);
-    search.addEventListener('input', () => {
-        clearTimeout(timer);
-        const current = ++sequence;
-        const query = search.value.trim();
-        results.replaceChildren();
-        status.textContent = '';
-        onInput();
-        if (query.length < 2) return;
-        timer = setTimeout(async () => {
-            try {
-                const customers = await personalManageRequest('customers?q=' + encodeURIComponent(query));
-                if (current !== sequence) return;
-                if (!customers.length) results.textContent = 'לא נמצאו משתמשים.';
-                for (const client of customers) {
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.textContent = client.name + (client.nick && client.nick !== client.name ? ` (${client.nick})` : '');
-                    button.onclick = () => {
-                        sequence++;
-                        search.value = button.textContent;
-                        results.replaceChildren();
-                        select(Number(client.id));
-                    };
-                    results.append(button);
-                }
-            } catch (error) {
-                if (current !== sequence) return;
-                console.error('Personal customer search failed:', error);
-                status.textContent = 'החיפוש נכשל.';
-            }
-        }, 250);
+    return window.createCustomerPicker({
+        input: document.getElementById(searchId), results: document.getElementById(resultsId),
+        status: document.getElementById(statusId), onSelect: select, onInput
     });
 }
 

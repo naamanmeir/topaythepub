@@ -3,8 +3,23 @@
     const device = document.getElementById('spotifyDevice');
     const playback = document.getElementById('spotifyPlayback');
     const connect = document.getElementById('spotifyConnect');
+    const testStatus = document.getElementById('spotifyTestStatus');
+    const customerPicker = window.createCustomerPicker({ input: document.getElementById('spotifyCustomerSearch'),
+        results: document.getElementById('spotifyCustomerResults'), status });
+    const testButtons = [
+        ['play', document.getElementById('spotifyTestPlay')],
+        ['pause', document.getElementById('spotifyTestPause')],
+        ['previous', document.getElementById('spotifyTestPrevious')],
+        ['next', document.getElementById('spotifyTestNext')]
+    ];
     let settingsLoaded = false;
     let configLoaded = false;
+    let connected = false;
+    let testing = false;
+
+    function updateTestButtons() {
+        testButtons.forEach(([, button]) => { button.disabled = !connected || testing; });
+    }
 
     function setStatus(message) {
         status.textContent = message;
@@ -19,6 +34,7 @@
             if ((response.headers.get('content-type') || '').includes('application/json')) {
                 const data = await response.json();
                 error.code = data.error;
+                error.spotifyStatus = data.spotifyStatus;
             }
             throw error;
         }
@@ -37,6 +53,8 @@
                 configLoaded = true;
             }
             const state = await api('status');
+            connected = Boolean(state.configured && state.connected);
+            updateTestButtons();
             document.getElementById('spotifyDisconnect').disabled = !state.configured;
             const clientId = document.getElementById('spotifyClientId').value.trim();
             connect.disabled = !state.configured || !/^[a-zA-Z0-9]{32}$/.test(clientId);
@@ -53,14 +71,16 @@
                 playing: 'מנגן', restoring: 'משחזר ניגון', done: 'הושלם', skipped: 'דולג', failed: 'נכשל' };
             const errors = { automatic_retired: 'האוטומציה הישנה בוטלה', expired: 'זמן ההמתנה הסתיים',
                 manual_change: 'הניגון השתנה', device_not_playing: 'המכשיר אינו מנגן',
+                device_unavailable: 'לא נמצא מכשיר זמין. פתחו את Spotify ובחרו מכשיר בהגדרות הניגון.',
                 invalid_settings: 'חסרות הגדרות ניגון', empty_playlist: 'הפלייליסט ריק',
+                restore_unavailable: 'לא ניתן לשחזר את הניגון או את השיר הבא במכשיר הזה.',
                 playlist_unavailable: 'הפלייליסט אינו זמין', playlist_removed: 'הפלייליסט הוסר',
-                order_removed: 'ההזמנה הוסרה', service_unavailable: 'Spotify אינו זמין',
+                order_removed: 'ההזמנה הוסרה', customer_removed: 'הלקוח הוסר', service_unavailable: 'Spotify אינו זמין',
                 start_uncertain: 'לא ניתן לאשר את התחלת הניגון', restore_uncertain: 'לא ניתן לאשר את השחזור',
                 playback_timeout: 'זמן הניגון הסתיים', invalid_state: 'מצב הבקשה אינו תקין' };
             requests.forEach(item => {
                 const row = document.createElement('li');
-                row.textContent = `#${item.orderId} — ${states[item.status] || 'מצב לא ידוע'}${item.error ? ` (${errors[item.error] || 'שגיאה'})` : ''}`;
+                row.textContent = `${item.source === 'test' ? 'בדיקה' : item.source === 'event' ? 'אירוע' : `#${item.orderId}`} — ${states[item.status] || 'מצב לא ידוע'}${item.error ? ` (${errors[item.error] || 'שגיאה'})` : ''}`;
                 requestList.append(row);
             });
             if (!state.configured || !state.connected) {
@@ -81,11 +101,46 @@
             playback.textContent = current ? (current.is_playing ? 'הנגן פעיל.' : 'הנגן מושהה.') : 'אין נגן פעיל.';
             setStatus('Spotify מחובר.');
         } catch (error) {
+            connected = false;
+            updateTestButtons();
             connect.disabled = true;
             playback.textContent = '';
             setStatus('לא ניתן לטעון את Spotify. בדקו את החיבור ונסו שוב.');
             console.error('Unable to load Spotify state');
         }
+    }
+
+    for (const [action, button] of testButtons) {
+        button.addEventListener('click', async () => {
+            if (!connected || testing) return;
+            testing = true;
+            updateTestButtons();
+            testStatus.textContent = 'שולח פקודת בדיקה...';
+            try {
+                await api('test-playback', { action, deviceId: device.value });
+                await load();
+                testStatus.textContent = 'פקודת הבדיקה התקבלה ב-Spotify.';
+            } catch (error) {
+                if (error.code === 'not_connected') connected = false;
+                const spotifyErrors = {
+                    400: 'Spotify דחה את הפקודה. בדקו שהמכשיר תומך בה.',
+                    401: 'Spotify דחה את ההרשאה. בדקו את החיבור וההרשאות.',
+                    403: 'Spotify דחה את הפעולה. בדקו הרשאות, חשבון Premium והגבלות המכשיר.',
+                    404: 'Spotify לא מצא את הנגן. פתחו את Spotify במכשיר, התחילו לנגן ובחרו אותו ברשימה.',
+                    429: 'Spotify הגביל בקשות. המתינו ונסו שוב.'
+                };
+                testStatus.textContent = error.code === 'spotify_busy' ? 'Spotify עסוק. נסו שוב בעוד רגע.' :
+                    error.code === 'audit_failed' ? 'רישום הפעולה נכשל. בדקו את יומן השרת.' :
+                    error.code === 'not_connected' ? 'Spotify אינו מחובר.' :
+                    error.code === 'spotify_api_error' ? `שגיאת Spotify (${error.spotifyStatus}): ${spotifyErrors[error.spotifyStatus] || 'השירות דחה את הבקשה. נסו שוב ובדקו את מצב Spotify.'}` :
+                    error.code === 'spotify_unreachable' ? 'לא ניתן להגיע ל-Spotify מהשרת. בדקו את חיבור השרת לאינטרנט.' :
+                    error.code === 'playback_test_failed' ? 'בדיקת הניגון נכשלה בשרת. בדקו את יומן השרת.' :
+                    'בדיקת הניגון נכשלה. בדקו את החיבור ונסו שוב.';
+            } finally {
+                testing = false;
+                updateTestButtons();
+            }
+        });
     }
 
     document.getElementById('spotifySaveConfig').addEventListener('click', async () => {
@@ -140,9 +195,14 @@
         }
     });
     document.getElementById('spotifySaveCustomer').addEventListener('click', async () => {
+        const clientId = customerPicker.getSelected();
+        if (!clientId) {
+            setStatus('בחרו לקוח מתוצאות החיפוש.');
+            return;
+        }
         try {
             await api('customer-playlist', {
-                clientId: document.getElementById('spotifyCustomerId').valueAsNumber,
+                clientId,
                 playlist: document.getElementById('spotifyCustomerPlaylist').value
             });
             setStatus('רשימת הלקוח נשמרה.');

@@ -2,6 +2,7 @@ const express = require('express');
 const sessionClass = require('../module/session/sessionClass');
 const interactions = require('../module/hardware/interactions');
 const hub = require('../module/hardware/deviceHub');
+const rgbStrips = require('../module/hardware/rgbStrips');
 
 function createRouter(engine = interactions, hardware = hub) {
     const router = express.Router();
@@ -23,15 +24,19 @@ function createRouter(engine = interactions, hardware = hub) {
         }
         return next();
     });
-    router.get('/rules', (req, res) => res.json({ ...engine.list(), devices: hardware.list().devices }));
+    router.get('/rules', (req, res) => res.json({ ...engine.list(), devices: hardware.list().devices, strips: rgbStrips.list() }));
+    router.get('/test-customers', async (req, res, next) => {
+        try { return res.json(await engine.testCustomers()); } catch (error) { return next(error); }
+    });
     router.post('/test', async (req, res) => {
         try {
-            await engine.testRule(req.body?.id);
+            await engine.testRule(req.body?.id, req.body?.customerId);
             req.auditOutcome = 'succeeded';
             return res.sendStatus(202);
         } catch (error) {
             req.auditOutcome = 'failed';
-            const codes = { 'missing-rule': 404, 'queue-full': 409, 'device-stopping': 409, 'order-required': 409 };
+            const codes = { 'missing-rule': 404, 'missing-strip': 404, 'queue-full': 409, 'device-stopping': 409,
+                'customer-required': 400, 'playlist-required': 409 };
             if (codes[error.message]) return res.status(codes[error.message]).json({ error: error.message });
             console.error('Unable to test interaction');
             return res.status(500).json({ error: 'Unable to test interaction' });
@@ -60,7 +65,7 @@ function createRouter(engine = interactions, hardware = hub) {
                 return res.sendStatus(204);
             } catch (error) {
                 req.auditOutcome = 'failed';
-                const codes = { 'invalid-rule': 400, 'missing-device': 404, 'missing-rule': 404, disabled: 503 };
+                const codes = { 'invalid-rule': 400, 'missing-device': 404, 'missing-strip': 404, 'missing-rule': 404, disabled: 503 };
                 if (codes[error.message]) return res.status(codes[error.message]).json({ error: error.message });
                 console.error('Unable to update interaction configuration');
                 return res.status(500).json({ error: 'Unable to update interaction configuration' });

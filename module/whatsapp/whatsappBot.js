@@ -321,7 +321,16 @@ ${orderSummary}
 
         try {
             // Save order to database
-            await db.dbPlaceLegacyOrder(Number(orderSession.customerId), orderSession.orderInfo, orderSession.totalPrice);
+            const placed = await db.dbPlaceLegacyOrder(Number(orderSession.customerId), orderSession.orderInfo, orderSession.totalPrice);
+            try {
+                await require('../hardware/interactions').triggerOrder({
+                    orderId: Number(placed.insertId), customerId: Number(orderSession.customerId),
+                    productIds: Object.keys(orderSession.items).map(Number),
+                    total: orderSession.totalPrice, orderCount: placed.orderCount, source: 'whatsapp'
+                });
+            } catch (error) {
+                console.error('Unable to trigger WhatsApp order interactions');
+            }
             try {
                 await auditLog.recordAction({ action: '/whatsapp/order', subjectId: Number(orderSession.customerId), outcome: 'succeeded' });
             } catch (error) {

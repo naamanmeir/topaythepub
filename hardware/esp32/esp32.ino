@@ -35,6 +35,7 @@ volatile bool setupRequested = false;
 enum class OutputKind { Digital, AnalogRgb, AddressableRgb };
 struct OutputSequence {
     bool active = false;
+    bool persistent = false;
     bool on = false;
     uint32_t id = 0;
     uint32_t pin = 0;
@@ -221,9 +222,19 @@ void stopOutput() {
     }
 }
 
+void stopDisconnectedOutputs() {
+    for (auto &output : outputSequences) if (!output.persistent) stopActiveOutput(output);
+    for (uint32_t pin = 0; pin < sizeof(latchedLevels); pin++) {
+        if (latchedLevels[pin]) {
+            digitalWrite(pin, latchedLevels[pin] == 2 ? LOW : HIGH);
+            latchedLevels[pin] = 0;
+        }
+    }
+}
+
 void updateOutput() {
     for (auto &output : outputSequences) {
-        if (!output.active) continue;
+        if (!output.active || output.persistent) continue;
         const unsigned long elapsed = millis() - output.changedAt;
         if (output.on && elapsed >= output.duration) {
             applyBrightness(output, 0);
@@ -297,6 +308,7 @@ void startOutput(const uint8_t *payload, size_t length) {
     output->fade = 0;
     output->lastBrightness = -1;
     output->active = true;
+    output->persistent = false;
     output->on = true;
     output->changedAt = millis();
     digitalWrite(pin, level ? HIGH : LOW);
@@ -325,19 +337,40 @@ bool usablePin(uint32_t pin) {
     return allowedOutputPin(pin) && pin != static_cast<uint32_t>(SETUP_BUTTON_PIN) && !latchedLevels[pin] && !pinInUse(pin);
 }
 
-void startRgb(const uint8_t *payload, size_t length, bool addressable) {
+void startRgb(const uint8_t *payload, size_t length, bool addressable, bool persistent) {
     uint32_t v[12] = {};
-    if (!readCommandValues(payload, length, v, addressable ? 10 : 12)) return;
+    if (!readCommandValues(payload, length, v, persistent ? (addressable ? 6 : 8) : (addressable ? 10 : 12))) return;
     const uint32_t id = v[0];
     const uint32_t pin = v[1];
     const uint32_t colorOffset = addressable ? 3 : 5;
     const uint32_t timeOffset = addressable ? 6 : 8;
     const uint32_t duration = v[timeOffset], repeats = v[timeOffset + 1], pause = v[timeOffset + 2], fade = v[timeOffset + 3];
+    if (persistent && id && !outputIdInUse(id)) {
+        for (auto &existing : outputSequences) {
+            if (!existing.active || !existing.persistent || existing.pin != pin) continue;
+            const bool compatible = addressable ?
+                existing.kind == OutputKind::AddressableRgb && existing.strip && existing.strip->numPixels() == v[2] :
+                existing.kind == OutputKind::AnalogRgb && existing.greenPin == v[2] &&
+                    existing.bluePin == v[3] && existing.activeLevel == v[4];
+            if (!compatible || v[colorOffset] > 255 || v[colorOffset + 1] > 255 || v[colorOffset + 2] > 255) {
+                outputAck(id, "rejected");
+                return;
+            }
+            existing.red = v[colorOffset];
+            existing.green = v[colorOffset + 1];
+            existing.blue = v[colorOffset + 2];
+            existing.lastBrightness = -1;
+            applyBrightness(existing, 255);
+            outputAck(id, "started");
+            outputAck(id, "done");
+            return;
+        }
+    }
     OutputSequence *output = freeOutput();
     const int pwmBase = addressable ? 0 : freePwmBase();
     if (!id || outputIdInUse(id) || !output || pwmBase < 0 || !usablePin(pin) ||
         v[colorOffset] > 255 || v[colorOffset + 1] > 255 || v[colorOffset + 2] > 255 ||
-        !validSequenceTiming(duration, repeats, pause, fade) ||
+        (!persistent && !validSequenceTiming(duration, repeats, pause, fade)) ||
         (addressable && (v[2] < 1 || v[2] > 120)) ||
         (!addressable && (!usablePin(v[2]) || !usablePin(v[3]) ||
             pin == v[2] || pin == v[3] || v[2] == v[3] || v[4] > 1))) {
@@ -385,10 +418,12 @@ void startRgb(const uint8_t *payload, size_t length, bool addressable) {
     output->pwmBase = pwmBase;
     output->lastBrightness = -1;
     output->active = true;
+    output->persistent = persistent;
     output->on = true;
     output->changedAt = millis();
     applyBrightness(*output, fade ? 0 : 255);
     outputAck(id, "started");
+    if (persistent) outputAck(id, "done");
 }
 
 void setRelay(const uint8_t *payload, size_t length) {
@@ -423,26 +458,47 @@ void handleStop(const uint8_t *payload, size_t length) {
     outputAck(id, "stopped");
 }
 
+void releaseRgb(const uint8_t *payload, size_t length) {
+    uint32_t v[2] = {};
+    if (!readCommandValues(payload, length, v, 2) || !v[0] || outputIdInUse(v[0])) {
+        if (v[0]) outputAck(v[0], "rejected");
+        return;
+    }
+    for (auto &output : outputSequences) {
+        if (output.active && output.persistent && output.pin == v[1]) {
+            stopActiveOutput(output);
+            outputAck(v[0], "started");
+            outputAck(v[0], "done");
+            return;
+        }
+    }
+    outputAck(v[0], "started");
+    outputAck(v[0], "done");
+}
+
 void onSocketEvent(WStype_t type, uint8_t *payload, size_t length) {
     if (type == WStype_CONNECTED) {
         Serial.println("Connected to hardware server");
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-        String version("V2:1.3.0:ESP32S3:31");
+        String version("V2:1.4.0:ESP32S3:63");
 #else
-        String version("V2:1.3.0:ESP32:31");
+        String version("V2:1.4.0:ESP32:63");
 #endif
         if (!socketClient.sendTXT(version)) Serial.println("Unable to report firmware version");
     } else if (type == WStype_DISCONNECTED) {
-        stopOutput();
+        stopDisconnectedOutputs();
         Serial.println("Hardware server disconnected");
     } else if (type == WStype_TEXT) {
         if (length >= 3 && memcmp(payload, "S1:", 3) == 0) handleStop(payload, length);
-        else if (length >= 3 && memcmp(payload, "R1:", 3) == 0) startRgb(payload, length, false);
-        else if (length >= 3 && memcmp(payload, "N1:", 3) == 0) startRgb(payload, length, true);
+        else if (length >= 3 && memcmp(payload, "R1:", 3) == 0) startRgb(payload, length, false, false);
+        else if (length >= 3 && memcmp(payload, "N1:", 3) == 0) startRgb(payload, length, true, false);
+        else if (length >= 3 && memcmp(payload, "C1:", 3) == 0) startRgb(payload, length, false, true);
+        else if (length >= 3 && memcmp(payload, "W1:", 3) == 0) startRgb(payload, length, true, true);
+        else if (length >= 3 && memcmp(payload, "X1:", 3) == 0) releaseRgb(payload, length);
         else if (length >= 3 && memcmp(payload, "L1:", 3) == 0) setRelay(payload, length);
         else startOutput(payload, length);
     } else if (type == WStype_ERROR) {
-        stopOutput();
+        stopDisconnectedOutputs();
         Serial.println("Hardware connection error");
     }
 }
@@ -958,7 +1014,7 @@ void loop() {
         return;
     }
     if (WiFi.status() != WL_CONNECTED) {
-        stopOutput();
+        stopDisconnectedOutputs();
         if (socketStarted) {
             socketClient.disconnect();
             socketStarted = false;

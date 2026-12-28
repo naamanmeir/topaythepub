@@ -26,6 +26,7 @@
   <script src="/personal/shared/message-window.js" defer></script>
   <script src="/personal/shared/audio-tone.js" defer></script>
   <script src="/personal/shared/sound.js" defer></script>
+  <script src="/personal/shared/rgb-picker.js" defer></script>
   <script src="/personal/personal.js" defer></script>
   <script src="/personal/personal-board.js" defer></script>
 </head>
@@ -109,9 +110,14 @@
       <form id="spotifyPlaylistForm" class="userInfoNickRow">
         <label for="spotifyPlaylistInput" data-text="spotifyPlaylist"></label>
         <input id="spotifyPlaylistInput" class="userInfoChangeNickText" type="text" maxlength="500" autocomplete="off" dir="ltr" disabled>
+        <select id="spotifyPreference" disabled>
+          <option value="share" data-text="spotifyShare"></option>
+          <option value="takeover" data-text="spotifyTakeover"></option>
+        </select>
         <button id="spotifyPlaylistSave" class="userInfoChangeNickButton" type="submit" data-text="spotifyApply" disabled></button>
       </form>
       <p id="spotifyPlaylistStatus" class="userInfoFieldStatus" role="status" aria-live="polite"></p>
+      <div id="personalRgbPicker"></div>
       <div class="userInfoTableDiv">
         <table class="userInfoTable"><thead><tr>
           <th data-text="orderSign"></th><th data-text="orderAmount"></th><th data-text="orderDetails"></th><th data-text="orderDate"></th><th data-text="orderId"></th>

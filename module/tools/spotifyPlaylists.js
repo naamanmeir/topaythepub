@@ -60,14 +60,17 @@ async function validateAccess(service, id) {
     if (!page || !Array.isArray(page.items)) throw new Error('Invalid Spotify playlist response');
 }
 
-async function saveForCustomer(database, service, clientId, value) {
+async function saveForCustomer(database, service, clientId, value, preference) {
     if (typeof value !== 'string' || value.length > 500) {
         throw Object.assign(new Error('Invalid playlist'), { code: 'INVALID_PLAYLIST' });
     }
     const id = value.trim() ? playlistId(value) : null;
     if (value.trim() && !id) throw Object.assign(new Error('Invalid playlist'), { code: 'INVALID_PLAYLIST' });
+    if (preference !== undefined && !['share', 'takeover'].includes(preference)) {
+        throw Object.assign(new Error('Invalid playback preference'), { code: 'INVALID_PREFERENCE' });
+    }
     if (id) await validateAccess(service, id);
-    await database.dbSaveSpotifyPlaylist(clientId, id);
+    await database.dbSaveSpotifyPlaylist(clientId, id, preference);
     return id;
 }
 

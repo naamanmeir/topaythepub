@@ -17,7 +17,11 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
             </div>`
         html += `<form id="userSpotifyForm" class="userInfoNickRow">
             <label for="userSpotifyInput">${esc(messageUi.userPageSpotify)}</label>
-            <input id="userSpotifyInput" class="userInfoChangeNickText" type="text" maxlength="500" autocomplete="off" dir="ltr" disabled>
+            <input id="userSpotifyInput" class="userInfoChangeNickText" type="text" maxlength="500" autocomplete="off" placeholder="${esc(messageUi.userPageSpotify)}" dir="ltr" disabled>
+            <select id="userSpotifyPreference" aria-label="${esc(messageUi.userPageSpotifyPreference)}" disabled>
+                <option value="share">${esc(messageUi.userPageSpotifyShare)}</option>
+                <option value="takeover">${esc(messageUi.userPageSpotifyTakeover)}</option>
+            </select>
             <button type="submit" class="userInfoChangeNickButton" disabled>${esc(messageUi.userPageSpotifySave)}</button>
             </form>
             <p id="userSpotifyStatus" class="userInfoFieldStatus" role="status" aria-live="polite"
@@ -27,6 +31,9 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
                 data-owner="${esc(messageUi.userPageSpotifyOwnerMismatch)}"
                 data-load-error="${esc(messageUi.userPageSpotifyLoadError)}"
                 data-error="${esc(messageUi.userPageSpotifyError)}"></p>
+            <div id="userRgbPicker" data-title="${esc(messageUi.userPageColor)}"
+                data-save="${esc(messageUi.userPageColorSave)}" data-default="${esc(messageUi.userPageColorDefault)}"
+                data-saved="${esc(messageUi.userPageColorSaved)}" data-error="${esc(messageUi.userPageColorError)}"></div>
             `;
         html += `<div id="userInfoTableDiv" class="userInfoTableDiv">
             <table id="userInfoTable" class="userInfoTable"><tbody>`

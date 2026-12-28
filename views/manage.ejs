@@ -989,6 +989,26 @@
                 </section>
                 <p id="hardwareAccountStatus" class="logText" role="status" aria-live="polite"></p>
             </details>
+            <details class="staff-section" id="rgbSection">
+                <summary>פסי תאורה RGB</summary>
+                <p class="hintText">בחרו יחידה, סוג הפס, פינים וצבע ברירת מחדל. לשינוי חיווט או למחיקה היחידה חייבת להיות מחוברת עם תוכנה מעודכנת.</p>
+                <ul id="rgbStrips"></ul>
+                <form id="rgbStripForm" class="hardwarePanel">
+                    <div class="botConfigGrid">
+                        <label class="botConfigField">שם <input name="name" maxlength="80" required></label>
+                        <label class="botConfigField">יחידה <select name="deviceRef" required></select></label>
+                        <label class="botConfigField">סוג <select name="type"><option value="addressable-rgb">WS2812</option><option value="analog-rgb">RGB אנלוגי</option></select></label>
+                        <label class="botConfigField">פין נתונים / אדום <input name="pin" type="number" required></label>
+                        <label class="botConfigField" data-rgb-type="analog-rgb" hidden>פין ירוק <input name="greenPin" type="number"></label>
+                        <label class="botConfigField" data-rgb-type="analog-rgb" hidden>פין כחול <input name="bluePin" type="number"></label>
+                        <label class="botConfigField" data-rgb-type="analog-rgb" hidden>רמת הפעלה <select name="activeLevel"><option value="1">גבוהה</option><option value="0">נמוכה</option></select></label>
+                        <label class="botConfigField" data-rgb-type="addressable-rgb">מספר נורות <input name="ledCount" type="number" min="1" max="120" value="30"></label>
+                        <label class="botConfigField">צבע ברירת מחדל <input name="defaultColor" type="color" value="#0000ff"></label>
+                    </div>
+                    <div class="staff-actions"><button type="submit" class="green">שמירה</button><button type="button" id="rgbStripCancel">חדש</button></div>
+                </form>
+                <p id="rgbStripStatus" class="logText" role="status" aria-live="polite"></p>
+            </details>
             <details class="staff-section">
                 <summary>התקנת תוכנה ביחידת ESP32</summary>
                 <p class="hintText">חברו את היחידה ב-USB ופתחו את הדף ב-Chrome או Edge דרך HTTPS. סגרו תוכנות המשתמשות בחיבור הטורי.</p>
@@ -1057,12 +1077,8 @@
                 <p id="hardwareFlashStatus" class="logText" role="status" aria-live="polite"></p>
             </details>
             </details>
-        </div>
-
-        <div class="content column page" id="interactions">
-            <p2>אינטראקציות</p2>
             <details class="staff-section" open>
-                <summary>הגדרות ומצב Spotify</summary>
+                <summary>הגדרות Spotify</summary>
                 <p class="hintText">חיבור חשבון Spotify Premium אישי. פעולות הנגן ותגובות להזמנות נמצאות בתפריט אינטראקציות.</p>
                 <label for="spotifyClientId">Spotify Client ID</label>
                 <input type="text" id="spotifyClientId" maxlength="128" autocomplete="off">
@@ -1079,19 +1095,31 @@
                 <button type="button" id="spotifyDisconnect">ניתוק</button>
                 <button type="button" id="spotifyRefresh">רענון מצב ומכשירים</button>
                 <p id="spotifyStatus" class="logText" role="status" aria-live="polite"></p>
-                <p class="hintText">ניגון מתבצע רק באמצעות אינטראקציות מותאמות. רשימות הלקוחות חייבות להיות בבעלות החשבון המחובר.</p>
+                <p class="hintText">ניגון בהזמנה מוגדר באמצעות אינטראקציות מותאמות. רשימות הלקוחות חייבות להיות בבעלות החשבון המחובר.</p>
                 <label for="spotifyDevice">מכשיר</label>
                 <select id="spotifyDevice"><option value="">המכשיר הפעיל</option></select>
+                <div class="staff-actions" aria-label="בדיקת נגן Spotify">
+                    <button type="button" id="spotifyTestPlay" disabled>בדיקה: ניגון</button>
+                    <button type="button" id="spotifyTestPause" disabled>בדיקה: השהיה</button>
+                    <button type="button" id="spotifyTestPrevious" disabled>בדיקה: השיר הקודם</button>
+                    <button type="button" id="spotifyTestNext" disabled>בדיקה: השיר הבא</button>
+                </div>
+                <p class="hintText">הבדיקה משפיעה על הנגן שנבחר ועלולה לבטל בקשת שיר פעילה של לקוח.</p>
+                <p id="spotifyTestStatus" class="logText" role="status" aria-live="polite"></p>
                 <div>
                     <label for="spotifyNormalPlaylist">רשימת ברירת מחדל (קישור Spotify)</label>
                     <input type="text" id="spotifyNormalPlaylist" maxlength="500">
+                    <p class="hintText">רשות: משמשת לשחזור אם השיר הבא אינו משויך לפלייליסט או אלבום.</p>
                     <label for="spotifyMaxVolume">עוצמה מרבית (0–100)</label>
                     <input type="number" id="spotifyMaxVolume" min="0" max="100" value="100">
                     <button type="button" id="spotifySaveSettings">שמירת הגדרות ניגון</button>
                 </div>
                 <div>
-                    <label for="spotifyCustomerId">מספר לקוח</label>
-                    <input type="number" id="spotifyCustomerId" min="1">
+                    <div class="floatingPick">
+                        <label for="spotifyCustomerSearch">שם הלקוח</label>
+                        <input type="search" id="spotifyCustomerSearch" maxlength="99" autocomplete="off">
+                        <div id="spotifyCustomerResults" class="floatingResults"></div>
+                    </div>
                     <label for="spotifyCustomerPlaylist">רשימת הלקוח (ריק להסרה)</label>
                     <input type="text" id="spotifyCustomerPlaylist" maxlength="500">
                     <button type="button" id="spotifySaveCustomer">שמירת רשימת לקוח</button>
@@ -1104,8 +1132,12 @@
                 <ul id="spotifyRequests"></ul>
                 <p id="spotifyPlayback"></p>
             </details>
-            <details class="staff-section">
-                <summary>אינטראקציות לבקרים ולספוטיפיי</summary>
+        </div>
+
+        <div class="content column page" id="interactions">
+            <p2>אינטראקציות</p2>
+            <section class="staff-section">
+                <h3>אינטראקציות לבקרים ולספוטיפיי</h3>
                 <p class="hintText">הזמנה מוצלחת מפעילה רצף לפי המסננים. חברו יציאה דיגיטלית דרך דרייבר מתאים למתח נמוך; אין לחבר תאורה ישירות לפין.</p>
                 <p class="hintText">ממסר נעול נשאר פעיל עד פקודת כיבוי, עצירה או זיהוי ניתוק. פקודות עלולות להיכשל או לפוג; אין להסתמך על פקודה עתידית לכיבוי. נדרשים דרייבר ונגד משיכה למצב כבוי; עצירת תוכנה אינה מפסק חירום.</p>
                 <p class="hintText">לתאורת RGB רגילה נדרשים שלושה דרייברים מתאימים; GPIO הראשי הוא אדום. WS2812 דורש ספק, אדמה משותפת ורמת אות מתאימים. אין לחבר עומס ישירות לבקר.</p>
@@ -1116,8 +1148,14 @@
                 </div>
                 <p id="interactionStatus" class="logText" role="status" aria-live="polite"></p>
                 <ul id="interactionList"></ul>
-                <form id="interactionForm" class="hardwarePanel" hidden>
-                    <h3 id="interactionTitle"></h3>
+                <form id="interactionForm" class="hardwarePanel">
+                    <h3 id="interactionTitle">אינטראקציה חדשה</h3>
+                    <fieldset class="botConfigGroup interactionDestinations">
+                        <legend>יעדי האינטראקציה</legend>
+                        <label><input id="interactionHardware" type="checkbox"> חומרה / בקר</label>
+                        <label><input id="interactionSpotify" type="checkbox"> Spotify</label>
+                        <label><input id="interactionMessage" type="checkbox"> הודעות</label>
+                    </fieldset>
                     <div class="botConfigGrid">
                         <label class="botConfigField">שם
                             <input id="interactionName" maxlength="80" required>
@@ -1126,30 +1164,71 @@
                             <select id="interactionDevice"></select>
                         </label>
                         <label class="botConfigField">אירוע מפעיל
-                            <select id="interactionTrigger"><option value="order">הזמנה מוצלחת</option></select>
+                            <select id="interactionTrigger">
+                                <option value="order">הזמנה מוצלחת</option>
+                                <option value="order_total">הזמנה בסכום מינימלי</option>
+                                <option value="order_count">כל מספר הזמנות של לקוח</option>
+                                <option value="kiosk_login">כניסת לקוח בקיוסק</option>
+                                <option value="kiosk_logout">יציאת לקוח מהקיוסק</option>
+                                <option value="first_registration">הרשמה אישית ראשונה</option>
+                                <option value="schedule">ימים ושעה קבועים</option>
+                                <option value="low_stock">עדכון מלאי נמוך</option>
+                                <option value="manager_personal">הודעה אישית ממנהל</option>
+                                <option value="manager_board">הודעה חדשה בלוח המנהל</option>
+                                <option value="manager_broadcast">הודעת מנהל למסכים</option>
+                            </select>
                         </label>
-                        <label class="botConfigField">מספר לקוח (ריק לכל הלקוחות)
-                            <input id="interactionCustomer" type="number" min="1" step="1">
-                        </label>
-                        <label class="botConfigField">מספר מוצר (ריק לכל המוצרים)
+                        <div class="floatingPick" id="interactionCustomerField">
+                            <label class="botConfigField" for="interactionCustomer">שם הלקוח (ריק לכל הלקוחות)
+                                <input id="interactionCustomer" type="search" maxlength="99" autocomplete="off">
+                            </label>
+                            <div id="interactionCustomerResults" class="floatingResults"></div>
+                        </div>
+                        <label class="botConfigField" id="interactionProductField">מספר מוצר (ריק לכל המוצרים)
                             <input id="interactionProduct" type="number" min="1" step="1">
                         </label>
+                        <label class="botConfigField" id="interactionThresholdField" hidden><span id="interactionThresholdLabel"></span>
+                            <input id="interactionThreshold" type="number" min="0" max="2147483647" step="1" disabled>
+                        </label>
+                        <label class="botConfigField" id="interactionMessageMatchField" hidden>טקסט מדויק להפעלה (ריק לכל הודעה; רגיש לאותיות)
+                            <textarea id="interactionMessageMatch" maxlength="2000" disabled></textarea>
+                        </label>
+                        <label class="botConfigField" id="interactionMessageAudienceField" hidden>יעד הודעת המנהל
+                            <select id="interactionMessageAudience" disabled>
+                                <option value="any">כל היעדים</option>
+                                <option value="loggedIn">כל המסכים המחוברים</option>
+                                <option value="selected">מסכים שנבחרו</option>
+                            </select>
+                        </label>
                     </div>
+                    <fieldset id="interactionSchedule" class="botConfigGroup" hidden disabled>
+                        <legend>תזמון לפי שעון ישראל</legend>
+                        <label>שעה <input id="interactionScheduleTime" type="time"></label>
+                        <div id="interactionScheduleDays">
+                            <label><input type="checkbox" value="0">א׳</label><label><input type="checkbox" value="1">ב׳</label>
+                            <label><input type="checkbox" value="2">ג׳</label><label><input type="checkbox" value="3">ד׳</label>
+                            <label><input type="checkbox" value="4">ה׳</label><label><input type="checkbox" value="5">ו׳</label>
+                            <label><input type="checkbox" value="6">שבת</label>
+                        </div>
+                    </fieldset>
                     <label><input id="interactionEnabled" type="checkbox"> האינטראקציה פעילה</label>
-                    <p class="hintText">הטריגר הוא הזמנה מוצלחת מהקיוסק או מהאפליקציה האישית. שני מסננים שהוגדרו חייבים להתאים.</p>
+                    <p class="hintText">מסננים שהוגדרו חייבים להתאים לאירוע. מלאי מתעדכן ידנית ואינו מופחת בהזמנה; תזמונים שהוחמצו בזמן שהשרת כבוי מדולגים.</p>
                     <p class="hintText">אינטראקציות נפרדות של ספוטיפיי ובקרים פועלות במקביל. בקושחה המעודכנת גם יציאות בפינים שונים באותו בקר פועלות במקביל; עצירת בקר או כשל עלולים לעצור את כולן. אינטראקציה של ספוטיפיי בלבד אינה דורשת בקר.</p>
-                    <p class="hintText">הפעולות פועלות לפי הסדר. ניתן לסמן פעולה שתתחיל במקביל לפעולה שלפניה; הקבוצה הבאה תתחיל לאחר שכולן הסתיימו. באותה קבוצה כל בקר וספוטיפיי יכולים להופיע פעם אחת בלבד.</p>
-                    <p class="hintText">לשיר מהפלייליסט המועדף: הגדירו התקן מנגן ופלייליסט רגיל. הלקוח צריך לשמור פלייליסט נגיש לחשבון המחובר. הבקשה ממתינה לסיום השיר הנוכחי, מנגנת שיר אחד ומנסה לחזור לניגון הקודם; אי אפשר לשחזר את תור Spotify במדויק. השלבים הבאים אינם ממתינים לשיר. בדיקה דורשת הזמנה אמיתית.</p>
+                    <p class="hintText">הפעולות פועלות לפי הסדר. ניתן לסמן פעולה שתתחיל במקביל לפעולה שלפניה; הקבוצה הבאה תתחיל לאחר שכולן הסתיימו. באותה קבוצה כל בקר, ספוטיפיי וכל יעד הודעה יכולים להופיע פעם אחת בלבד.</p>
+                    <p class="hintText" id="interactionSpotifyHelp" hidden>פעולות פלייליסט של לקוח דורשות אירוע שמזהה לקוח ופלייליסט שמור. השלבים הבאים אינם ממתינים לשיר. שחזור תור Spotify הוא מיטבי בלבד. בדיקה אינה יוצרת הזמנה.</p>
+                    <p class="hintText" id="interactionMessageHelp" hidden>הודעת לוח נשמרת; הודעה למסכים מגיעה למסכים מחוברים ומאומתים בלבד. הודעות אוטומטיות אינן מפעילות אירועי הודעת מנהל.</p>
                     <div id="interactionSteps"></div>
                     <div class="staff-actions">
-                        <button type="button" id="interactionAddStep">הוספת שלב</button>
+                        <button type="button" id="interactionAddHardware" hidden>הוספת פעולת חומרה</button>
+                        <button type="button" id="interactionAddSpotify" hidden>הוספת פעולת Spotify</button>
+                        <button type="button" id="interactionAddMessage" hidden>הוספת הודעה</button>
                         <button type="submit" class="green" id="interactionSave">שמירה</button>
-                        <button type="button" id="interactionCancel">ביטול</button>
                     </div>
+                    <button type="button" id="interactionCancel">ביטול</button>
                 </form>
                 <template id="interactionStepTemplate">
                     <fieldset class="botConfigGroup">
-                        <legend>פעולה ברצף</legend>
+                        <legend data-step-legend>פעולה ברצף</legend>
                         <div class="botConfigGrid">
                             <label class="botConfigField">שם הפעולה (רשות)
                                 <input name="name" maxlength="80">
@@ -1162,10 +1241,21 @@
                                     <option value="digital-output">יציאה דיגיטלית</option>
                                     <option value="analog-rgb">תאורת RGB בשלושה ערוצים</option>
                                     <option value="addressable-rgb">פס WS2812 (כל הנורות יחד)</option>
+                                    <option value="customer-rgb">צבע הלקוח בפס מוגדר</option>
                                     <option value="relay">ממסר</option>
                                     <option value="spotify">ספוטיפיי</option>
+                                    <option value="message">הודעה</option>
                                     <option value="speaker" disabled>רמקול (בהמשך)</option>
                                 </select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="customer-rgb">פס RGB מוגדר
+                                <select name="rgbStrip" required></select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="message">יעד ההודעה
+                                <select name="messageDestination"><option value="board">לוח ההודעות</option><option value="broadcast">מסכים מחוברים</option></select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="message">טקסט ההודעה
+                                <textarea name="messageText" maxlength="2000"></textarea>
                             </label>
                             <label class="botConfigField interactionStepField" data-output-types="digital-output analog-rgb addressable-rgb relay">בקר לפעולה
                                 <select name="deviceRef"></select>
@@ -1178,11 +1268,22 @@
                                     <option value="shuffle">ערבוב (true/false)</option><option value="repeat">חזרה (off/track/context)</option>
                                     <option value="context">ניגון פלייליסט</option><option value="queue">הוספת שיר לתור</option>
                                     <option value="transfer">העברת ניגון להתקן</option>
-                                    <option value="customer-track">שיר אקראי מהפלייליסט המועדף של המזמין</option>
+                                    <option value="customer-track" data-customer-action>שיר אקראי מהפלייליסט המועדף של הלקוח</option>
+                                    <option value="customer-preference" data-customer-action>הפלייליסט המועדף לפי בחירת הלקוח (משתף / משתלט)</option>
                                 </select>
                             </label>
-                            <label class="botConfigField interactionStepField" data-spotify-value>ערך הפקודה (פלייליסט: קישור או מזהה; שיר: URI)
+                            <label class="botConfigField interactionStepField" data-spotify-value><span data-spotify-value-label>ערך הפקודה</span>
                                 <input name="spotifyValue" maxlength="500" required>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-spotify-choice>מצב
+                                <select name="spotifyChoice">
+                                    <option value="true">ערבוב פעיל</option><option value="false">ערבוב כבוי</option>
+                                    <option value="off">חזרה כבויה</option><option value="track">חזרה על שיר</option>
+                                    <option value="context">חזרה על פלייליסט</option>
+                                </select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="spotify-customer-track">מועד ניגון שיר הלקוח
+                                <select name="spotifyTiming"><option value="next">אחרי השיר הנוכחי</option><option value="instant">מעבר מיידי</option></select>
                             </label>
                             <label class="botConfigField interactionStepField" data-output-types="spotify-control">מזהה התקן Spotify (רשות, נדרש להעברה)
                                 <input name="spotifyDevice" maxlength="128">
@@ -1229,7 +1330,7 @@
                         <button type="button" data-remove-step>הסרת שלב</button>
                     </fieldset>
                 </template>
-            </details>
+            </section>
         </div>
 
         <div class="content column page" id="instructions">
@@ -1250,6 +1351,8 @@
             <script src="/js/bot-config.js"></script>
             <script src="/js/manage-status.js"></script>
             <script src="/js/manage-hardware.js"></script>
+            <script src="/js/manage-rgb.js"></script>
+            <script src="/js/customer-picker.js"></script>
             <script src="/js/manage-interactions.js"></script>
             <script type="module" src="/js/manage-hardware-flash.js"></script>
             <script src="/js/manage-spotify.js"></script>

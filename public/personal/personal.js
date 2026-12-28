@@ -26,9 +26,12 @@ const translations = {
         board: 'לוח מודעות', accountPage: '👋👍 דף משתמש', accountName: 'שם', accountNumber: 'חשבון',
         accountId: 'מספר משתמש', nickname: 'כינוי', save: 'שמירה',
         spotifyPlaylist: 'פלייליסט מועדף', spotifyApply: 'החל',
+        spotifyPreference: 'אופן הניגון', spotifyShare: 'משתף', spotifyTakeover: 'משתלט',
         spotifyLoadError: 'לא ניתן לטעון את הפלייליסט. סגרו את דף המשתמש ופתחו אותו שוב.',
         spotifySaved: 'הרשימה נשמרה.', spotifyUnavailable: 'הרשימה אינה זמינה לחשבון Spotify המחובר.', spotifyInvalid: 'קישור הרשימה אינו תקין.',
         spotifyOwnerMismatch: 'הרשימה חייבת להיות בבעלות חשבון Spotify המחובר.',
+        colorTitle: 'הצבע שלי', colorSave: 'החל', colorDefault: 'ברירת מחדל',
+        colorSaved: 'הצבע נשמר.', colorError: 'לא ניתן לעדכן את הצבע.',
         orderSign: 'דווח', orderAmount: 'סכום', orderDetails: 'פרטים', orderDate: 'תאריך', orderId: 'מספר',
         deleteLastOrder: 'מחיקת רישום אחרון', deleteConfirm: 'למחוק את הרישום האחרון?',
         nicknameTaken: 'הכינוי תפוס.', nicknameSaved: 'הכינוי נשמר.', orderDeleted: 'הרישום נמחק.',
@@ -67,9 +70,12 @@ const translations = {
         board: 'Pub forum', accountPage: '👋👍 User page', accountName: 'Name', accountNumber: 'Account',
         accountId: 'User ID', nickname: 'Nickname', save: 'Save',
         spotifyPlaylist: 'Favorite playlist', spotifyApply: 'Apply',
+        spotifyPreference: 'Playback choice', spotifyShare: 'Share', spotifyTakeover: 'Take over',
         spotifyLoadError: 'Unable to load the playlist. Close and reopen the user page.',
         spotifySaved: 'Playlist saved.', spotifyUnavailable: 'The connected Spotify account cannot access this playlist.', spotifyInvalid: 'Invalid playlist link.',
         spotifyOwnerMismatch: 'The playlist must belong to the connected Spotify account.',
+        colorTitle: 'My color', colorSave: 'Apply', colorDefault: 'Default',
+        colorSaved: 'Color saved.', colorError: 'Unable to update color.',
         orderSign: 'Reported', orderAmount: 'Amount', orderDetails: 'Details', orderDate: 'Date', orderId: 'ID',
         deleteLastOrder: 'Delete last order', deleteConfirm: 'Delete the last order?',
         nicknameTaken: 'This nickname is already in use.', nicknameSaved: 'Nickname saved.', orderDeleted: 'Order deleted.',
@@ -139,6 +145,8 @@ function updateLanguage() {
     $('closeSideMenu').setAttribute('aria-label', t('closeMenu'));
     $('divSideMenu').setAttribute('aria-label', t('menu'));
     $('selectedCustomer').setAttribute('aria-label', language === 'he' ? 'המשתמש הנבחר' : 'Selected customer');
+    $('spotifyPreference').setAttribute('aria-label', t('spotifyPreference'));
+    $('spotifyPlaylistInput').setAttribute('placeholder', t('spotifyPlaylist'));
     applyPersonalConfig();
     if (client) renderShop();
 }
@@ -850,6 +858,11 @@ $('userPageButton').onclick = async () => {
         $('accountWindow').hidden = false;
         $('closeAccount').focus();
         loadSpotifyPlaylist();
+        const colorCustomerId = client.id;
+        window.createRgbPicker({ container: $('personalRgbPicker'), endpoint: '/personal/api/rgb-color',
+            customerId: colorCustomerId, active: () => client?.id === colorCustomerId && !$('accountWindow').hidden,
+            text: { title: t('colorTitle'), save: t('colorSave'), default: t('colorDefault'),
+                saved: t('colorSaved'), error: t('colorError') } });
     } catch (error) {
         console.error('Unable to load personal account:', error);
         showNotice(t('error'));
@@ -865,13 +878,16 @@ async function loadSpotifyPlaylist() {
     const version = ++playlistLoadVersion;
     $('spotifyPlaylistInput').value = '';
     $('spotifyPlaylistInput').disabled = true;
+    $('spotifyPreference').disabled = true;
     $('spotifyPlaylistSave').disabled = true;
     $('spotifyPlaylistStatus').textContent = '';
     try {
         const result = await api('spotify-playlist');
         if (!client || client.id !== clientId || version !== playlistLoadVersion || $('accountWindow').hidden) return;
         $('spotifyPlaylistInput').value = result.playlistId ? `https://open.spotify.com/playlist/${result.playlistId}` : '';
+        $('spotifyPreference').value = result.preference || 'share';
         $('spotifyPlaylistInput').disabled = false;
+        $('spotifyPreference').disabled = false;
         $('spotifyPlaylistSave').disabled = false;
     } catch (error) {
         if (client && client.id === clientId && version === playlistLoadVersion && !$('accountWindow').hidden) {
@@ -885,20 +901,23 @@ $('spotifyPlaylistForm').addEventListener('submit', async event => {
     const clientId = client.id;
     const version = playlistLoadVersion;
     const playlist = $('spotifyPlaylistInput').value;
+    const preference = $('spotifyPreference').value;
     $('spotifyPlaylistInput').disabled = true;
+    $('spotifyPreference').disabled = true;
     $('spotifyPlaylistSave').disabled = true;
     try {
-        await api('spotify-playlist', { method: 'POST', body: JSON.stringify({ playlist }) });
+        await api('spotify-playlist', { method: 'POST', body: JSON.stringify({ playlist, preference }) });
         if (client && client.id === clientId && version === playlistLoadVersion) $('spotifyPlaylistStatus').textContent = t('spotifySaved');
     } catch (error) {
         if (client && client.id === clientId && version === playlistLoadVersion) {
             $('spotifyPlaylistStatus').textContent = t(error.status === 409 ?
                 (error.code === 'playlist_owner_mismatch' ? 'spotifyOwnerMismatch' : 'spotifyUnavailable') :
-                error.status === 400 ? 'spotifyInvalid' : 'error');
+                error.status === 400 && error.code === 'invalid_playlist' ? 'spotifyInvalid' : 'error');
         }
     } finally {
         if (client && client.id === clientId && version === playlistLoadVersion) {
             $('spotifyPlaylistInput').disabled = false;
+            $('spotifyPreference').disabled = false;
             $('spotifyPlaylistSave').disabled = false;
         }
     }
