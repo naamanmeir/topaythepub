@@ -93,6 +93,28 @@ Historical registrations that could not be recovered may be considered new.
 The personal session-status endpoint returns `{ "client": null }` when no
 customer is registered; protected personal endpoints still require a session.
 
+### QR code login
+
+A manager-created QR link opens a shared kiosk session (class 100, username
+`qr-<link id>`) without a password; it is not an account in the users table. A
+browser with a valid session keeps it, whatever its class. Links expire (at most
+365 days at a time) and can be paused, revoked, given a new code, limited by
+entry count, session length, weekdays and opening hours (system time zone; a
+window past midnight belongs to the day it starts). The link and visit are
+checked on each request. Pause, revoke, replace and disconnect end visits.
+
+`GET /q` changes nothing: the page reads the code from the URL fragment, which is
+not sent to the server or logged, and posts it to `/q/login`. That POST requires
+a same-origin JSON request and limits failed attempts, including blocked scans,
+to 30 per address per 15 minutes. Each entry and blocked scan of a known code is
+stored with its time, IP address and device summary; entries also keep last
+activity and order count and total.
+
+The 64-bit code is the first 8 bytes of an HMAC-SHA256 of a random nonce, keyed
+with `ACCESS_TOKEN_SECRET`; the database keeps the nonce and a SHA-256 of the
+code. This is a bearer credential with full wall-kiosk rights, not proof of
+identity. QR sessions cannot open `/report`.
+
 ## 3. Main user flows
 
 ### Staff login
@@ -412,6 +434,8 @@ prefix. `:data` is a path parameter.
 | `/app` | `GET /`, `/messages`, `/theme`, `/ui-config` | App shell, language data and appearance config |
 | `/app` | `GET /header`, `/topMenu`, `/sideMenu`, `/floatMenu`, `/content`, `/contentScript`, `/about`, `/footer` | App interface fragments |
 | `/app` | `GET /getProducts/`, `/getProductsJson/` | Product list for the ordering UI |
+| `/q` | `GET /`, `POST /login` | Public QR link landing page and [QR code login](#qr-code-login) |
+| `/manage/qr-login` | `GET /links`, `GET /links/:id?base=<site address>`, `GET /links/:id/visits`, `POST /links`, `/settings`, `/design`, `/pause`, `/resume`, `/revoke`, `/delete`, `/disconnect`, `/new-code` | Manager-only QR link control, usage and poster design |
 | `/personal` | Personal registration, session, products, ordering, account, forum and image endpoints | Personal app with a separate session |
 | `/manage/personal` | Settings, registered users, customer details and policies, product restrictions, messages, invitations and session revocation | Manager-only personal app configuration |
 
@@ -493,6 +517,8 @@ these tables at startup if they do not exist.
 | --- | --- | --- |
 | Users | `userId`, `class`, `user`, `password` | Staff accounts and access class |
 | Sessions | `sessionId`, `time`, `userClass`, `userName`, `session` | App session records |
+| QR login links | `id`, `nonce`, `code_hash`, `label`, `created_by`, `expires_at`, `revoked_at`, `uses`, `paused`, `max_entries`, `session_minutes`, `open_from`, `open_to`, `open_days`, `design` | Time-limited kiosk links (`<orders table>_qr_logins`) |
+| QR login visits | `id`, `link_id`, `result`, `entered_at`, `last_seen_at`, `ended_at`, `ip`, `device`, `orders`, `total` | QR entries, blocked scans and per-visit usage (`<orders table>_qr_visits`) |
 | Customers | `id`, `last_action`, `sum`, `account`, `name`, `nick` | Customer identity and running balance |
 | Orders | `orderid`, `sign`, `time`, `info`, `sum`, `clientid`, `client` | Purchases and report status |
 | Products | `itemid`, `itemorder`, `stock`, `price`, `itemname`, `itemimgpath` | Shop products and image paths |

@@ -51,6 +51,7 @@ test('management navigation has the requested right-to-left order and destinatio
         ['עיצוב חנות', 'shopTheme'],
         ['ספריית מדיה', 'media'],
         ['הודעות', 'messages'],
+        ['כניסה בקוד QR', 'qrLogin'],
         ['ניהול', 'manage'],
         ['אינטראקציות', 'interactions'],
         ['התקנים חיצוניים', 'hardware'],

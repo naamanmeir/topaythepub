@@ -97,6 +97,7 @@ function navtab(select, buttonEl) {
     if (select === 'hardware' && window.loadRgbStrips) window.loadRgbStrips();
     if (select === 'hardware' && window.loadSpotify) window.loadSpotify();
     if (select === 'interactions' && window.loadInteractions) window.loadInteractions();
+    if (select === 'qrLogin' && window.loadQrLogins) window.loadQrLogins();
     if (select === 'media' && window.loadMediaLibrary) window.loadMediaLibrary();
     if (select === 'products' && typeof getItemImagesAsHtml === 'function') getItemImagesAsHtml();
     if (select === 'shopTheme' && typeof loadBackgroundImages === 'function') {

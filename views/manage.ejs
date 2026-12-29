@@ -24,6 +24,7 @@
                     חנות</button>
                 <button class="manageNavBtn" data-target="media" onclick="navtab('media', this)">ספריית מדיה</button>
                 <button class="manageNavBtn" data-target="messages" onclick="navtab('messages', this)">הודעות</button>
+                <button class="manageNavBtn" data-target="qrLogin" onclick="navtab('qrLogin', this)">כניסה בקוד QR</button>
                 <button class="manageNavBtn" data-target="manage" onclick="navtab('manage', this)">ניהול</button>
                 <button class="manageNavBtn" data-target="interactions" onclick="navtab('interactions', this)">אינטראקציות</button>
                 <button class="manageNavBtn" data-target="hardware" onclick="navtab('hardware', this)">התקנים חיצוניים</button>
@@ -1356,6 +1357,114 @@
             </section>
         </div>
 
+        <div class="content column page" id="qrLogin" data-no-subnav style="display: none;">
+            <p2>כניסה בקוד QR</p2>
+            <div class="staff-section">
+                <h2>קוד חדש</h2>
+                <p class="hintText">כל מי שסורק את הקוד נכנס לקיוסק בלי סיסמה, עם כל ההרשאות של קיוסק הקיר, עד לפקיעת התוקף או לביטול. גם צילום של הדף המודפס יעבוד, לכן בחרו תוקף קצר ככל האפשר ובטלו קוד שדלף.</p>
+                <form id="qrCreateForm" class="qrForm">
+                    <label>שם הקוד <input id="qrNewLabel" maxlength="80" required></label>
+                    <label>תוקף <input id="qrDuration" type="number" min="1" max="365" value="7" required></label>
+                    <label>יחידה
+                        <select id="qrDurationUnit">
+                            <option value="1">שעות</option>
+                            <option value="24" selected>ימים</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="green">יצירת קוד</button>
+                </form>
+                <ul id="qrLinkList" class="qrLinkList"></ul>
+            </div>
+            <div id="qrEditor" hidden>
+            <div class="staff-section">
+                <h2 id="qrEditorTitle"></h2>
+                <form id="qrSettingsForm" class="qrForm">
+                    <label>שם הקוד <input name="label" maxlength="80" required></label>
+                    <label>תוקף חדש מעכשיו <input name="duration" type="number" min="1" max="365" placeholder="ללא שינוי"></label>
+                    <label>יחידה
+                        <select name="unit">
+                            <option value="1">שעות</option>
+                            <option value="24" selected>ימים</option>
+                        </select>
+                    </label>
+                    <label>מקסימום כניסות (0 ללא הגבלה) <input name="maxEntries" type="number" min="0" max="100000" required></label>
+                    <label>ניתוק מבקר אחרי דקות (0 ללא) <input name="sessionMinutes" type="number" min="0" max="43200" required></label>
+                    <label>פתוח משעה <input name="openFrom" type="time"></label>
+                    <label>עד שעה <input name="openTo" type="time"></label>
+                    <fieldset class="qrDays">
+                        <legend>ימים פעילים</legend>
+                        <label><input type="checkbox" name="day" value="0"> א</label>
+                        <label><input type="checkbox" name="day" value="1"> ב</label>
+                        <label><input type="checkbox" name="day" value="2"> ג</label>
+                        <label><input type="checkbox" name="day" value="3"> ד</label>
+                        <label><input type="checkbox" name="day" value="4"> ה</label>
+                        <label><input type="checkbox" name="day" value="5"> ו</label>
+                        <label><input type="checkbox" name="day" value="6"> ש</label>
+                    </fieldset>
+                    <button type="submit" class="green">שמירת הגדרות</button>
+                </form>
+                <p class="hintText">השעות לפי שעון המערכת. השאירו ריק לפתיחה כל היום. חלון שעובר את חצות (למשל 18:00 עד 02:00) שייך ליום שבו התחיל.</p>
+                <div class="qrActions">
+                    <button type="button" id="qrPause"></button>
+                    <button type="button" id="qrDisconnect">ניתוק כל המבקרים</button>
+                    <button type="button" id="qrNewCode">החלפת הקוד</button>
+                    <button type="button" id="qrRevoke">ביטול הקוד</button>
+                    <button type="button" id="qrDelete">מחיקה</button>
+                </div>
+            </div>
+            <div class="staff-section">
+                <h2>כניסות ושימוש</h2>
+                <p id="qrStats"></p>
+                <button type="button" id="qrRefresh">רענון</button>
+                <div class="qrTableWrap">
+                    <table class="qrVisits">
+                        <thead><tr><th>כניסה</th><th>פעילות אחרונה</th><th>מכשיר</th><th>כתובת IP</th><th>הזמנות</th><th>סכום</th><th>מצב</th><th></th></tr></thead>
+                        <tbody id="qrVisitList"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="staff-section">
+                <h2>דף להדפסה ושיתוף</h2>
+                <div class="qrEditorLayout">
+                    <form id="qrDesignForm" class="qrForm">
+                        <label>כתובת האתר לסריקה <input id="qrBase" type="url" dir="ltr" required></label>
+                        <p class="hintText" id="qrBaseWarning" hidden>כתובת localhost לא תעבוד בטלפונים. הזינו את הכתובת הציבורית של האתר.</p>
+                        <label>כותרת <input name="title" maxlength="80"></label>
+                        <label>טקסט מעל הקוד <textarea name="subtitle" maxlength="200" rows="2"></textarea></label>
+                        <label>טקסט מתחת לקוד <textarea name="footer" maxlength="200" rows="2"></textarea></label>
+                        <label>אייקון
+                            <select name="icon">
+                                <option value="">ללא</option>
+                                <option>🍻</option><option>🍺</option><option>🍷</option><option>🍸</option>
+                                <option>☕</option><option>🍕</option><option>🎉</option><option>⭐</option><option>📱</option>
+                            </select>
+                        </label>
+                        <label><input name="iconInCode" type="checkbox"> אייקון גם במרכז הקוד</label>
+                        <label>תמונה או לוגו <input id="qrImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                        <button type="button" id="qrImageRemove">הסרת התמונה</button>
+                        <label>צבע רקע <input name="background" type="color" value="#fff8e8"></label>
+                        <label>צבע טקסט <input name="color" type="color" value="#25352e"></label>
+                        <label><input name="showExpiry" type="checkbox" checked> הצגת תאריך התפוגה</label>
+                        <label><input name="showLink" type="checkbox" checked> הצגת הקישור בכתב</label>
+                        <button type="submit" class="green">שמירת העיצוב</button>
+                    </form>
+                    <div>
+                        <canvas id="qrPoster" width="1240" height="1754" aria-label="תצוגה מקדימה של הדף"></canvas>
+                        <div class="qrActions">
+                            <input id="qrUrl" readonly dir="ltr" aria-label="קישור קצר">
+                            <button type="button" id="qrCopy">העתקת קישור</button>
+                            <button type="button" id="qrOpen">פתיחת תמונה</button>
+                            <button type="button" id="qrShare">שיתוף</button>
+                            <button type="button" id="qrDownload">הורדה</button>
+                            <button type="button" id="qrPrint">הדפסה</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            </div>
+            <p id="qrStatusLine" role="status" aria-live="polite"></p>
+        </div>
+
         <div class="content column page" id="instructions">
             <p2>הוראות</p2>
             <div class="staff-section">
@@ -1389,6 +1498,7 @@
             <script src="/js/personal-automations.js"></script>
             <script src="/js/image-filters.js"></script>
             <script src="/js/media-library.js"></script>
+            <script src="/js/manage-qr-login.js"></script>
             <script src="/js/script-manage.js"></script>
             <script src="/js/admin-live.js"></script>
 

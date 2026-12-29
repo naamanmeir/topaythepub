@@ -27,7 +27,7 @@ function actionPath(url) {
     let count = 2;
     if (parts[0] === 'personal' && parts[1] === 'api') {
         count = parts[2] === 'board' ? 4 : 3;
-    } else if (parts[0] === 'manage' && ['personal', 'status', 'message-board', 'media', 'audio', 'spotify', 'hardware', 'interactions'].includes(parts[1])) {
+    } else if (parts[0] === 'manage' && ['personal', 'status', 'message-board', 'media', 'audio', 'spotify', 'hardware', 'interactions', 'qr-login'].includes(parts[1])) {
         count = 3;
     } else if (['login', 'logout', 'lang', 'forum-image-share'].includes(parts[0])) {
         count = 1;

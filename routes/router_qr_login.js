@@ -1,0 +1,195 @@
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const QRCode = require('qrcode');
+const db = require('../module/database/db');
+const qrLogin = require('../module/tools/qrLogin');
+const systemTime = require('../module/tools/systemTime');
+const sessionClass = require('../module/session/sessionClass');
+const localizationService = require('../module/localization/LocalizationService');
+
+function sameOriginJson(req) {
+    let origin;
+    try { origin = new URL(req.get('origin')); } catch (error) { return false; }
+    return ['http:', 'https:'].includes(origin.protocol) && origin.host === req.get('host') &&
+        Boolean(req.is('application/json')) &&
+        (!req.get('sec-fetch-site') || req.get('sec-fetch-site') === 'same-origin');
+}
+
+const wrap = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+const validId = id => Number.isSafeInteger(id) && id > 0;
+const session = (req, method) => new Promise((resolve, reject) =>
+    req.session[method](error => error ? reject(error) : resolve()));
+const displayTime = value => value ? systemTime.format(value, 'DD/MM/YYYY HH:mm') : null;
+
+function summary(row) {
+    let status = qrLogin.linkState(row);
+    if (status === 'active' && Number(row.max_entries) && Number(row.uses) >= Number(row.max_entries)) status = 'full';
+    return {
+        id: Number(row.id), label: row.label, createdBy: row.created_by, status,
+        createdAt: displayTime(row.created_at), expiresAt: displayTime(row.expires_at),
+        lastUsedAt: displayTime(row.last_used_at), uses: Number(row.uses), paused: Boolean(Number(row.paused)),
+        maxEntries: Number(row.max_entries || 0), sessionMinutes: Number(row.session_minutes || 0),
+        openFrom: row.open_from || '', openTo: row.open_to || '', openDays: row.open_days ?? '0123456',
+        online: Number(row.online || 0), orders: Number(row.orders || 0), total: Number(row.total || 0)
+    };
+}
+const ended = row => row.status === 'revoked' || row.status === 'expired';
+
+// The public side: GET only shows a page, so link previews cannot create sessions.
+function createPublicRouter() {
+    const router = express.Router();
+    router.use((req, res, next) => {
+        res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        next();
+    });
+    router.get('/', (req, res) => {
+        const lang = req.session?.lang === 'en' ? 'en' : 'he';
+        res.render('qrLogin', { lang, text: localizationService.getMessages(lang).ui[0] });
+    });
+    // Only failures count: many customers can share the pub's network address.
+    const limit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, skipSuccessfulRequests: true,
+        standardHeaders: true, legacyHeaders: false, message: { error: 'too_many_attempts' } });
+    router.post('/login', limit, wrap(async (req, res) => {
+        req.auditOutcome = 'denied';
+        if (!sameOriginJson(req)) return res.status(403).json({ error: 'invalid_origin' });
+        const code = req.body?.code;
+        if (!qrLogin.isCode(code)) return res.status(404).json({ error: 'invalid_link' });
+        const link = await db.dbFindQrLogin(qrLogin.hashCode(code));
+        if (!link || qrLogin.deriveCode(link.nonce) !== code) return res.status(404).json({ error: 'invalid_link' });
+        const linkId = Number(link.id);
+        // Anyone already signed in (staff, manager, admin or this same code) keeps their session.
+        if (sessionClass.hasValidSession(req.session) &&
+            (!req.session.qrLoginId || req.session.qrLoginId === linkId)) {
+            req.auditOutcome = 'succeeded';
+            return res.json({ redirect: '/app' });
+        }
+        const device = qrLogin.deviceName(req.get('user-agent'));
+        let state = qrLogin.linkState(link);
+        if (state === 'active' && !await db.dbCountQrLoginEntry(linkId)) state = 'full';
+        if (state !== 'active') {
+            await db.dbAddQrVisit(linkId, state, req.ip, device);
+            return ended({ status: state }) ? res.status(404).json({ error: 'invalid_link' }) :
+                res.status(403).json({ error: state });
+        }
+        const lang = req.session.lang;
+        if (req.session.qrLoginId) await db.dbEndQrVisits(req.session.qrLoginId, req.session.qrVisitId);
+        if (req.session.sessionid != null) await db.removeSession(req.session.sessionid);
+        await session(req, 'regenerate');
+        const username = `qr-${linkId}`;
+        const sessionId = await db.storeSession(username, 100, req.sessionID);
+        if (lang) req.session.lang = lang;
+        req.session.userid = username;
+        req.session.userclass = 100;
+        req.session.sessionid = Number(sessionId);
+        req.session.qrLoginId = linkId;
+        req.session.qrVisitId = await db.dbAddQrVisit(linkId, 'entered', req.ip, device);
+        req.auditOutcome = 'authenticated';
+        return res.json({ redirect: '/app' });
+    }));
+    return router;
+}
+
+function createManageRouter() {
+    const router = express.Router();
+    router.use((req, res, next) => {
+        res.set('Cache-Control', 'no-store');
+        if (!sessionClass.hasValidSession(req.session) || Number(req.session.userclass) > 50) {
+            return res.status(403).json({ error: 'Manager access required' });
+        }
+        if (req.method !== 'GET' && !sameOriginJson(req)) return res.status(403).json({ error: 'Invalid origin' });
+        return next();
+    });
+    const notFound = res => res.status(404).json({ error: 'Link not found' });
+    // Each change names one link by body.id.
+    const change = (path, apply) => router.post(path, wrap(async (req, res) => {
+        const id = req.body?.id;
+        if (!validId(id) || await apply(id, req) === false) return notFound(res);
+        return res.json({ ok: true });
+    }));
+    router.get('/links', wrap(async (req, res) => res.json((await db.dbListQrLogins()).map(summary))));
+    router.post('/links', wrap(async (req, res) => {
+        const label = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+        const hours = req.body?.hours;
+        if (!label || label.length > 80 || !qrLogin.validHours(hours)) {
+            return res.status(400).json({ error: 'Invalid name or duration' });
+        }
+        const nonce = qrLogin.createNonce();
+        const id = await db.dbCreateQrLogin(nonce, qrLogin.hashCode(qrLogin.deriveCode(nonce)), label, hours,
+            req.session.userid);
+        return res.status(201).json({ id });
+    }));
+    // Returns the link, its poster design and the QR modules for the given site address.
+    router.get('/links/:id', wrap(async (req, res) => {
+        const id = Number(req.params.id);
+        let base;
+        try { base = new URL(req.query.base); } catch (error) { base = null; }
+        if (!validId(id) || !base || !['http:', 'https:'].includes(base.protocol)) {
+            return res.status(400).json({ error: 'Invalid link or site address' });
+        }
+        const row = await db.dbGetQrLogin(id);
+        if (!row) return notFound(res);
+        const result = { ...summary(row), design: row.design ? JSON.parse(row.design) : null };
+        if (!ended(result)) {
+            const code = qrLogin.deriveCode(row.nonce);
+            // A changed server secret invalidates previously printed codes.
+            if (qrLogin.hashCode(code) !== row.code_hash) result.status = 'expired';
+            else {
+                result.url = `${base.origin}/q#${code}`;
+                const { modules } = QRCode.create(result.url, { errorCorrectionLevel: 'H' });
+                result.qr = { size: modules.size, data: Array.from(modules.data, bit => bit ? '1' : '0').join('') };
+            }
+        }
+        return res.json(result);
+    }));
+    router.get('/links/:id/visits', wrap(async (req, res) => {
+        const id = Number(req.params.id);
+        if (!validId(id)) return notFound(res);
+        const [stats, rows] = await Promise.all([db.dbGetQrVisitStats(id), db.dbListQrVisits(id)]);
+        return res.json({ stats, visits: rows.map(row => ({
+            id: Number(row.id), result: row.result, ip: row.ip, device: row.device,
+            enteredAt: displayTime(row.entered_at), lastSeenAt: displayTime(row.last_seen_at),
+            endedAt: displayTime(row.ended_at), online: !row.ended_at && Boolean(Number(row.recent)),
+            orders: Number(row.orders), total: Number(row.total)
+        })) });
+    }));
+    router.post('/settings', wrap(async (req, res) => {
+        const id = req.body?.id;
+        let settings;
+        try { settings = qrLogin.validateSettings(req.body); }
+        catch (error) { return res.status(400).json({ error: error.message }); }
+        if (!validId(id) || !await db.dbUpdateQrLogin(id, settings)) return notFound(res);
+        return res.json({ ok: true });
+    }));
+    router.post('/design', wrap(async (req, res) => {
+        const id = req.body?.id;
+        let design;
+        try { design = qrLogin.validateDesign(req.body?.design); }
+        catch (error) { return res.status(400).json({ error: error.message }); }
+        if (!validId(id) || !await db.dbSaveQrLoginDesign(id, JSON.stringify(design))) return notFound(res);
+        return res.json({ ok: true });
+    }));
+    // Pausing and revoking sign visitors out, so their visits are closed too.
+    const stop = apply => async id => {
+        if (!await apply(id)) return false;
+        await db.dbEndQrVisits(id);
+        return true;
+    };
+    change('/pause', stop(id => db.dbSetQrLoginPaused(id, true)));
+    change('/resume', id => db.dbSetQrLoginPaused(id, false));
+    change('/revoke', stop(id => db.dbRevokeQrLogin(id)));
+    change('/delete', id => db.dbDeleteQrLogin(id));
+    change('/disconnect', (id, req) => {
+        const visitId = req.body.visitId ?? null;
+        return visitId === null || validId(visitId) ? db.dbEndQrVisits(id, visitId) : false;
+    });
+    // A new code makes printed copies of the old one useless and signs its visitors out.
+    change('/new-code', async id => {
+        const nonce = qrLogin.createNonce();
+        if (!await db.dbReplaceQrLoginCode(id, nonce, qrLogin.hashCode(qrLogin.deriveCode(nonce)))) return false;
+        await db.dbEndQrVisits(id);
+        return true;
+    });
+    return router;
+}
+
+module.exports = { createPublicRouter, createManageRouter };

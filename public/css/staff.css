@@ -428,3 +428,30 @@ body.staff-panel {
 .staff-panel .mediaCrop { position: absolute; border: 2px dashed #216f5c; background: rgba(33, 111, 92, 0.2); pointer-events: none; }
 .staff-panel .mediaTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .staff-panel .mediaTools input[type="number"] { width: 80px; }
+
+.staff-panel .qrForm { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.staff-panel .qrForm label { display: flex; flex-direction: column; gap: 4px; }
+.staff-panel .qrForm label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; }
+.staff-panel #qrEditor[hidden], .staff-panel #qrBaseWarning[hidden], .staff-panel #qrStatusLine:empty { display: none; }
+.staff-panel #qrStatusLine { position: sticky; bottom: 8px; padding: 8px 12px; background: #fff; border: 1px solid #dfe8e1; }
+.staff-panel .qrEditorLayout { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.staff-panel #qrDesignForm { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.staff-panel #qrPoster { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; border: 1px solid #dfe8e1; }
+.staff-panel .qrActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.staff-panel .qrActions input { flex-basis: 100%; }
+.staff-panel .qrLinkList { padding: 0; list-style: none; }
+.staff-panel .qrLinkList li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #dfe8e1; }
+.staff-panel .qrLinkList span { flex: 1 1 240px; }
+.staff-panel .qrDays { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-panel .qrTableWrap { overflow-x: auto; }
+.staff-panel .qrVisits { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.staff-panel .qrVisits th, .staff-panel .qrVisits td { padding: 6px 8px; border-bottom: 1px solid #dfe8e1; text-align: start; }
+
+#qrPrintRoot { display: none; }
+@media print {
+    @page { size: A4 portrait; margin: 0; }
+    body.staff-panel.qr-printing { margin: 0; padding: 0; min-height: 0; background: #fff; }
+    body.qr-printing > * { display: none !important; }
+    body.qr-printing > #qrPrintRoot { display: block !important; }
+    #qrPrintRoot img { display: block; width: 100%; max-height: 297mm; object-fit: contain; }
+}

@@ -325,6 +325,13 @@ routerClient.post('/placeOrder/', async function(req, res) {
         let loggedUserDetails = [];
         loggedUserDetails = await db.dbGetClientDetailsById(userId);
         const placed = await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum);
+        if (req.session?.qrVisitId) {
+            try {
+                await db.dbRecordQrVisitOrder(req.session.qrVisitId, orderPriceSum);
+            } catch (error) {
+                console.error('Unable to record QR visitor order');
+            }
+        }
         try {
             await require('../module/hardware/interactions').triggerOrder({
                 orderId: Number(placed.insertId), customerId: Number(userId), total: orderPriceSum,

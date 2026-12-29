@@ -2,6 +2,16 @@
     "ui": [
         {
             "loginMessage": "hello_this_is_a_message_for_visitors_מה_נשמע",
+            "qrLoginTitle": "🍻 הקיוסק של הפאב",
+            "qrLoginWait": "פותחים את הקיוסק…",
+            "qrLoginEnter": "כניסה לקיוסק",
+            "qrLoginInvalid": "קוד ה-QR כבר לא בתוקף, בקשו קוד חדש מהצוות",
+            "qrLoginBusy": "יותר מדי ניסיונות, נסו שוב בעוד כמה דקות",
+            "qrLoginFailed": "לא הצלחנו להתחבר, נסו שוב",
+            "qrLoginPaused": "הכניסה בקוד הזה מושהית כרגע, פנו לצוות",
+            "qrLoginClosed": "הקיוסק בקוד הזה סגור בשעה הזאת",
+            "qrLoginFull": "הקוד הגיע למספר הכניסות המרבי, פנו לצוות",
+            "qrLoginScript": "נדרש JavaScript",
             "appName": "לרשום בפאב",
             "appVersion": "0.9.we.got.Ai",
             "headerText": "לרשום בפאב",

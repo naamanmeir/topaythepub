@@ -153,8 +153,12 @@ app.use(auditLog.middleware);
 app.use(async (req, res, next) => {
     if (req.path === '/personal' || req.path.startsWith('/personal/') || !req.session?.userid) return next();
     try {
-        if (await staffSessionAuth.isCurrent(req.session)) return next();
+        if (await staffSessionAuth.isCurrent(req.session)) {
+            if (req.session.qrVisitId) await db.dbTouchQrVisit(req.session.qrVisitId);
+            return next();
+        }
         const lang = req.session.lang;
+        if (req.session.qrVisitId) await db.dbEndQrVisits(req.session.qrLoginId, req.session.qrVisitId);
         if (req.session.sessionid != null) await db.removeSession(req.session.sessionid);
         req.session.regenerate(error => {
             if (error) return next(error);
@@ -220,7 +224,9 @@ app.use('/photobot', express.static(__dirname + '/public/img/photobot'));
 app.use('/qrCode', sessionClassMW(100), express.static(__dirname + '/public/img/qrCode'));
 app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
 app.use('/fonts', sessionClassMW(100), express.static(__dirname + '/public/fonts'));
-app.use('/report', sessionClassMW(100), express.static(__dirname + '/public/report'));
+// Accounting exports are not part of the kiosk, so QR visitors cannot read them.
+app.use('/report', sessionClassMW(100), (req, res, next) => req.session.qrLoginId ? res.sendStatus(403) : next(),
+    express.static(__dirname + '/public/report'));
 app.use('/items', sessionClassMW(100), express.static(__dirname + '/public/img/items'));
 app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
 app.set('views', './views');
@@ -343,6 +349,7 @@ app.get("/logout", async(req, res, next) => {
 
 // ------------------------ ROUTERS ----------------------- //
 app.use('/personal', routerPersonal);
+app.use('/q', require('./routes/router_qr_login').createPublicRouter());
 app.use('/secretadminpanel', sessionClassMW(0), routerAdmin);
 app.use('/manage', sessionClassMW(50), routerManage);
 app.use('/accountant', sessionClassMW(75), routerAccountant);

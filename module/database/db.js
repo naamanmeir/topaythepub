@@ -40,6 +40,8 @@ const tablePersonalAutomationCounts = tableOrders ? tableOrders + '_personal_aut
 const tableSpotifySettings = tableOrders ? tableOrders + '_spotify_settings' : null;
 const tableSpotifyPlaylists = tableOrders ? tableOrders + '_spotify_playlists' : null;
 const tableSpotifyRequests = tableOrders ? tableOrders + '_spotify_requests' : null;
+const tableQrLogins = tableOrders ? tableOrders + '_qr_logins' : null;
+const tableQrVisits = tableOrders ? tableOrders + '_qr_visits' : null;
 const personalSettings = require('../tools/personalSettings');
 const personalAutomations = require('../tools/personalAutomations');
 
@@ -367,6 +369,29 @@ const schemaSteps = [
         ADD UNIQUE INDEX IF NOT EXISTS personal_audio_request (audio_request_id, client_id)`) },
     { name: "staff session version", run: () => pool.query(`ALTER TABLE ${quoteTable(tableUsers)}
         ADD COLUMN IF NOT EXISTS session_version INT UNSIGNED NOT NULL DEFAULT 0`) },
+    { name: "QR login links", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tableQrLogins)} (
+        id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, nonce CHAR(32) NOT NULL, code_hash CHAR(64) NOT NULL UNIQUE,
+        label VARCHAR(80) NOT NULL, created_by VARCHAR(45) NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at DATETIME NOT NULL,
+        revoked_at DATETIME DEFAULT NULL, uses INT NOT NULL DEFAULT 0, last_used_at DATETIME DEFAULT NULL,
+        design MEDIUMTEXT DEFAULT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`) },
+    { name: "QR login controls", run: () => pool.query(`ALTER TABLE ${quoteTable(tableQrLogins)}
+        ADD COLUMN IF NOT EXISTS paused TINYINT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS max_entries INT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS session_minutes INT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS open_from CHAR(5) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS open_to CHAR(5) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS open_days VARCHAR(7) NOT NULL DEFAULT '0123456'`) },
+    { name: "QR login visits", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tableQrVisits)} (
+        id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, link_id INT NOT NULL,
+        result VARCHAR(16) NOT NULL DEFAULT 'entered',
+        entered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ended_at DATETIME DEFAULT NULL,
+        ip VARCHAR(45) DEFAULT NULL, device VARCHAR(40) DEFAULT NULL,
+        orders INT NOT NULL DEFAULT 0, total INT NOT NULL DEFAULT 0,
+        INDEX qr_visit_link (link_id, id)
+    ) ENGINE=InnoDB`) },
     { name: "Spotify settings", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tableSpotifySettings)} (
         id INT PRIMARY KEY, enabled TINYINT NOT NULL DEFAULT 0, device_id VARCHAR(128) DEFAULT NULL,
         normal_playlist CHAR(22) DEFAULT NULL, max_volume INT NOT NULL DEFAULT 100,
@@ -2178,4 +2203,140 @@ exports.dbGetFacts = async function() {
 exports.dbGetDisplayInfoByClient = async function() {
     let sql = ('SELECT fact FROM ' + tableFacts + ';');
     return await pool.query(sql);
+};
+
+const qrLoginColumns = `l.id, l.nonce, l.code_hash, l.label, l.created_by, ${utcColumn('l.created_at')} AS created_at,
+    ${utcColumn('l.expires_at')} AS expires_at, ${utcColumn('l.revoked_at')} AS revoked_at,
+    ${utcColumn('l.last_used_at')} AS last_used_at, l.uses, l.paused, l.max_entries, l.session_minutes,
+    l.open_from, l.open_to, l.open_days, (l.revoked_at IS NULL AND l.expires_at > NOW()) AS active`;
+
+// A visitor is "online" when seen within the last five minutes.
+const qrLoginUsage = () => {
+    const visits = `FROM ${quoteTable(tableQrVisits)} v WHERE v.link_id = l.id`;
+    return `(SELECT COUNT(*) ${visits} AND v.result = 'entered' AND v.ended_at IS NULL
+            AND v.last_seen_at > NOW() - INTERVAL 5 MINUTE) AS online,
+        (SELECT COALESCE(SUM(v.orders), 0) ${visits}) AS orders,
+        (SELECT COALESCE(SUM(v.total), 0) ${visits}) AS total`;
+};
+
+exports.dbCreateQrLogin = async function(nonce, codeHash, label, hours, createdBy) {
+    const result = await pool.query(`INSERT INTO ${quoteTable(tableQrLogins)}
+        (nonce, code_hash, label, created_by, expires_at)
+        VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))`, [nonce, codeHash, label, createdBy, hours]);
+    return Number(result.insertId);
+};
+
+exports.dbListQrLogins = async function() {
+    return pool.query(`SELECT ${qrLoginColumns}, ${qrLoginUsage()}
+        FROM ${quoteTable(tableQrLogins)} l ORDER BY l.id DESC LIMIT 100`);
+};
+
+exports.dbGetQrLogin = async function(id) {
+    const rows = await pool.query(`SELECT ${qrLoginColumns}, ${qrLoginUsage()}, l.design
+        FROM ${quoteTable(tableQrLogins)} l WHERE l.id = ?`, [id]);
+    return rows[0] || null;
+};
+
+exports.dbFindQrLogin = async function(codeHash) {
+    const rows = await pool.query(`SELECT ${qrLoginColumns} FROM ${quoteTable(tableQrLogins)} l
+        WHERE l.code_hash = ?`, [codeHash]);
+    return rows[0] || null;
+};
+
+// Atomic, so simultaneous scans cannot pass the entry limit.
+exports.dbCountQrLoginEntry = async function(id) {
+    const result = await pool.query(`UPDATE ${quoteTable(tableQrLogins)} SET uses = uses + 1, last_used_at = NOW()
+        WHERE id = ? AND (max_entries = 0 OR uses < max_entries)`, [id]);
+    return Number(result.affectedRows) === 1;
+};
+
+exports.dbUpdateQrLogin = async function(id, settings) {
+    const { label, hours, maxEntries, sessionMinutes, openFrom, openTo, openDays } = settings;
+    const values = [label, maxEntries, sessionMinutes, openFrom, openTo, openDays];
+    if (hours !== null) values.push(hours);
+    const result = await pool.query(`UPDATE ${quoteTable(tableQrLogins)} SET label = ?, max_entries = ?,
+        session_minutes = ?, open_from = ?, open_to = ?, open_days = ?
+        ${hours === null ? '' : ', expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR)'}
+        WHERE id = ? AND revoked_at IS NULL`, [...values, id]);
+    return Number(result.affectedRows) === 1;
+};
+
+exports.dbSetQrLoginPaused = async function(id, paused) {
+    const result = await pool.query(`UPDATE ${quoteTable(tableQrLogins)} SET paused = ?
+        WHERE id = ? AND revoked_at IS NULL`, [paused ? 1 : 0, id]);
+    return Number(result.affectedRows) === 1;
+};
+
+exports.dbReplaceQrLoginCode = async function(id, nonce, codeHash) {
+    const result = await pool.query(`UPDATE ${quoteTable(tableQrLogins)} SET nonce = ?, code_hash = ?
+        WHERE id = ? AND revoked_at IS NULL`, [nonce, codeHash, id]);
+    return Number(result.affectedRows) === 1;
+};
+
+exports.dbSaveQrLoginDesign = async function(id, design) {
+    const result = await pool.query(`UPDATE ${quoteTable(tableQrLogins)} SET design = ? WHERE id = ?`, [design, id]);
+    return Number(result.affectedRows) === 1;
+};
+
+exports.dbRevokeQrLogin = async function(id) {
+    const result = await pool.query(`UPDATE ${quoteTable(tableQrLogins)} SET revoked_at = COALESCE(revoked_at, NOW())
+        WHERE id = ?`, [id]);
+    return Number(result.affectedRows) === 1;
+};
+
+// Only revoked or expired links can be removed, together with their history.
+exports.dbDeleteQrLogin = async function(id) {
+    const result = await pool.query(`DELETE FROM ${quoteTable(tableQrLogins)}
+        WHERE id = ? AND (revoked_at IS NOT NULL OR expires_at <= NOW())`, [id]);
+    if (Number(result.affectedRows) !== 1) return false;
+    await pool.query(`DELETE FROM ${quoteTable(tableQrVisits)} WHERE link_id = ?`, [id]);
+    return true;
+};
+
+exports.dbAddQrVisit = async function(linkId, result, ip, device) {
+    const inserted = await pool.query(`INSERT INTO ${quoteTable(tableQrVisits)}
+        (link_id, result, ip, device) VALUES (?, ?, ?, ?)`, [linkId, result, ip, device]);
+    return Number(inserted.insertId);
+};
+
+// The visit together with its link, for validating a visitor's session.
+exports.dbGetQrVisit = async function(visitId) {
+    const rows = await pool.query(`SELECT ${qrLoginColumns}, v.link_id, v.ended_at IS NOT NULL AS ended,
+        (l.session_minutes = 0 OR v.entered_at > NOW() - INTERVAL l.session_minutes MINUTE) AS within_time
+        FROM ${quoteTable(tableQrVisits)} v JOIN ${quoteTable(tableQrLogins)} l ON l.id = v.link_id
+        WHERE v.id = ? AND v.result = 'entered'`, [visitId]);
+    return rows[0] || null;
+};
+
+exports.dbTouchQrVisit = async function(visitId) {
+    await pool.query(`UPDATE ${quoteTable(tableQrVisits)} SET last_seen_at = NOW()
+        WHERE id = ? AND last_seen_at < NOW() - INTERVAL 30 SECOND`, [visitId]);
+};
+
+exports.dbRecordQrVisitOrder = async function(visitId, total) {
+    await pool.query(`UPDATE ${quoteTable(tableQrVisits)} SET orders = orders + 1, total = total + ?
+        WHERE id = ?`, [total, visitId]);
+};
+
+// Disconnects one visitor, or all of a link's visitors when visitId is null.
+exports.dbEndQrVisits = async function(linkId, visitId = null) {
+    await pool.query(`UPDATE ${quoteTable(tableQrVisits)} SET ended_at = NOW()
+        WHERE link_id = ? AND ended_at IS NULL AND result = 'entered'${visitId === null ? '' : ' AND id = ?'}`,
+    visitId === null ? [linkId] : [linkId, visitId]);
+};
+
+exports.dbListQrVisits = async function(linkId) {
+    return pool.query(`SELECT id, result, ${utcColumn('entered_at')} AS entered_at,
+        ${utcColumn('last_seen_at')} AS last_seen_at, ${utcColumn('ended_at')} AS ended_at, ip, device, orders, total,
+        last_seen_at > NOW() - INTERVAL 5 MINUTE AS recent
+        FROM ${quoteTable(tableQrVisits)} WHERE link_id = ? ORDER BY id DESC LIMIT 200`, [linkId]);
+};
+
+exports.dbGetQrVisitStats = async function(linkId) {
+    const rows = await pool.query(`SELECT COALESCE(SUM(result = 'entered'), 0) AS entries,
+        COALESCE(SUM(result = 'entered' AND entered_at >= ? AND entered_at < ?), 0) AS today,
+        COALESCE(SUM(result <> 'entered'), 0) AS blocked,
+        COUNT(DISTINCT CASE WHEN result = 'entered' THEN CONCAT_WS('|', ip, device) END) AS devices
+        FROM ${quoteTable(tableQrVisits)} WHERE link_id = ?`, [...systemTime.dayRange().map(sqlUtc), linkId]);
+    return Object.fromEntries(Object.entries(rows[0]).map(([key, value]) => [key, Number(value)]));
 };

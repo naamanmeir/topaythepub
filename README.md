@@ -350,6 +350,46 @@ create a new link. Restart the app (or run
 `npm run init-db`) to create the personal settings, profile, invitation,
 message, automation, counter and directory tables; back them up with the orders database.
 
+## QR code login
+
+Managers (class 50 or lower) open **כניסה בקוד QR** in Management to create a
+named link that lasts from 1 hour to 365 days (default 7 days). A new phone that
+scans the code enters the customer kiosk as a client (class 100) without a
+password. A browser that is already signed in (manager, accountant, system admin
+or kiosk) keeps its session and level. The same page designs an A4 poster
+(title, texts, icon, image and colors), then downloads or prints it, or shares it
+and the link.
+
+For each code, **ניהול** allows you to:
+
+- rename it, set a new validity, pause and resume it, or revoke it for good;
+- replace the code itself, so printed copies stop working;
+- limit the number of entries (0 is unlimited), disconnect a visitor after a
+  number of minutes, and restrict entry to weekdays and hours (system time);
+- disconnect one visitor or all of them;
+- see entries, devices, blocked scans, orders, totals and each visit;
+- delete a revoked or expired code with its history.
+
+Pausing, revoking and replacing the code disconnect its visitors. The entry limit
+only stops new entries. Visit history stores the IP address and a short device
+description, and is kept until the code is deleted.
+
+Set **site address** on that page to the address phones can reach (not
+`localhost`). Sharing and copying need HTTPS. After upgrading, run `npm install`
+and restart the app (the startup schema creates `<orders table>_qr_logins` and
+`<orders table>_qr_visits`).
+
+The link is a shared key: anyone who photographs the poster can use it, including
+from outside the pub. Visitors have the same rights as the wall kiosk: they can
+pick any customer, order, delete unpaid orders, change nicknames and moderate the
+forum. Staff pages and accounting reports are blocked. Prefer short lifetimes and
+revoke a link that has leaked; revocation takes effect on the next request.
+
+The link is `<site address>/q#<code>`, served by this app; no external URL
+shortener is used. The 64-bit code is derived from a random value with
+HMAC-SHA256 and `ACCESS_TOKEN_SECRET`; only its hash is stored. Changing that
+secret invalidates printed codes.
+
 ## Sharing forum images
 
 Signed-in forum users can long-press an image and choose **Share image**.

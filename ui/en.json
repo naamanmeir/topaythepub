@@ -2,6 +2,16 @@
     "ui": [
         {
             "loginMessage": "hello_this_is_a_message_for_visitors_how_are_you",
+            "qrLoginTitle": "🍻 Pub kiosk",
+            "qrLoginWait": "Opening the kiosk…",
+            "qrLoginEnter": "Enter the kiosk",
+            "qrLoginInvalid": "This QR code is no longer valid, please ask the staff for a new one",
+            "qrLoginBusy": "Too many attempts, please try again in a few minutes",
+            "qrLoginFailed": "Could not connect, please try again",
+            "qrLoginPaused": "Entry with this code is paused, please ask the staff",
+            "qrLoginClosed": "This code is closed at this time",
+            "qrLoginFull": "This code has reached its entry limit, please ask the staff",
+            "qrLoginScript": "JavaScript is required",
             "appName": "Register at the Pub",
             "appVersion": "0.4.1.working.dont.touch",
             "headerText": "Register at the Pub",
