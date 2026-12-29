@@ -329,7 +329,8 @@ customer selections and personal sign-ins; orders count kiosk, personal and
 WhatsApp orders. Activity is counted for all customers, but private messages
 are sent only to registered, unblocked personal customers. Deleting or
 archiving orders does not reduce the count. Scheduled rules use
-`Asia/Jerusalem`, send to registered, unblocked customers at delivery time, and
+the system time zone (set by an admin in the System Time tab of
+`/secretadminpanel`; default `UTC`), send to registered, unblocked customers at delivery time, and
 catch up every missed occurrence after downtime. Changing a schedule or
 re-enabling a rule starts its schedule from that change. A nonexistent local
 time during the spring clock change is skipped; a repeated time is sent once.

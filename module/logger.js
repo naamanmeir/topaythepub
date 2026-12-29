@@ -1,5 +1,6 @@
 const { createLogger, format, transports, config } = require('winston');
 const { combine, timestamp, label, prettyPrint, json, simple, printf } = format;
+const systemTime = require('./tools/systemTime');
 
 const logLevels = {
     levels: {
@@ -32,7 +33,7 @@ const logLevels = {
 
 // Custom format for more informative logs
 const customFormat = format.combine(
-    format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+    format.timestamp({ format: () => systemTime.timestamp() }),
     format.printf(({ level, message, timestamp }) => {
         return `${timestamp} [${level.toUpperCase()}]: ${message}`;
     })

@@ -1,15 +1,14 @@
 const db = require('../database/db');
+const systemTime = require('./systemTime');
 
 const ALL_SCOPE_ROWS = 2000;
 const NAMES = { 75: 'David', 76: 'Painter' };
 
-const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-
 function sinceFor(settings) {
     if (settings.scope === 'days') {
-        const start = new Date();
-        start.setDate(start.getDate() - settings.days + 1);
-        return localDate(start);
+        const start = new Date(`${systemTime.date()}T00:00:00Z`);
+        start.setUTCDate(start.getUTCDate() - settings.days + 1);
+        return start.toISOString().slice(0, 10);
     }
     return settings.scope === 'since' && settings.sinceDate ? settings.sinceDate : '';
 }

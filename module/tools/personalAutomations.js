@@ -1,6 +1,7 @@
 'use strict';
 
-const timezone = 'Asia/Jerusalem';
+const systemTime = require('./systemTime');
+
 const variables = {
     name: { label: 'שם', max: 198 },
     nick: { label: 'כינוי', max: 198 },
@@ -16,23 +17,13 @@ const triggers = {
     order_count: { label: 'כל כפולה של מספר הזמנות', variables: ['name', 'nick', 'order_count', 'order_id', 'order_total'] },
     schedule: { label: 'ימים ושעה קבועים', variables: ['name', 'nick'] }
 };
-const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: timezone, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-});
-const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-function localParts(date) {
-    return Object.fromEntries(formatter.formatToParts(date).map(part => [part.type, part.value]));
-}
-
-function nextSchedule(after, time, days, previousOccurrence = null) {
-    const previous = previousOccurrence && localParts(previousOccurrence);
+function nextSchedule(after, time, days, previousOccurrence = null, timeZone = systemTime.getTimeZone()) {
+    const previous = previousOccurrence && systemTime.parts(previousOccurrence, timeZone);
     const previousDate = previous && `${previous.year}-${previous.month}-${previous.day}`;
     let timestamp = Math.floor(after.getTime() / 60000) * 60000 + 60000;
     for (let i = 0; i < 15 * 24 * 60; i++, timestamp += 60000) {
-        const parts = localParts(new Date(timestamp));
-        if (days.includes(weekdays.indexOf(parts.weekday)) && `${parts.hour}:${parts.minute}` === time &&
+        const parts = systemTime.parts(new Date(timestamp), timeZone);
+        if (days.includes(parts.weekday) && `${parts.hour}:${parts.minute}` === time &&
             `${parts.year}-${parts.month}-${parts.day}` !== previousDate) return new Date(timestamp);
     }
     throw new Error('Unable to calculate next automation schedule');
@@ -81,4 +72,5 @@ function render(message, values) {
     return message.replace(/\{\{([a-z_]+)\}\}/g, (_, key) => String(values[key]));
 }
 
-module.exports = { validate, render, nextSchedule, triggers, variables, timezone };
+module.exports = { validate, render, nextSchedule, triggers, variables,
+    get timezone() { return systemTime.getTimeZone(); } };

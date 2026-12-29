@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const db = require('../module/database/db');
+const systemTime = require('../module/tools/systemTime');
 const localImages = require('../module/utils/localImages');
 const { productImage } = localImages;
 const boardRouter = require('./router_messageBoard');
@@ -351,7 +352,7 @@ router.get('/api/messages/unread', async (req, res, next) => {
     try {
         const messages = await db.dbPersonalUnreadMessages(req.personalClient.id);
         return res.json(messages.map(({ id, message, created_at, audio_file }) =>
-            ({ id, message, created_at, hasAudio: Boolean(audio_file) })));
+            ({ id, message, created_at: created_at && systemTime.format(created_at, 'DD/MM/YY HH:mm'), hasAudio: Boolean(audio_file) })));
     }
     catch (error) { return next(error); }
 });
@@ -411,6 +412,12 @@ router.post('/api/delete-last-order', async (req, res, next) => {
     try {
         await db.dbDeletePersonalLastOrder(req.personalClient.id, orderId,
             req.session.personalGlobalVersion || 0, req.session.personalUserVersion || 0);
+        try {
+            await require('../module/hardware/interactions').triggerEvent('order_delete',
+                { customerId: Number(req.personalClient.id), orderId, sessionId: req.sessionID });
+        } catch (error) {
+            console.error('Unable to trigger order deletion interactions');
+        }
         return res.json({ ok: true });
     } catch (error) {
         if (error.code === 'ORDER_CHANGED') return res.status(409).json({ error: 'order_changed' });
@@ -491,7 +498,7 @@ router.get('/api/messages', async (req, res, next) => {
     try {
         const messages = await db.dbPersonalMessages(req.personalClient.id, raw === undefined ? null : Number(raw));
         return res.json(messages.map(({ id, message, created_at, audio_file }) =>
-            ({ id, message, created_at, hasAudio: Boolean(audio_file) })));
+            ({ id, message, created_at: created_at && systemTime.format(created_at, 'DD/MM/YY HH:mm'), hasAudio: Boolean(audio_file) })));
     } catch (error) { return next(error); }
 });
 
@@ -512,7 +519,7 @@ router.post('/api/order', async (req, res, next) => {
         const result = await db.dbPlacePersonalOrder(req.personalClient.id, requestId, fingerprint, normalized, expectedTotal,
             (orderId, orderCount) => require('../module/hardware/interactions').triggerOrder({
                 orderId, orderCount, total: expectedTotal, customerId: Number(req.personalClient.id),
-                productIds: normalized.map(item => item.id)
+                productIds: normalized.map(item => item.id), sessionId: req.sessionID
             }));
         return res.json(result);
     } catch (error) {

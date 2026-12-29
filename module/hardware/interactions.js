@@ -7,6 +7,7 @@ const auditLog = require('../tools/auditLog');
 const { normalizeOutput, outputTime, outputPins } = require('./outputActions');
 const spotifyControl = require('../tools/spotifyControl');
 const { nextSchedule } = require('../tools/personalAutomations');
+const systemTime = require('../tools/systemTime');
 const rgbStrips = require('./rgbStrips');
 const rgbPresence = require('./rgbPresence');
 
@@ -14,7 +15,9 @@ const positive = value => Number.isSafeInteger(value) && value > 0;
 const queueLimit = 20;
 const queueAge = 120000;
 const orderTriggers = new Set(['order', 'order_total', 'order_count']);
-const customerTriggers = new Set([...orderTriggers, 'kiosk_login', 'kiosk_logout', 'first_registration', 'manager_personal']);
+const customerTriggers = new Set([...orderTriggers, 'kiosk_login', 'kiosk_logout', 'first_registration', 'manager_personal', 'order_delete']);
+const sourceTriggers = new Set([...orderTriggers, 'order_delete', 'kiosk_login', 'kiosk_logout']);
+const audioTargets = new Set(['all', 'kiosk', 'source', 'customers']);
 const messageTriggers = new Set(['manager_personal', 'manager_board', 'manager_broadcast']);
 const triggerTypes = new Set([...customerTriggers, 'schedule', 'low_stock', 'manager_board', 'manager_broadcast']);
 
@@ -128,6 +131,19 @@ function validate(rule) {
                 resource = `message:${item.destination}`;
                 action = { kind: 'message', destination: item.destination, text: item.text.trim(),
                     ...(item.name?.trim() ? { name: item.name.trim() } : {}) };
+            } else if (item.kind === 'audio') {
+                const { audioId, target, customerIds, name } = item;
+                if (typeof audioId !== 'string' || !/^[0-9a-f-]{36}$/i.test(audioId) || !audioTargets.has(target) ||
+                    (target === 'source' && !sourceTriggers.has(rule.trigger)) ||
+                    (target === 'customers' && (!Array.isArray(customerIds) || !customerIds.length ||
+                        customerIds.length > 100 || !customerIds.every(positive))) ||
+                    (name !== undefined && (typeof name !== 'string' || name.length > 80))) {
+                    throw new Error('invalid-rule');
+                }
+                resource = 'audio';
+                action = { kind: 'audio', audioId, target,
+                    ...(target === 'customers' ? { customerIds: [...new Set(customerIds)] } : {}),
+                    ...(name?.trim() ? { name: name.trim() } : {}) };
             } else throw new Error('invalid-rule');
             if (resources.has(resource)) throw new Error('invalid-rule');
             resources.add(resource);
@@ -148,12 +164,15 @@ function resourcesFor(rule) {
     return [...new Set(groupsFor(rule).flat().map(action =>
         action.kind === 'device' ? `device:${action.deviceRef}` :
             action.kind === 'customer-rgb' ? `rgb:${action.stripId}` :
-                action.kind === 'spotify' ? 'spotify' : `message:${action.destination}`))];
+                action.kind === 'spotify' ? 'spotify' :
+                    action.kind === 'audio' ? 'audio' : `message:${action.destination}`))];
 }
 
 function schedulingResources(rule, hardware) {
     const devices = hardware.list().devices;
     return [...new Set(groupsFor(rule).flat().flatMap(action => {
+        // Playback is fire-and-forget, so it never delays or blocks other sequences.
+        if (action.kind === 'audio') return [];
         if (action.kind === 'spotify') return ['spotify'];
         if (action.kind === 'message') return [`message:${action.destination}`];
         const base = `device:${action.deviceRef}`;
@@ -179,7 +198,7 @@ function outputsFor(rule) {
 }
 
 function createInteractions({ file, hardware = hub, audit = auditLog, now = Date.now,
-    database, spotify, sendMessage, strips = rgbStrips } = {}) {
+    database, spotify, sendMessage, playAudio, strips = rgbStrips } = {}) {
     let rules = [];
     const waiting = [];
     const running = new Set();
@@ -187,6 +206,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
     const physicalStops = new Map();
     const statuses = new Map();
     const schedules = new Map();
+    systemTime.onChange(() => schedules.clear());
     let scheduling = false;
     if (file) {
         try {
@@ -348,6 +368,19 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
                 throw Object.assign(new Error('message-delivery-failed', { cause: error }), { code: 'MESSAGE_FAILED' });
             }
             await record(job, '/jobs/interaction-message', 'succeeded');
+        } else if (action.kind === 'audio') {
+            let sent;
+            try {
+                if (!playAudio) throw new Error('audio-service-unavailable');
+                sent = await playAudio(action, { sessionId: job.sessionId, manual: job.manual });
+            } catch (error) {
+                await record(job, '/jobs/interaction-audio', 'failed');
+                throw Object.assign(new Error('audio-delivery-failed', { cause: error }),
+                    { code: error.code === 'MISSING_AUDIO' ? 'MISSING_AUDIO' : 'AUDIO_FAILED' });
+            }
+            // Nobody listening is reported, but must not stop the rest of the sequence.
+            if (!sent) job.warning = 'audio-no-recipients';
+            await record(job, '/jobs/interaction-audio', sent ? 'succeeded' : 'failed');
         } else {
             try {
                 if (['customer-track', 'customer-preference'].includes(action.control.action)) {
@@ -398,7 +431,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
             }
             check(job);
             await record(job, '/jobs/interaction-finish', 'succeeded');
-            setStatus(job, { state: 'succeeded' });
+            setStatus(job, { state: 'succeeded', ...(job.warning ? { warning: job.warning } : {}) });
         } catch (error) {
             const known = ['expired', 'disabled', 'device-offline', 'device-busy', 'device-send-failed',
                 'device-timeout', 'device-rejected', 'device-disconnected', 'device-stopped',
@@ -407,6 +440,8 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
                 error.code === 'SPOTIFY_BUSY' ? 'spotify-busy' :
                 error.code === 'SPOTIFY_QUEUE_FAILED' ? 'spotify-queue-failed' :
                 error.code === 'MESSAGE_FAILED' ? 'message-delivery-failed' :
+                error.code === 'MISSING_AUDIO' ? 'missing-audio' :
+                error.code === 'AUDIO_FAILED' ? 'audio-delivery-failed' :
                 error.code === 'VOLUME_LIMIT' ? 'spotify-volume-limit' :
                     ['NOT_CONNECTED', 'TOKEN_EXPIRED', 'SPOTIFY_UNAVAILABLE'].includes(error.code) ? 'spotify-unavailable' :
                         known.includes(error.message) ? error.message : 'internal-error';
@@ -456,7 +491,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
         }
     }
 
-    async function enqueue(rule, orderId, manual = false, customerId) {
+    async function enqueue(rule, orderId, manual = false, customerId, sessionId) {
         const groups = groupsFor(rule).map(group => group.map(action => {
             if (action.kind !== 'customer-rgb') return action;
             const strip = strips.get(action.stripId);
@@ -470,7 +505,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
             if (new Set(targets).size !== targets.length) throw new Error('invalid-rule');
         }
         const resources = schedulingResources(executionRule, hardware);
-        const job = { rule, executionRule, orderId, customerId, manual, resources, queuedAt: now(), cancelled: false,
+        const job = { rule, executionRule, orderId, customerId, sessionId, manual, resources, queuedAt: now(), cancelled: false,
             touched: new Set(), stops: new Map() };
         if (resources.some(resource => {
             const device = deviceResource(resource);
@@ -515,7 +550,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
                 (type === 'manager_broadcast' && rule.triggerConfig.audience !== 'any' &&
                     event.audience !== rule.triggerConfig.audience))) continue;
             try {
-                await enqueue(rule, event.orderId, false, event.customerId);
+                await enqueue(rule, event.orderId, false, event.customerId, event.sessionId);
             } catch (error) {
                 if (!['queue-full', 'device-stopping'].includes(error.message)) throw error;
                 console.error('Interaction queue unavailable:', error.message);
@@ -565,6 +600,7 @@ function createInteractions({ file, hardware = hub, audit = auditLog, now = Date
         upsert, remove, triggerOrder: event => trigger('order', event), triggerEvent: trigger,
         runSchedules, startScheduler,
         setMessageSender: sender => { sendMessage = sender; },
+        setAudioPlayer: player => { playAudio = player; },
         testCustomers: () => (database || require('../database/db')).dbSpotifyTestCustomers(),
         testRule: async (id, customerId) => {
             const rule = rules.find(item => item.id === id);

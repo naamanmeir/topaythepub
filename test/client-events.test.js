@@ -89,7 +89,7 @@ test('personal streams announce scheduled session revalidation before closing', 
         t.mock.timers.tick(29999);
         assert.equal(ending, undefined);
         t.mock.timers.tick(1);
-        assert.equal(ending, 'event: reconnect\ndata: {}\n\n');
+        assert.equal(ending, 'retry: 500\nevent: reconnect\ndata: {}\n\n');
     } finally {
         req.emit('close');
     }

@@ -15,20 +15,48 @@ mock('../module/database/db', {
     dbGetClientDetailsById: async () => [{ name: 'Customer' }],
     dbPlaceLegacyOrder: async () => {
         if (failOrder) throw new Error('test order failure');
-        return { insertId: 42n };
+        return { insertId: 42n, orderCount: 2 };
+    },
+    dbDeleteLastOrderById: async (id, { unpaidOnly, onDeleted }) => {
+        if (id === 4) return 'no such order';
+        if (id === 5 && unpaidOnly) return 'order already paid';
+        onDeleted({ orderid: 41, info: '<Beer> - 2, ', sum: 10 });
+        return 'deleted';
     }
 });
 mock('../module/hardware/interactions', { triggerOrder: async event => {
     if (failInteraction) throw new Error('test interaction failure');
     events.push(event);
-} });
+}, triggerEvent: async (type, event) => { deletions.push({ type, ...event }); } });
+const deletions = [];
 mock('../module/localization/LocalizationService', {
-    getMessages: () => ({ client: [{}] })
+    getMessages: () => ({ client: [{ orderDeleteResponse1: 'Removed', orderDeleteNone: 'Nothing to remove', orderDeletePaid: 'Already paid' }] })
 });
 const app = express();
 app.use(express.json());
-app.use((req, res, next) => { req.session = {}; next(); });
+app.use((req, res, next) => { req.session = {}; req.sessionID = 'kiosk-session'; next(); });
 app.use('/client', require('../routes/router_client'));
+
+test('deleting the last order replies with the configured message and the deleted details', async t => {
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const remove = async id => (await fetch(`http://127.0.0.1:${server.address().port}/client/deleteLastOrder`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })).json();
+    const message = await remove(3);
+    for (const part of ['Removed', '&#60;Beer&#62; - 2', '10', 'Customer (3)']) assert.ok(message.includes(part), part);
+    assert.equal(await remove(4), 'Nothing to remove');
+    assert.equal(await remove(5), 'Already paid');
+    assert.deepEqual(deletions, [{ type: 'order_delete', customerId: 3, orderId: 41, sessionId: 'kiosk-session' }]);
+});
+
+test('the confirmation window offers no delete button for a paid order', () => {
+    const { buildHtml } = require('../module/html/content/orderDeleteConfirm');
+    const build = sign => buildHtml({ orderDeletePaid: 'Already paid' }, {}, {}, { orderId: 1, sign });
+    assert.match(build(0), /deleteOrderConfirmButtonYes/);
+    assert.match(build(1), /Already paid/);
+    assert.doesNotMatch(build(1), /deleteOrderConfirmButtonYes/);
+});
 
 test('kiosk orders trigger only after a successful commit without affecting the order response', async t => {
     t.mock.method(console, 'error', () => {});
@@ -39,7 +67,7 @@ test('kiosk orders trigger only after a successful commit without affecting the 
     const post = () => fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ userId: 3, order: { 5: 2, 6: 1 } }) });
     assert.equal((await post()).status, 200);
-    assert.deepEqual(events, [{ orderId: 42, customerId: 3, productIds: [5, 6] }]);
+    assert.deepEqual(events, [{ orderId: 42, customerId: 3, total: 15, orderCount: 2, sessionId: 'kiosk-session', productIds: [5, 6] }]);
     failOrder = true;
     assert.equal((await post()).status, 500);
     assert.equal(events.length, 1);

@@ -59,7 +59,7 @@ function renderCurrentActivity(id, items, describe) {
 function currentTime(value) {
     if (!value) return '';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('he-IL');
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('he-IL', { timeZone: globalThis.systemTimeZone });
 }
 
 async function loadCurrentStatus() {
@@ -76,7 +76,7 @@ async function loadCurrentStatus() {
             `${user.name}${user.nick ? ` (${user.nick})` : ''} — ${user.id}`);
         renderCurrentActivity('currentApps', data.apps, app =>
             `${app.personal ? 'אישי' : app.shop ? 'חנות' : 'אחר'} — ${app.user || 'משתמש לא ידוע'} — ${app.page || 'App'}${app.connectedAt ? ` — ${currentTime(app.connectedAt)}` : ''}`);
-        status.textContent = `עודכן: ${new Date(data.capturedAt).toLocaleString('he-IL')}`;
+        status.textContent = `עודכן: ${currentTime(data.capturedAt)}`;
     } catch (error) {
         console.error('Unable to load current activity:', error);
         status.textContent = 'לא ניתן לטעון פעילות נוכחית. נסו לרענן.';
@@ -114,7 +114,7 @@ async function loadUsageStatus() {
             ['מוצרים שלא בתפריט', statusNumber(data.products - data.availableProducts)],
             ['הודעות בלוח', statusNumber(data.posts)]
         ]);
-        status.textContent = `עודכן: ${new Date(usage.capturedAt).toLocaleString('he-IL')}`;
+        status.textContent = `עודכן: ${new Date(usage.capturedAt).toLocaleString('he-IL', { timeZone: globalThis.systemTimeZone })}`;
     } catch (error) {
         console.error('Unable to load usage statistics:', error);
         status.textContent = 'לא ניתן לטעון סטטיסטיקה. נסו לרענן.';
@@ -212,7 +212,7 @@ async function loadSystemStatus() {
             ['זיכרון ArrayBuffer', statusBytes(data.process.arrayBuffers)],
             ['שטח דיסק זמין', data.disk ? `${statusBytes(data.disk.available)} / ${statusBytes(data.disk.total)} (${statusNumber(data.disk.total ? data.disk.available / data.disk.total * 100 : 0)}%)` : 'לא זמין']
         ]);
-        status.textContent = `עודכן: ${new Date(data.capturedAt).toLocaleString('he-IL')}`;
+        status.textContent = `עודכן: ${currentTime(data.capturedAt)}`;
     } catch (error) {
         console.error('Unable to load system status:', error);
         status.textContent = 'לא ניתן לטעון מידע מערכת. נסו לרענן.';

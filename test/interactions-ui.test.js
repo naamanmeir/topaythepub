@@ -24,9 +24,9 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
         const fields = Object.fromEntries(['name', 'type', 'pin', 'greenPin', 'bluePin', 'activeLevel', 'duration',
             'repeats', 'pause', 'mode', 'ledCount', 'color', 'fade', 'parallel', 'deviceRef',
             'spotifyAction', 'spotifyValue', 'spotifyChoice', 'spotifyDevice', 'spotifyTiming',
-            'messageDestination', 'messageText', 'rgbStrip'].map(key => [key, element()]));
+            'messageDestination', 'messageText', 'rgbStrip', 'audioClip', 'audioTarget', 'audioCustomer'].map(key => [key, element()]));
         fields.type.value = 'digital-output';
-        fields.type.options = ['digital-output', 'analog-rgb', 'addressable-rgb', 'customer-rgb', 'relay', 'spotify', 'message', 'speaker']
+        fields.type.options = ['digital-output', 'analog-rgb', 'addressable-rgb', 'customer-rgb', 'relay', 'spotify', 'message', 'audio', 'speaker']
             .map(value => ({ value, disabled: value === 'speaker', hidden: false }));
         fields.spotifyChoice.options = ['true', 'false', 'off', 'track', 'context'].map(value => ({ value }));
         fields.activeLevel.value = '1';
@@ -41,7 +41,8 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
             ['deviceRef', 'digital-output analog-rgb addressable-rgb relay'], ['pin', 'digital-output analog-rgb addressable-rgb relay'],
             ['spotifyAction', 'spotify'], ['spotifyDevice', 'spotify-control'], ['spotifyTiming', 'spotify-customer-track'],
             ['spotifyValue', 'value'], ['spotifyChoice', 'choice'], ['messageDestination', 'message'], ['messageText', 'message'],
-            ['rgbStrip', 'customer-rgb']
+            ['rgbStrip', 'customer-rgb'], ['audioClip', 'audio'], ['audioTarget', 'audio'],
+            ['audioCustomer', 'audio-customers']
         ].map(([field, types]) => ({
             hidden: false,
             getAttribute: name => name === 'data-output-types' && !['value', 'choice'].includes(types) ? types : null,
@@ -51,7 +52,11 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
         }));
         const valueLabel = element();
         const legend = element();
+        const audioChosen = element();
+        const audioResults = element();
         row.querySelector = selector => selector === '[data-remove-step]' ? remove :
+            selector === '[data-audio-selected]' ? audioChosen :
+            selector === '[data-audio-results]' ? audioResults :
             selector === '[data-spotify-value-label]' ? valueLabel :
             selector === '[data-step-legend]' ? legend :
             fields[selector.match(/^\[name="(.+)"\]$/)[1]];
@@ -67,7 +72,8 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
         'interactionCustomerField', 'interactionProduct', 'interactionProductField', 'interactionThreshold', 'interactionThresholdField',
         'interactionThresholdLabel', 'interactionSchedule', 'interactionScheduleTime', 'interactionScheduleDays', 'interactionEnabled',
         'interactionSteps', 'interactionStepTemplate', 'interactionSave', 'interactionNew', 'interactionCancel',
-        'interactionAddHardware', 'interactionAddSpotify', 'interactionRefresh'];
+        'interactionAddHardware', 'interactionAddSpotify', 'interactionRefresh',
+        'interactionAudio', 'interactionAudioHelp', 'interactionAddAudio'];
     const elements = Object.fromEntries(ids.map(id => [id, element()]));
     const days = Array.from({ length: 7 }, (_, index) => {
         const day = element();
@@ -98,6 +104,9 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
                 else saved = JSON.parse(options.body);
                 return { ok: true };
             }
+            if (url.endsWith('/audio/users')) {
+                return { ok: true, json: async () => ({ users: [{ id: 3, name: 'Customer' }] }) };
+            }
             if (url.endsWith('/test-customers')) {
                 return { ok: true, headers: { get: () => 'application/json' },
                     json: async () => [{ id: 3, name: 'Customer' }] };
@@ -113,7 +122,8 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
             }
             return { ok: true, headers: { get: () => 'application/json' },
                 json: async () => ({ enabled: true, rules: snapshot, devices: [{ reference: 7, id: 'bar' }],
-                    strips: [{ id: 8, deviceRef: 7, name: 'Bar' }] }) };
+                    strips: [{ id: 8, deviceRef: 7, name: 'Bar' }],
+                    audio: [{ id: 'clip-1', name: 'Horn' }] }) };
         },
         console
     };
@@ -277,6 +287,29 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
     assert.equal(elements.interactionSteps.children[0].querySelector('[name="pin"]').value, '23');
     assert.equal(elements.interactionSteps.children[1].querySelector('[name="parallel"]').value, 'no');
     assert.equal(elements.interactionSpotifyHelp.hidden, true);
+
+    elements.interactionNew.handlers.click();
+    elements.interactionAudio.checked = true;
+    elements.interactionAudio.handlers.change();
+    elements.interactionName.value = 'Horn';
+    const audio = elements.interactionSteps.children[0];
+    audio.querySelector('[name="audioClip"]').value = 'clip-1';
+    audio.querySelector('[name="audioTarget"]').value = 'customers';
+    audio.querySelector('[name="audioTarget"]').handlers.change();
+    assert.equal(audio.querySelector('[name="audioCustomer"]').disabled, false);
+    audio.querySelector('[name="audioCustomer"]').value = 'Cu';
+    audio.querySelector('[name="audioCustomer"]').handlers.input();
+    await runTimers();
+    audio.querySelector('[data-audio-results]').children.at(-1).onclick();
+    await new Promise(resolve => setImmediate(resolve));
+    await elements.interactionForm.handlers.submit({ preventDefault() {} });
+    assert.deepEqual(saved.rule.groups, [[{ kind: 'audio', audioId: 'clip-1', target: 'customers', customerIds: [3] }]]);
+    serverRules = [{ id: 9, ...saved.rule }];
+    await context.window.loadInteractions();
+    elements.interactionList.children[0].children[1].handlers.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(elements.interactionAudio.checked, true);
+    assert.equal(elements.interactionSteps.children[0].querySelector('[data-audio-selected]').children[0].textContent, 'Customer ✕');
 
     elements.interactionNew.handlers.click();
     elements.interactionSpotify.checked = true;

@@ -130,7 +130,7 @@ routerClientEvents.registerPersonal = function (req, res) {
         if (!res.destroyed && !res.writableEnded) res.write(': heartbeat\n\n');
     }, 15000);
     heartbeat.unref();
-    const timer = setTimeout(() => res.end('event: reconnect\ndata: {}\n\n'), 30000);
+    const timer = setTimeout(() => res.end('retry: 500\nevent: reconnect\ndata: {}\n\n'), 30000);
     timer.unref();
     const remove = () => {
         clearTimeout(timer);

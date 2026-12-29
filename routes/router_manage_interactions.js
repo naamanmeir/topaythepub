@@ -4,7 +4,9 @@ const interactions = require('../module/hardware/interactions');
 const hub = require('../module/hardware/deviceHub');
 const rgbStrips = require('../module/hardware/rgbStrips');
 
-function createRouter(engine = interactions, hardware = hub) {
+function createRouter(engine = interactions, hardware = hub, audioLibrary = require('../module/tools/audioLibrary')) {
+    const audioFiles = async () => (await audioLibrary.list()).files
+        .filter(file => !file.archived).map(({ id, name }) => ({ id, name }));
     const router = express.Router();
     router.use((req, res, next) => {
         res.set('Cache-Control', 'no-store');
@@ -24,7 +26,12 @@ function createRouter(engine = interactions, hardware = hub) {
         }
         return next();
     });
-    router.get('/rules', (req, res) => res.json({ ...engine.list(), devices: hardware.list().devices, strips: rgbStrips.list() }));
+    router.get('/rules', async (req, res, next) => {
+        try {
+            return res.json({ ...engine.list(), devices: hardware.list().devices, strips: rgbStrips.list(),
+                audio: await audioFiles() });
+        } catch (error) { return next(error); }
+    });
     router.get('/test-customers', async (req, res, next) => {
         try { return res.json(await engine.testCustomers()); } catch (error) { return next(error); }
     });
@@ -57,15 +64,22 @@ function createRouter(engine = interactions, hardware = hub) {
         }
     });
     for (const action of ['save', 'delete']) {
-        router.post(`/${action}`, (req, res) => {
+        router.post(`/${action}`, async (req, res) => {
             try {
-                if (action === 'save') engine.upsert(req.body?.rule, req.body?.id);
-                else engine.remove(req.body?.id);
+                if (action === 'save') {
+                    const wanted = (Array.isArray(req.body?.rule?.groups) ? req.body.rule.groups.flat() : [])
+                        .filter(item => item?.kind === 'audio').map(item => item.audioId);
+                    if (wanted.length) {
+                        const available = new Set((await audioFiles()).map(file => file.id));
+                        if (!wanted.every(id => available.has(id))) throw new Error('missing-audio');
+                    }
+                    engine.upsert(req.body?.rule, req.body?.id);
+                } else engine.remove(req.body?.id);
                 req.auditOutcome = 'succeeded';
                 return res.sendStatus(204);
             } catch (error) {
                 req.auditOutcome = 'failed';
-                const codes = { 'invalid-rule': 400, 'missing-device': 404, 'missing-strip': 404, 'missing-rule': 404, disabled: 503 };
+                const codes = { 'invalid-rule': 400, 'missing-device': 404, 'missing-strip': 404, 'missing-audio': 404, 'missing-rule': 404, disabled: 503 };
                 if (codes[error.message]) return res.status(codes[error.message]).json({ error: error.message });
                 console.error('Unable to update interaction configuration');
                 return res.status(500).json({ error: 'Unable to update interaction configuration' });

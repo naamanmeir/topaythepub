@@ -1,5 +1,6 @@
 const mariadb = require('mariadb');
 require("dotenv").config();
+const systemTime = require('../tools/systemTime');
 const bcrypt = require("bcrypt");
 
 const pool = mariadb.createPool({
@@ -7,8 +8,19 @@ const pool = mariadb.createPool({
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_DB,
-    connectionLimit: 25
+    connectionLimit: 25,
+    initSql: "SET time_zone='+00:00'"
 });
+
+// Selects a DATETIME as its stored UTC value, to be shown with localized().
+const utcColumn = column => `DATE_FORMAT(${column}, '%Y-%m-%d %H:%i:%s')`;
+
+function localized(rows, field, pattern) {
+    for (const row of rows) {
+        if (row[field]) row[field] = systemTime.format(row[field], pattern);
+    }
+    return rows;
+}
 
 const tableClients = process.env.DB_TABLE_CLIENTS;
 const tableOrders = process.env.DB_TABLE_ORDERS;
@@ -48,9 +60,9 @@ exports.dbGetUsageStatistics = async function() {
          FROM ${clients} WHERE account >= 50) AS client_stats
         CROSS JOIN
         (SELECT COUNT(*) AS orders,
-            COUNT(CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN 1 END) AS ordersToday,
-            COUNT(DISTINCT CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN clientid END) AS clientsOrderedToday,
-            COALESCE(SUM(CASE WHEN \`time\` >= CURDATE() AND \`time\` < CURDATE() + INTERVAL 1 DAY THEN \`sum\` ELSE 0 END), 0) AS orderValueToday,
+            COUNT(CASE WHEN \`time\` >= ? AND \`time\` < ? THEN 1 END) AS ordersToday,
+            COUNT(DISTINCT CASE WHEN \`time\` >= ? AND \`time\` < ? THEN clientid END) AS clientsOrderedToday,
+            COALESCE(SUM(CASE WHEN \`time\` >= ? AND \`time\` < ? THEN \`sum\` ELSE 0 END), 0) AS orderValueToday,
             COUNT(CASE WHEN sign = 0 THEN 1 END) AS unreportedOrders,
             COALESCE(SUM(CASE WHEN sign = 0 THEN \`sum\` ELSE 0 END), 0) AS unreportedOrderValue
          FROM ${orders}
@@ -59,7 +71,8 @@ exports.dbGetUsageStatistics = async function() {
         (SELECT COUNT(*) AS products, COUNT(CASE WHEN stock > 0 THEN 1 END) AS availableProducts
          FROM ${products}) AS product_stats
         CROSS JOIN (SELECT COUNT(*) AS posts FROM ${posts}) AS post_stats
-        CROSS JOIN (SELECT COUNT(*) AS staff FROM ${users}) AS staff_stats`);
+        CROSS JOIN (SELECT COUNT(*) AS staff FROM ${users}) AS staff_stats`,
+    Array(3).fill(systemTime.dayRange().map(sqlUtc)).flat());
     return Object.fromEntries(Object.entries(rows[0]).map(([key, value]) => [key, Number(value)]));
 };
 
@@ -737,6 +750,17 @@ exports.dbSavePersonalAutomation = async function(id, rule) {
         WHERE id = ? AND system_key IS NULL`,
     [rule.trigger, rule.enabled, rule.time, days, next, rule.name, rule.trigger, rule.enabled, rule.message,
         rule.threshold, rule.time, days, id]);
+};
+
+// Recomputes pending runs after the system time zone changes. Overdue runs are left to catch up.
+exports.dbRescheduleAutomations = async function(now = new Date()) {
+    const rows = await pool.query(`SELECT id, schedule_time, schedule_days FROM ${quoteTable(tablePersonalAutomations)}
+        WHERE trigger_key = 'schedule' AND enabled = 1 AND next_run_at > ?`, [sqlUtc(now)]);
+    for (const rule of rows) {
+        const next = personalAutomations.nextSchedule(now, rule.schedule_time, JSON.parse(rule.schedule_days));
+        await pool.query(`UPDATE ${quoteTable(tablePersonalAutomations)} SET next_run_at = ? WHERE id = ?`,
+            [sqlUtc(next), rule.id]);
+    }
 };
 
 exports.dbDeletePersonalAutomation = function(id) {
@@ -1444,8 +1468,9 @@ exports.dbEditClient = async function(clientId, field, value) {
 exports.dbConfirmDeleteLastOrderById = async function(clientId) {
     try {
         let lastOrderDetails = await pool.query("SELECT sign,orderid,sum,info," +
-                "DATE_FORMAT(`time`, '%Y-%m-%d %H:%i') AS `time`,client FROM " + tableOrders +
+                utcColumn('`time`') + " AS `time`,client FROM " + tableOrders +
                 " WHERE clientid = ? ORDER BY orderid DESC LIMIT 1;", [clientId]);
+        localized(lastOrderDetails, 'time', 'YYYY-MM-DD HH:mm');
         
         if (lastOrderDetails[0] == null) {  return ("no such order"); };
 
@@ -1464,12 +1489,13 @@ exports.dbConfirmDeleteLastOrderById = async function(clientId) {
 };
 
 //--------------------DELETE LAST ORDER BY CLIEND ID----------------//
-exports.dbDeleteLastOrderById = async function(clientId) {
+exports.dbDeleteLastOrderById = async function(clientId, { unpaidOnly = false, onDeleted } = {}) {
     try {
-        let lastOrderDetails = await pool.query("SELECT orderid,sum FROM " + tableOrders +
+        let lastOrderDetails = await pool.query("SELECT orderid,sum,info,sign FROM " + tableOrders +
                 " WHERE clientid = ? ORDER BY orderid DESC LIMIT 1;", [clientId]);
         
         if (lastOrderDetails[0] == null) {  return ("no such order"); };
+        if (unpaidOnly && lastOrderDetails[0].sign != 0) { return ("order already paid"); };
 
         let clientDetail = await pool.query("SELECT sum FROM " + tableClients +
             " WHERE id = ?;", [clientId]);
@@ -1478,10 +1504,14 @@ exports.dbDeleteLastOrderById = async function(clientId) {
             return ("ERROR WITH THE NUMBERS");
         }
 
+        // The sign condition also covers a payment recorded after the SELECT above.
+        const deleted = await pool.query("DELETE FROM " + tableOrders + " WHERE orderid = ?" +
+                (unpaidOnly ? " AND sign = 0;" : ";"), [lastOrderDetails[0].orderid]);
+        if (!deleted.affectedRows) { return ("order not deleted"); };
+
         await pool.query("UPDATE " + tableClients +
                 " SET sum = (sum - ?) WHERE id = ?;", [lastOrderDetails[0].sum, clientId]);
-        
-        await pool.query("DELETE FROM " + tableOrders + " WHERE orderid = ?;", [lastOrderDetails[0].orderid]);
+        onDeleted?.(lastOrderDetails[0]);
         
         return ("DELETE LAST ORDER FROM: " + clientId + " SUM OF: " + lastOrderDetails[0].sum);
     } catch (err) {
@@ -1621,10 +1651,11 @@ exports.dbChangeNickById = function(newNick, clientId) {
 //-----------------------GET ALL CLIENT DETAILS BY ID----------------------//
 exports.dbGetClientInfoById = function(id) {
     return pool.query("SELECT sign,sum,info," +
-        "DATE_FORMAT(`time`, '%Y-%m-%d %H:%i') AS `formatted_date`,orderid FROM " +
+        utcColumn('`time`') + " AS `formatted_date`,orderid FROM " +
         tableOrders +
         " WHERE clientid = ? " +
-        " ORDER BY time DESC;", [id]);
+        " ORDER BY time DESC;", [id])
+        .then(rows => localized(rows, 'formatted_date', 'YYYY-MM-DD HH:mm'));
 };
 
 //-----------------------GET EXACT NAME FROM DB----------------------//
@@ -1692,61 +1723,73 @@ exports.dbGetNameBySearch = function(query) {
 //-----------------------GET INFO BY SCOPE----------------------//
 exports.dbGetDataByScope = async function(scope) {
     if (scope == 1) { //SCOPE ORDERS
-        return await pool.query("SELECT orderid,DATE_FORMAT(`time`, '%d-%m-%y') AS `formatted_date`" +
+        return localized(await pool.query("SELECT orderid," + utcColumn('`time`') + " AS `formatted_date`" +
             ",info,sum,clientid,client FROM " + tableOrders +
             " WHERE clientid IN ( SELECT id FROM " + tableClients + " WHERE account >= 50 )" +
-            " ORDER BY orderid DESC;");
+            " ORDER BY orderid DESC;"), 'formatted_date', 'DD-MM-YY');
     };
     if (scope == 2) { //SCOPE CLIENTS ALL
-        return await pool.query("SELECT id,DATE_FORMAT(`last_action`, '%d-%m-%y %h:%i') AS `formatted_date`" +
+        return localized(await pool.query("SELECT id," + utcColumn('`last_action`') + " AS `formatted_date`" +
             ",sum,account,name,nick FROM " + tableClients +
             " WHERE account > 50" +
-            " ORDER BY name;");
+            " ORDER BY name;"), 'formatted_date', 'DD-MM-YY HH:mm');
     };
     if (scope == 3) { //SCOPE CLIENTS REAL
-        return await pool.query("SELECT id,DATE_FORMAT(`last_action`, '%d-%m-%y %h:%i') AS `formatted_date`" +
+        return localized(await pool.query("SELECT id," + utcColumn('`last_action`') + " AS `formatted_date`" +
             ",sum,account,name,nick FROM " + tableClients +
-            " ORDER BY name;");
+            " ORDER BY name;"), 'formatted_date', 'DD-MM-YY HH:mm');
     };
     if (scope == 4) { //SCOPE REPORT WITH TOTAL SUM PER CLIENT
-        return await pool.query("SELECT sum," +
-            " DATE_FORMAT(`last_action`, '%d/%m/%y') AS `formatted_date`" +
+        return localized(await pool.query("SELECT sum," +
+            utcColumn('`last_action`') + " AS `formatted_date`" +
             ",name,account FROM " + tableClients +
             " WHERE account >= 50 AND sum > 0 " +
-            " ORDER BY last_action DESC ;");
+            " ORDER BY last_action DESC ;"), 'formatted_date', 'DD/MM/YY');
     };
     if (scope == 5) { //SCOPE REPORT WITH ORDERS MERGED BY DATE
-        return await pool.query("SELECT sum(" +
-            tableOrders + ".sum) AS `sum`" +
-            ",DATE_FORMAT(`time`, '%d-%m-%y') AS `date`" +
-            ",GROUP_CONCAT(" +
-            tableOrders + ".info SEPARATOR ',') AS `info`," +
+        // Merged here because the day depends on the system time zone.
+        const orders = localized(await pool.query("SELECT " +
+            tableOrders + ".sum AS `sum`," +
+            utcColumn('`time`') + " AS `date`," +
+            tableOrders + ".info AS `info`," +
             tableOrders + ".client AS `client`," +
+            tableOrders + ".clientid AS `clientid`," +
             tableClients + ".account AS `account`" +
             " FROM " + tableOrders +
             " INNER JOIN " + tableClients + " ON " + tableOrders + ".clientid = clients.id " +
             " WHERE sign = 0 AND " +
             " clientid IN ( SELECT id FROM " + tableClients + " WHERE account >= 50 AND sum > 0)" +
-            " GROUP BY date, clientid " +
-            " ORDER BY orderid DESC;");
+            " ORDER BY orderid DESC;"), 'date', 'DD-MM-YY');
+        const merged = new Map();
+        for (const { clientid, sum, info, ...order } of orders) {
+            const key = `${order.date} ${clientid}`;
+            const row = merged.get(key);
+            if (!row) {
+                merged.set(key, { ...order, sum: Number(sum), info });
+                continue;
+            }
+            row.sum += Number(sum);
+            row.info = [row.info, info].filter(value => value !== null).join(',');
+        }
+        return [...merged.values()];
     };
 };
 
 //-----------------------GET ARCHIVE REPORT BY DATE----------------------//
 exports.dbGetDataFromArchiveByDate = async function(archiveTableName) {
-    return await pool.query("SELECT sum," +
-        " DATE_FORMAT(`last_action`, '%d/%m/%y') AS `formatted_date`" +
+    return localized(await pool.query("SELECT sum," +
+        utcColumn('`last_action`') + " AS `formatted_date`" +
         ",name,account FROM " + archiveTableName +
         " WHERE account >= 50 AND sum > 0 " +
-        " ORDER BY last_action DESC ;");
+        " ORDER BY last_action DESC ;"), 'formatted_date', 'DD/MM/YY');
 };
 
 //-----------------------GET ACCOUNT ORDERS BY ID----------------------//
 exports.dbGetClientOrdersById = async function(clientId) {
-    return await pool.query("SELECT orderid,DATE_FORMAT(`time`, '%Y-%m-%d %H:%i') AS `formatted_date`" +
+    return localized(await pool.query("SELECT orderid," + utcColumn('`time`') + " AS `formatted_date`" +
         ",info,sum,client FROM " + tableOrders +
         " WHERE clientid = ? " +
-        " ORDER BY orderid DESC;", [clientId]);
+        " ORDER BY orderid DESC;", [clientId]), 'formatted_date', 'YYYY-MM-DD HH:mm');
 };
 
 //-----------------------BACKUP TABLES INTERNALLY-----------------------//
@@ -1904,8 +1947,8 @@ exports.dbGetProductDetailsById = async function(itemId) {
 exports.dbInsertPost = async function(post, user, img) {
     if (user == null) { user = 0 }
     if (img == null) { img = 0 }
-    let sql = ('INSERT INTO ' + tablePosts + ' (user, post, img, date) VALUES (?, ?, ?, CURDATE());');
-    return await pool.query(sql, [user, post, img]);
+    let sql = ('INSERT INTO ' + tablePosts + ' (user, post, img, date) VALUES (?, ?, ?, ?);');
+    return await pool.query(sql, [user, post, img, systemTime.date()]);
 };
 
 exports.dbGetRecentPostIdsBefore = async function(postId, limit) {
@@ -2018,8 +2061,8 @@ exports.dbUpdateDisplayPost = async function(postid, displayEnabled, displayTemp
 exports.dbInsertManagePost = async function(post, durationMin, displayOrder, displayPriority, displayTemporary) {
     const sql = (`INSERT INTO ${tablePosts}
         (user, post, img, date, pin, display_enabled, display_is_temporary, display_duration_min, display_order, display_priority, display_expires_at)
-        VALUES (?, ?, 0, CURDATE(), 1, 1, ?, ?, ?, ?, CASE WHEN ? = 1 THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE NULL END);`);
-    const values = [77, post, displayTemporary, durationMin, displayOrder, displayPriority, displayTemporary, durationMin];
+        VALUES (?, ?, 0, ?, 1, 1, ?, ?, ?, ?, CASE WHEN ? = 1 THEN DATE_ADD(NOW(), INTERVAL ? MINUTE) ELSE NULL END);`);
+    const values = [77, post, systemTime.date(), displayTemporary, durationMin, displayOrder, displayPriority, displayTemporary, durationMin];
     return await pool.query(sql, values);
 };
 

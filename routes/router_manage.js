@@ -14,6 +14,7 @@ const botConfigStore = require('../module/tools/botConfigStore');
 const botErrors = require('../module/tools/botErrors');
 const botFacts = require('../module/tools/facts');
 const adminEvents = require('../module/tools/adminEvents');
+const systemTime = require('../module/tools/systemTime');
 const statusRouter = require('./router_manage_status');
 const localImages = require('../module/utils/localImages');
 
@@ -759,7 +760,7 @@ routerManage.get('/resetClientsDataAfterRead/', async function (req, res) {
     if (!dbRateLimit) {
         dbRateLimit = true;
         let dbBackup;
-        let dateObj = new Date().toISOString().substr(0, 19);
+        let dateObj = systemTime.format(new Date(), 'YYYY-MM-DDTHH:mm:ss');
         dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
         dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
         const limiter = setTimeout(releaseLimit, 5000);
@@ -809,7 +810,7 @@ routerManage.post('/backupTable/', async (req, res) => {
     if (!dbRateLimit) {
         dbRateLimit = true;
         let dbBackup;
-        let dateObj = new Date().toISOString().substr(0, 19);
+        let dateObj = systemTime.format(new Date(), 'YYYY-MM-DDTHH:mm:ss');
         dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
         dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
         const limiter = setTimeout(releaseLimit, 5000);

@@ -22,7 +22,7 @@ test('usage aggregates configured tables and converts database numeric values to
     assert.match(lastQuery, /FROM `test_orders`/);
     assert.match(lastQuery, /FROM `test_clients` WHERE account >= 50\) AS client_stats/);
     assert.match(lastQuery, /FROM `test_orders`\s+WHERE clientid IN \(SELECT id FROM `test_clients` WHERE account >= 50\)\) AS order_stats/);
-    assert.match(lastQuery, /`time` >= CURDATE\(\).*THEN `sum` ELSE 0 END\), 0\) AS orderValueToday/);
+    assert.match(lastQuery, /`time` >= \?.*THEN `sum` ELSE 0 END\), 0\) AS orderValueToday/);
     assert.match(lastQuery, /COUNT\(DISTINCT CASE WHEN .* THEN clientid END\) AS clientsOrderedToday/);
     assert.match(lastQuery, /CASE WHEN sign = 0 THEN `sum` ELSE 0 END/);
     assert.match(lastQuery, /CASE WHEN stock > 0 THEN 1 END/);

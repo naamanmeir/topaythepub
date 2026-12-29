@@ -179,7 +179,7 @@
         $('mediaLarge').src = image.url + '?v=' + encodeURIComponent(image.modified);
         const used = describeUsage(image.usage);
         $('mediaViewerInfo').textContent = image.folder + ' · ' + Math.round(image.bytes / 1024) + 'KB' +
-            ' · ' + new Date(image.modified).toLocaleDateString('he-IL') + (used ? ' · בשימוש: ' + used : '');
+            ' · ' + new Date(image.modified).toLocaleDateString('he-IL', { timeZone: globalThis.systemTimeZone }) + (used ? ' · בשימוש: ' + used : '');
         $('mediaRenameInput').value = image.name.replace(/\.[^.]+$/, '');
         $('mediaViewerMove').value = image.path.split('/')[0];
         $('mediaViewerError').textContent = '';

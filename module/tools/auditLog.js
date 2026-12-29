@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const systemTime = require('./systemTime');
 
 const pageSize = 50;
 const chunkSize = 256 * 1024;
@@ -75,7 +76,7 @@ function validateEntry(entry) {
         !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 99))) {
         throw new TypeError('Invalid audit items');
     }
-    return { time: new Date().toISOString(), ...entry, method, status, actor: who };
+    return { time: systemTime.iso(), ...entry, method, status, actor: who };
 }
 
 function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {

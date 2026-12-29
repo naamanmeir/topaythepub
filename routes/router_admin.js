@@ -5,6 +5,7 @@ const bcrypt = require("bcrypt");
 const { getNodemonParentPid, requestRestartAfterResponse } = require('../module/tools/nodemonRestart');
 const uiConfigStore = require('../module/tools/uiConfigStore');
 const portConfig = require('../module/tools/portConfig');
+const systemTime = require('../module/tools/systemTime');
 const clientEvents = require('./router_client_events');
 
 const USER_CLASSES = [
@@ -71,6 +72,42 @@ routerAdmin.post('/port-settings', (req, res) => {
         console.error('Unable to save port settings:', error);
         return fail(res, 500, 'Could not save port settings');
     }
+});
+
+routerAdmin.get('/system-time', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+        ok: true,
+        timeZone: systemTime.getTimeZone(),
+        now: Date.now(),
+        zones: systemTime.listTimeZones()
+    });
+});
+
+routerAdmin.post('/system-time', async (req, res) => {
+    let origin;
+    try {
+        origin = new URL(req.get('origin'));
+    } catch (error) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+    if (!['http:', 'https:'].includes(origin.protocol) || origin.host !== req.get('host') || !req.is('application/json')) {
+        return fail(res, 403, 'Invalid request origin');
+    }
+    const { timeZone } = req.body || {};
+    if (!systemTime.listTimeZones().includes(timeZone)) return fail(res, 400, 'Unknown time zone');
+    try {
+        systemTime.setTimeZone(timeZone);
+    } catch (error) {
+        console.error('Unable to save system time settings:', error);
+        return fail(res, 500, 'Could not save the time zone');
+    }
+    try {
+        await db.dbRescheduleAutomations();
+    } catch (error) {
+        console.error('Unable to reschedule automations:', error);
+        return fail(res, 500, 'Time zone saved, but scheduled messages could not be recalculated. Save again to retry.');
+    }
+    return res.json({ ok: true, timeZone: systemTime.getTimeZone(), now: Date.now() });
 });
 
 routerAdmin.get('/forum-settings', (req, res) => {

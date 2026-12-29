@@ -118,7 +118,8 @@ test('admin forum tab loads and saves the timeout', async () => {
     });
     const ids = ['adminStatus', 'userRows', 'createUserForm', 'restartApp', 'restartStatus',
         'forumSettingsForm', 'forumAutoCloseSeconds', 'forumSettingsStatus', 'portSettingsForm',
-        'mainPort', 'agentPort', 'portSettingsStatus', 'activePortStatus', 'classData', 'tab-users', 'tab-forum', 'tab-ports'];
+        'mainPort', 'agentPort', 'portSettingsStatus', 'activePortStatus', 'classData', 'tab-users', 'tab-forum', 'tab-ports',
+        'systemTimeForm', 'systemTimeZone', 'systemTimeStatus', 'systemClock'];
     const elements = Object.fromEntries(ids.map(id => [id, makeElement()]));
     elements.classData.textContent = '[]';
     const forumTab = { ...makeElement(), dataset: { tab: 'forum' } };

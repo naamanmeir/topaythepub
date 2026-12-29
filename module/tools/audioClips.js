@@ -62,10 +62,23 @@ function store(data, recipients) {
     return id;
 }
 
+// Reuses a live copy of the same audio so frequent automatic playback does not exhaust capacity.
+function share(data, recipients) {
+    removeExpired();
+    for (const [id, clip] of clips) {
+        // Only reuse while enough lifetime remains for the new recipients to fetch it.
+        if (clip.expires - Date.now() > lifetimeMs / 2 && clip.data.equals(data)) {
+            for (const recipient of recipients) clip.recipients.add(recipient);
+            return id;
+        }
+    }
+    return store(data, recipients);
+}
+
 function read(id, recipient) {
     removeExpired();
     const clip = clips.get(id);
     return clip && clip.recipients.has(recipient) ? clip.data : null;
 }
 
-module.exports = { decodeWav, store, read };
+module.exports = { decodeWav, store, share, read };

@@ -31,7 +31,7 @@
     let activityRequest = 0;
 
     function formatTime(value) {
-        return value ? new Date(value).toLocaleString('he-IL') : 'לא ידוע';
+        return value ? new Date(value).toLocaleString('he-IL', { timeZone: globalThis.systemTimeZone }) : 'לא ידוע';
     }
 
     function makeButton(text, label, handler) {

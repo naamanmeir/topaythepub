@@ -22,6 +22,7 @@
             <button type="button" class="admin-tab" data-tab="stats">Stats</button>
             <button type="button" class="admin-tab" data-tab="forum">Forum</button>
             <button type="button" class="admin-tab" data-tab="ports">Ports</button>
+            <button type="button" class="admin-tab" data-tab="time">System Time</button>
             <button type="button" class="admin-tab" data-tab="info">Info</button>
             <a class="admin-tab" href="/manage">Management</a>
         </nav>
@@ -150,7 +151,22 @@
                 <p>Changes apply when each application instance restarts. The agent port does not isolate the database or other application data.</p>
             </details>
         </section>
+        <section class="admin-page" id="tab-time" hidden>
+            <details class="staff-section" open>
+                <summary>System time</summary>
+                <p>Current system time: <strong id="systemClock" aria-live="off"></strong></p>
+                <form id="systemTimeForm" class="staff-form">
+                    <label for="systemTimeZone">Time zone</label>
+                    <select id="systemTimeZone" required></select>
+                    <button type="submit">Save time zone</button>
+                    <span id="systemTimeStatus" role="status" aria-live="polite"></span>
+                </form>
+                <p>Applies to orders, logins, logs, reports and schedules. The clock itself stays synchronized by the server.
+                    Stored records are kept in UTC, so existing history is shown in the new zone. Reload open screens after a change.</p>
+            </details>
+        </section>
         <script type="application/json" id="classData"><%- JSON.stringify(classes).replace(/</g, '\\u003c') %></script>
+        <script src="/js/system-time.js"></script>
         <script src="/js/manage-status.js" defer></script>
         <script src="/js/admin.js" defer></script>
     </main>

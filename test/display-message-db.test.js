@@ -56,7 +56,8 @@ test('bulk deletion uses one parameterized statement', async () => {
 test('new management messages receive the database calendar date', async () => {
     await db.dbInsertManagePost('message', 5, 0, 1, 0);
     assert.match(queries.at(-1).sql, /\(user, post, img, date,/);
-    assert.match(queries.at(-1).sql, /VALUES \(\?, \?, 0, CURDATE\(\)/);
+    assert.match(queries.at(-1).sql, /VALUES \(\?, \?, 0, \?/);
+    assert.match(queries.at(-1).values[2], /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test('forum image sharing looks up a post using a scalar parameter', async () => {

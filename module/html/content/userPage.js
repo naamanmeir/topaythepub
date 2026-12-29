@@ -43,8 +43,8 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
         userData.forEach((order, i) => {
                 var bg;
                 var sign = order.sign == 1 ? messageUi.userPageOrderSignYes:messageUi.userPageOrderSignNo;                
-                let timezone = "Indian/Kerguelen";
-                let time = new Date(order.formatted_date).toLocaleString("he-IL", { timeZone: timezone}).slice(0,-3).replace('.2023','');
+                // Already in the system time zone; only reorder to day.month.year.
+                let time = String(order.formatted_date).replace(/^(\d{4})-(\d\d)-(\d\d) /, '$3.$2.$1, ');
                 bg = `class="${i % 2 === 0 ? 'tableEven' : 'tableOdd'} ${order.sign == 1 ? 'orderSignYes' : 'orderSignNo'}"`;
                 html += `<tr ${bg}><td>${sign}</td><td class="orderSum">${order.sum}</td><td>${order.info}</td><td>${time}</td><td>${order.orderid}</td>                
                 </tr>`

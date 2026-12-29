@@ -390,7 +390,7 @@ function requestUserPage(id) {
     return;
 };
 function openUserPage(content) {
-    if (document.contains(document.getElementById("userPageWindow"))) { document.getElementById("userPageWindow").remove; };
+    removeStaleWindows();
     userPageButton.style.pointerEvents = "none";
     userWindow = document.createElement('div');
     userWindow.className = ("window");
@@ -493,8 +493,12 @@ function deleteLastOrderConfirm(id){
     let deleteOrderResponse = postRequest('./client/deleteLastOrderConfirm/', openDeleteOrderConfirm, id);    
     return deleteOrderResponse;
 };
+// Windows that are still fading out share element ids with the one about to open.
+function removeStaleWindows() {
+    document.querySelectorAll('.window').forEach(staleWindow => staleWindow.remove());
+};
 function openDeleteOrderConfirm(content){
-    userWindow.remove();
+    removeStaleWindows();
     resetAutoLogout();
     deleteOrderWindow = document.createElement('div');
     deleteOrderWindow.className = ("window fontLarge");
@@ -505,13 +509,13 @@ function openDeleteOrderConfirm(content){
     let deleteOrderConfirmButtonNo = document.getElementById("deleteOrderConfirmButtonNo");
     deleteOrderConfirmButtonNo.className = ("windowButton yes");
     let deleteOrderConfirmButtonYes = document.getElementById("deleteOrderConfirmButtonYes");
-    deleteOrderConfirmButtonYes.className = ("windowButton no");
+    deleteOrderConfirmButtonYes?.classList.add("windowButton", "no");
     getRequest('./client/windowIsOpen/',null,null);
     deleteOrderConfirmButtonNo.addEventListener('click', function () {
         closeWindows();
         return requestUserPage(currentUserLogged.id);
     });
-    deleteOrderConfirmButtonYes.addEventListener('click', function () {
+    deleteOrderConfirmButtonYes?.addEventListener('click', function () {
         closeWindows();
         return deleteLastOrder(currentUserLogged.id);
     });
@@ -527,7 +531,7 @@ function deleteLastOrder(id) {
 };
 function openDeleteOrderResults(content){
     // console.log(content);
-    openMessageWindow(content,'red big');
+    openMessageWindow(content,'big');
     return requestUserPage(currentUserLogged.id);
 };
 function buttonOrderClick() {

@@ -32,7 +32,7 @@
                 box.value = app.id;
                 box.checked = selected.has(app.id);
                 const connected = new Date(app.connectedAt);
-                const since = Number.isNaN(connected.getTime()) ? '' : ` — ${connected.toLocaleTimeString('he-IL')}`;
+                const since = Number.isNaN(connected.getTime()) ? '' : ` — ${connected.toLocaleTimeString('he-IL', { timeZone: globalThis.systemTimeZone })}`;
                 label.append(box, ` ${app.personal ? 'אישי' : 'חנות'} — ${app.customer || 'מסוף'} — ${app.user}${since}`);
                 item.append(label);
                 list.append(item);

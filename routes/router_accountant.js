@@ -4,6 +4,7 @@ const sessionClassMW = require("../module/session/sessionClass");
 const fs = require('fs');
 const db = require('../module/database/db.js');
 const { stringify } = require("csv-stringify");
+const systemTime = require('../module/tools/systemTime');
 
 
 //------------------------ MAIN ACCOUNTANT PAGE ---------------------//
@@ -61,13 +62,7 @@ routerAccountant.get('/getListOfArchiveReport/', async (req, res) => {
 //-----------------------WRITE REPORT FILE WITH ORDERS SCHEME---------------------//
 routerAccountant.get('/createFileReportOrders/', async function (req, res) {
     try {
-        let fileDate = new Date();
-        var month = fileDate.getMonth();
-        month = month + 1;
-        var minutes = fileDate.getMinutes();
-        minutes = ("0" + minutes).slice(-2);
-        fileDate = (fileDate.getFullYear().toString().substr(-2) + "-" + month + "-" +
-            fileDate.getDate() + "-" + fileDate.getHours() + "-" + minutes);
+        const fileDate = systemTime.format(new Date(), 'YY-MM-DD-HH-mm');
         const filename = "pub_orders_" + fileDate + ".csv";
         const writableStream = fs.createWriteStream('public/report/' + filename);
         const columns = [
@@ -99,9 +94,7 @@ routerAccountant.get('/createFileReportOrders/', async function (req, res) {
 //-----------------------WRITE REPORT FILE WITH CLIENTS SCHEME---------------------//
 routerAccountant.get('/createFileReportClients/', async function (req, res) {
     try {
-        let fileDate = new Date();
-        fileDate = (fileDate.getFullYear() + "-" + fileDate.getMonth() + "-" +
-            fileDate.getDate() + "-" + fileDate.getHours() + "-" + fileDate.getMinutes());
+        const fileDate = systemTime.format(new Date(), 'YYYY-MM-DD-HH-mm');
         const filename = "pub_report_clients" + fileDate + ".csv";
         const writableStream = fs.createWriteStream('public/report/' + filename);
         const columns = [
@@ -148,7 +141,7 @@ routerAccountant.get('/resetClientsDataAfterRead/', async function (req, res) {
         if (!dbRateLimit) {
             dbRateLimit = true;
             let dbBackup;
-            let dateObj = new Date().toISOString().substr(0, 19);
+            let dateObj = systemTime.format(new Date(), 'YYYY-MM-DDTHH:mm:ss');
             dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
             dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
             const limiter = setTimeout(releaseLimit, 5000);
@@ -171,7 +164,7 @@ routerAccountant.post('/backupTable/', async (req, res) => {
         if (!dbRateLimit) {
             dbRateLimit = true;
             let dbBackup;
-            let dateObj = new Date().toISOString().substr(0, 19);
+            let dateObj = systemTime.format(new Date(), 'YYYY-MM-DDTHH:mm:ss');
             dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
             dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
             const limiter = setTimeout(releaseLimit, 5000);

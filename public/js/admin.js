@@ -175,6 +175,52 @@
         portStatus.textContent = result.ok ? 'Saved. Restart each instance to apply.' : result.error;
     });
 
+    const timeForm = document.getElementById('systemTimeForm');
+    const timeZoneSelect = document.getElementById('systemTimeZone');
+    const timeStatus = document.getElementById('systemTimeStatus');
+    const systemClock = document.getElementById('systemClock');
+    let serverOffset = 0;
+    let clockTimer;
+
+    // Shows the selected zone, so it can be checked before saving.
+    function showClock() {
+        if (!timeZoneSelect.value) return;
+        systemClock.textContent = new Date(Date.now() + serverOffset).toLocaleString('en-GB', {
+            timeZone: timeZoneSelect.value, dateStyle: 'medium', timeStyle: 'medium'
+        });
+    }
+
+    async function loadSystemTime() {
+        const result = await api('/system-time');
+        if (!result.ok) {
+            timeStatus.textContent = result.error;
+            return;
+        }
+        serverOffset = result.now - Date.now();
+        timeZoneSelect.replaceChildren(...result.zones.map(zone => {
+            const option = document.createElement('option');
+            option.value = option.textContent = zone;
+            return option;
+        }));
+        timeZoneSelect.value = result.timeZone;
+        timeStatus.textContent = '';
+        showClock();
+        if (!clockTimer) clockTimer = setInterval(showClock, 1000);
+    }
+
+    timeZoneSelect.addEventListener('change', () => {
+        timeStatus.textContent = 'Not saved yet.';
+        showClock();
+    });
+
+    timeForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!timeForm.reportValidity()) return;
+        const result = await api('/system-time', { timeZone: timeZoneSelect.value });
+        if (result.ok) window.systemTimeZone = result.timeZone;
+        timeStatus.textContent = result.ok ? 'Saved.' : result.error;
+    });
+
     const tabs = document.querySelectorAll('button.admin-tab');
     function openTab(name) {
         if (!document.getElementById('tab-' + name)) name = 'users';
@@ -192,6 +238,7 @@
         if (name === 'users') loadUsers(true);
         if (name === 'forum') loadForumSettings();
         if (name === 'ports') loadPortSettings();
+        if (name === 'time') loadSystemTime();
         history.replaceState(null, '', '#' + name);
     }
     tabs.forEach(t => t.addEventListener('click', () => openTab(t.dataset.tab)));

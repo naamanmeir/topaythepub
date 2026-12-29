@@ -7,6 +7,7 @@ const { once } = require('node:events');
 const express = require('express');
 
 process.env.APP_PORT_ROLE = 'agent';
+require('../module/tools/systemTime').getTimeZone = () => 'Asia/Jerusalem';
 const { createInteractions } = require('../module/hardware/interactions');
 const { createAuditLog } = require('../module/tools/auditLog');
 const { createRouter } = require('../routes/router_manage_interactions');

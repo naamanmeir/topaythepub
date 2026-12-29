@@ -82,7 +82,7 @@ one at a time in the same popup as terminal broadcasts. Closing one marks it rea
 for the account; unread messages are retained across sessions and devices.
 Terminal broadcasts are live-only and are not stored.
 
-Schedules use `Asia/Jerusalem`; every missed occurrence is processed after
+Schedules use the [system time zone](#system-time); every missed occurrence is processed after
 downtime for the currently registered, unblocked audience, in batches of 50
 per scheduler run. Updating schedule parameters or re-enabling a rule starts
 from the change. A local time skipped by the spring clock change is skipped,
@@ -286,6 +286,15 @@ or passwords. Hardware is disabled
 on the agent port. Devices cannot control Spotify. Timed digital output
 sequences for successful orders are described in the hardware guide. See
 [hardware setup](../hardware/README.md).
+Managers can also choose an audio destination, which plays an unarchived
+audio-library clip on all connected shop and personal devices, kiosk (shop)
+devices only, the triggering device, or the personal devices of selected
+customers (chosen by name). The triggering device exists only for orders, order
+deletion and kiosk login or logout; WhatsApp orders have none, and a manual test
+of it plays on kiosks. Devices receive audio only while connected with sound
+enabled, and browsers require an earlier user interaction before playing.
+Delivery is immediate and best effort: no eligible connection is shown as a
+warning, and one parallel group can hold one audio action.
 The external devices page contains controller and Spotify settings and status.
 Managers configure named WS2812 or analog RGB strips separately from rules,
 including wiring and a default color (initially blue). A nullable per-customer
@@ -310,7 +319,9 @@ successful kiosk/personal orders, order minimums and customer order-count
 multiples (also for WhatsApp), kiosk customer selection and logout, first
 personal registration, manager personal messages, new manager display-board
 posts, display broadcasts, manual stock changes at or below a threshold, and
-weekly schedules in Asia/Jerusalem. The original order trigger remains limited
+weekly schedules in the system time zone, and a customer successfully deleting an
+order from the kiosk or personal app (not manager deletions or a cancelled
+WhatsApp draft). The original order trigger remains limited
 to kiosk/personal orders. Order counts are the existing automation counters,
 not backfilled history; deleting the personal profile resets its counter.
 Orders do not decrement stock. Each changed stock value at or below the threshold
@@ -464,6 +475,8 @@ live events, avoiding a second long-lived connection for each open forum tab.
 
 - `GET /` opens the admin page.
 - `POST /createUser` creates a staff account.
+- `GET /system-time` and `POST /system-time` read and save the
+  [system time zone](#system-time) (System Time tab; admins only).
 - `POST /restart` requests a Nodemon restart; it is available only when the app
   was started with `npm start` under Nodemon.
 - `GET /port-settings` and `POST /port-settings` read and save distinct main
@@ -724,6 +737,26 @@ storage failures can leave gaps. Protect and retain the log appropriately.
   uses Helmet, a rate limiter, Express sessions, static assets and EJS views.
 - The `config/index.js` module documents centralized defaults and validation,
   but the active `app.js` and database module read `process.env` directly.
+
+### System time
+
+`module/tools/systemTime.js` is the only source of local time. An admin selects
+the IANA time zone in the System Time tab of `/secretadminpanel`; it is saved in
+`config/system-time.json` and defaults to `UTC`. The clock itself comes from the
+server (keep it NTP-synchronized).
+
+- The Node process and database sessions always run in UTC, overriding any
+  `TZ` environment value. `DATETIME` values are stored in UTC (existing rows are
+  assumed to be UTC) and converted only for display, dates, file names and
+  schedules. `DATE` columns are calendar dates and are not converted again.
+- Server code uses `format`, `parts`, `date`, `timestamp`, `iso` and `dayRange`;
+  do not use `CURDATE()`, fixed zones or local `Date` getters. Browser code
+  passes `globalThis.systemTimeZone` (from `/js/system-time.js`) to formatters.
+- A change applies immediately in the process that saved it, including pending
+  and interaction schedules. Other running instances load it after a restart,
+  and open pages after a reload.
+- Log and audit timestamps include the local time; audit entries use ISO 8601
+  with the zone offset.
 
 ## 8. Implementation notes for review
 

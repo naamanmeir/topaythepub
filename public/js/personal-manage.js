@@ -132,7 +132,7 @@ async function loadPersonalRegistered() {
         list.replaceChildren(...users.map(user => {
             const row = document.createElement('tr');
             const dates = [user.registeredAt, user.lastActivity].map(value =>
-                value ? new Date(value).toLocaleString('he-IL') : 'לא ידוע');
+                value ? new Date(value).toLocaleString('he-IL', { timeZone: globalThis.systemTimeZone }) : 'לא ידוע');
             const cells = [
                 user.name + (user.nick && user.nick !== user.name ? ` (${user.nick})` : ''),
                 ...dates, `${user.signedIn} / ${user.recent}`, user.blocked ? 'חסום' : 'גישה מותרת'

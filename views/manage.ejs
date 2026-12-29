@@ -335,7 +335,7 @@
                         </label>
                     </div>
                     <div id="personalAutomationSchedule" hidden>
-                        <label class="botConfigField">שעה (ירושלים) <input name="time" type="time"></label>
+                        <label class="botConfigField">שעה (שעון המערכת) <input name="time" type="time"></label>
                         <fieldset><legend>ימי שליחה</legend>
                             <label><input type="checkbox" name="days" value="0" checked> א׳</label>
                             <label><input type="checkbox" name="days" value="1" checked> ב׳</label>
@@ -604,7 +604,7 @@
                 <button type="button" class="green" id="usageRefresh">רענון נתוני החנות</button>
                 <span id="usageStatus" role="status" aria-live="polite"></span>
             </div>
-            <p class="hintText">נתונים נוכחיים במסד הנתונים. היום לפי שעון מסד הנתונים; סכומי הזמנות אינם תשלומים. נתוני לקוחות והזמנות כוללים רק חשבונות 50 ומעלה; הזמנות של לקוחות שנמחקו אינן נכללות.</p>
+            <p class="hintText">נתונים נוכחיים במסד הנתונים. היום לפי שעון המערכת; סכומי הזמנות אינם תשלומים. נתוני לקוחות והזמנות כוללים רק חשבונות 50 ומעלה; הזמנות של לקוחות שנמחקו אינן נכללות.</p>
             <details class="staff-section" open>
                 <summary>לקוחות וכספים</summary>
                 <dl class="statusGrid" id="clientMetrics"></dl>
@@ -1155,6 +1155,7 @@
                         <label><input id="interactionHardware" type="checkbox"> חומרה / בקר</label>
                         <label><input id="interactionSpotify" type="checkbox"> Spotify</label>
                         <label><input id="interactionMessage" type="checkbox"> הודעות</label>
+                        <label><input id="interactionAudio" type="checkbox"> שמע</label>
                     </fieldset>
                     <div class="botConfigGrid">
                         <label class="botConfigField">שם
@@ -1168,6 +1169,7 @@
                                 <option value="order">הזמנה מוצלחת</option>
                                 <option value="order_total">הזמנה בסכום מינימלי</option>
                                 <option value="order_count">כל מספר הזמנות של לקוח</option>
+                                <option value="order_delete">לקוח מחק הזמנה מההיסטוריה</option>
                                 <option value="kiosk_login">כניסת לקוח בקיוסק</option>
                                 <option value="kiosk_logout">יציאת לקוח מהקיוסק</option>
                                 <option value="first_registration">הרשמה אישית ראשונה</option>
@@ -1202,7 +1204,7 @@
                         </label>
                     </div>
                     <fieldset id="interactionSchedule" class="botConfigGroup" hidden disabled>
-                        <legend>תזמון לפי שעון ישראל</legend>
+                        <legend>תזמון לפי שעון המערכת</legend>
                         <label>שעה <input id="interactionScheduleTime" type="time"></label>
                         <div id="interactionScheduleDays">
                             <label><input type="checkbox" value="0">א׳</label><label><input type="checkbox" value="1">ב׳</label>
@@ -1217,11 +1219,13 @@
                     <p class="hintText">הפעולות פועלות לפי הסדר. ניתן לסמן פעולה שתתחיל במקביל לפעולה שלפניה; הקבוצה הבאה תתחיל לאחר שכולן הסתיימו. באותה קבוצה כל בקר, ספוטיפיי וכל יעד הודעה יכולים להופיע פעם אחת בלבד.</p>
                     <p class="hintText" id="interactionSpotifyHelp" hidden>פעולות פלייליסט של לקוח דורשות אירוע שמזהה לקוח ופלייליסט שמור. השלבים הבאים אינם ממתינים לשיר. שחזור תור Spotify הוא מיטבי בלבד. בדיקה אינה יוצרת הזמנה.</p>
                     <p class="hintText" id="interactionMessageHelp" hidden>הודעת לוח נשמרת; הודעה למסכים מגיעה למסכים מחוברים ומאומתים בלבד. הודעות אוטומטיות אינן מפעילות אירועי הודעת מנהל.</p>
+                    <p class="hintText" id="interactionAudioHelp" hidden>הקטע מנוגן במכשירים מחוברים שהצליל בהם פועל, והשלב הבא אינו ממתין לסיומו. "המכשיר שהפעיל" זמין רק להזמנה, מחיקת הזמנה וכניסה או יציאה בקיוסק; בבדיקה ינוגן בקיוסקים.</p>
                     <div id="interactionSteps"></div>
                     <div class="staff-actions">
                         <button type="button" id="interactionAddHardware" hidden>הוספת פעולת חומרה</button>
                         <button type="button" id="interactionAddSpotify" hidden>הוספת פעולת Spotify</button>
                         <button type="button" id="interactionAddMessage" hidden>הוספת הודעה</button>
+                        <button type="button" id="interactionAddAudio" hidden>הוספת קטע שמע</button>
                         <button type="submit" class="green" id="interactionSave">שמירה</button>
                     </div>
                     <button type="button" id="interactionCancel">ביטול</button>
@@ -1245,12 +1249,31 @@
                                     <option value="relay">ממסר</option>
                                     <option value="spotify">ספוטיפיי</option>
                                     <option value="message">הודעה</option>
+                                    <option value="audio">קטע שמע</option>
                                     <option value="speaker" disabled>רמקול (בהמשך)</option>
                                 </select>
                             </label>
                             <label class="botConfigField interactionStepField" data-output-types="customer-rgb">פס RGB מוגדר
                                 <select name="rgbStrip" required></select>
                             </label>
+                            <label class="botConfigField interactionStepField" data-output-types="audio">קטע שמע מהספרייה
+                                <select name="audioClip" required></select>
+                            </label>
+                            <label class="botConfigField interactionStepField" data-output-types="audio">היכן לנגן
+                                <select name="audioTarget">
+                                    <option value="all">כל המכשירים המחוברים</option>
+                                    <option value="kiosk">קיוסק בלבד</option>
+                                    <option value="source">המכשיר שהפעיל בלבד</option>
+                                    <option value="customers">מכשירים של לקוחות נבחרים</option>
+                                </select>
+                            </label>
+                            <div class="floatingPick interactionStepField" data-output-types="audio-customers">
+                                <label class="botConfigField">הוספת לקוח (שתי אותיות לפחות)
+                                    <input name="audioCustomer" type="search" maxlength="99" autocomplete="off">
+                                </label>
+                                <div class="floatingResults" data-audio-results></div>
+                                <div class="staff-actions" data-audio-selected></div>
+                            </div>
                             <label class="botConfigField interactionStepField" data-output-types="message">יעד ההודעה
                                 <select name="messageDestination"><option value="board">לוח ההודעות</option><option value="broadcast">מסכים מחוברים</option></select>
                             </label>
@@ -1347,6 +1370,7 @@
 
         <%- include('./partials/footer'); %>
 
+            <script src="/js/system-time.js"></script>
             <script src="/js/staff-tables.js"></script>
             <script src="/js/bot-config.js"></script>
             <script src="/js/manage-status.js"></script>

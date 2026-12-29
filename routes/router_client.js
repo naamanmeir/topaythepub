@@ -140,7 +140,7 @@ routerClient.post('/userLogin/', serializeCustomer(async(req, res) => {
         req.session.kioskRgbLogin = rgbPresence.kioskLogin(id);
         res.once('finish', () => rgbPresence.notify());
         try {
-            await require('../module/hardware/interactions').triggerEvent('kiosk_login', { customerId: id });
+            await require('../module/hardware/interactions').triggerEvent('kiosk_login', { customerId: id, sessionId: req.sessionID });
         } catch (error) {
             console.error('Unable to trigger kiosk login interactions');
         }
@@ -162,7 +162,7 @@ routerClient.post('/userLogout/', serializeCustomer(async(req, res) => {
         delete req.session.kioskRgbLogin;
         res.once('finish', () => rgbPresence.notify());
         try {
-            await require('../module/hardware/interactions').triggerEvent('kiosk_logout', { customerId: id });
+            await require('../module/hardware/interactions').triggerEvent('kiosk_logout', { customerId: id, sessionId: req.sessionID });
         } catch (error) {
             console.error('Unable to trigger kiosk logout interactions');
         }
@@ -328,7 +328,7 @@ routerClient.post('/placeOrder/', async function(req, res) {
         try {
             await require('../module/hardware/interactions').triggerOrder({
                 orderId: Number(placed.insertId), customerId: Number(userId), total: orderPriceSum,
-                orderCount: placed.orderCount,
+                orderCount: placed.orderCount, sessionId: req.sessionID,
                 productIds: orderData.map(([id]) => Number(id))
             });
         } catch (error) {
@@ -396,9 +396,40 @@ routerClient.post('/deleteLastOrder/', async(req, res) => {
     try {
         if (!req.body.id || req.body.id == null) { res.end(); return; };
         let clientId = JSON.parse(req.body.id);
-        let deleteLastOrderResponse;
-        deleteLastOrderResponse = JSON.stringify(await db.dbDeleteLastOrderById(clientId));
-        res.send(deleteLastOrderResponse);
+        let deletedOrder;
+        const result = await db.dbDeleteLastOrderById(clientId,
+            { unpaidOnly: true, onDeleted: order => { deletedOrder = order; } });
+        if (deletedOrder) {
+            try {
+                await require('../module/hardware/interactions').triggerEvent('order_delete',
+                    { customerId: Number(clientId), orderId: Number(deletedOrder.orderid), sessionId: req.sessionID });
+            } catch (error) {
+                console.error('Unable to trigger order deletion interactions');
+            }
+        }
+        const messages = getMessages(req);
+        let deleteResponse = result === 'no such order' ? messages.client[0].orderDeleteNone :
+            result === 'order already paid' ? messages.client[0].orderDeletePaid :
+            messages.client[0].orderDeleteFailed;
+        if (deletedOrder) {
+            const user = (await db.dbGetClientDetailsById(clientId))[0];
+            const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+            deleteResponse = `
+            ${messages.client[0].orderDeleteResponse1}
+            <br>
+            ${esc(String(deletedOrder.info ?? '').replace(/,\s*$/, ''))}
+            <br>
+            ${messages.client[0].orderDeleteResponse2}
+            ${esc(deletedOrder.sum)}
+            ${messages.client[0].orderDeleteResponse3}
+            <br>
+            ${messages.client[0].orderDeleteResponse4}
+            ${esc(user.name)} (${esc(clientId)})
+            <br>
+            ${messages.client[0].orderDeleteResponse5}
+            `;
+        }
+        res.send(JSON.stringify(deleteResponse));
         return;
     } catch (err) {
         console.error("Error in deleteLastOrder:", err);

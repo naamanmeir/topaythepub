@@ -308,7 +308,9 @@ test('personal registration binds orders to the selected existing customer witho
     assert.equal(placed[0], 1);
     assert.equal(placed[1], order.requestId);
     assert.deepEqual(placed[3], order.items);
-    assert.deepEqual(interactionEvent, { orderId: 44, orderCount: 2, total: 14, customerId: 1, productIds: [5] });
+    assert.deepEqual(interactionEvent, { orderId: 44, orderCount: 2, total: 14, customerId: 1, productIds: [5],
+        sessionId: interactionEvent.sessionId });
+    assert.ok(interactionEvent.sessionId);
     assert.equal((await post('/personal/api/order', { ...order, items: [{ id: 5, quantity: -1 }] }, cookie)).status, 400);
     assert.equal((await post('/personal/api/order', { ...order, items: [order.items[0], order.items[0]] }, cookie)).status, 400);
     failure = 'ORDER_CHANGED';

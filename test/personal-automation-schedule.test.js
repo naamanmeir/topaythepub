@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validate, nextSchedule } = require('../module/tools/personalAutomations');
+const automations = require('../module/tools/personalAutomations');
+require('../module/tools/systemTime').getTimeZone = () => 'Asia/Jerusalem';
+const { validate, nextSchedule } = automations;
 
 const days = [0, 1, 2, 3, 4, 5, 6];
 test('Jerusalem schedules handle daylight saving gaps and repeated hours', () => {

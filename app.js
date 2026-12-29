@@ -1,4 +1,6 @@
 require("dotenv").config();
+// Loaded first so every later module sees the process in UTC.
+const systemTime = require('./module/tools/systemTime');
 var favicon = require('serve-favicon');
 const express = require('express');
 const sessions = require('express-session');
@@ -206,6 +208,10 @@ var now = new Date();
 app.use('/shared-image', imageShare.publicRouter);
 app.use('/forum-image-share', sessionClassMW(100), imageShare.shareRouter);
 app.use(express.static(__dirname + 'public'));
+app.get('/js/system-time.js', sessionClassMW(100), (req, res) => {
+    res.set('Cache-Control', 'no-store').type('js')
+        .send(`window.systemTimeZone = ${JSON.stringify(systemTime.getTimeZone())};\n`);
+});
 app.use('/install', express.static(__dirname + '/public/install'));
 app.use('/css', express.static(__dirname + '/public/css'));
 app.use('/js', sessionClassMW(100), express.static(__dirname + '/public/js'));
@@ -220,12 +226,6 @@ app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/p
 app.set('views', './views');
 app.set('view engine', 'ejs');
 
-function getSimpleTime() {
-    const now = new Date();
-    const simpleTime = now.getHours() + ':' + now.getMinutes() + ':' + now.getSeconds();
-    return simpleTime;
-};
-
 // ---------------------- DB INIT ----------------------------------- //
 async function dbInit() {
     try {
@@ -235,6 +235,7 @@ async function dbInit() {
             spotifyAutomation.start();
             const interactions = require('./module/hardware/interactions');
             interactions.setMessageSender(require('./module/tools/interactionMessages').createMessageSender(sessionStore));
+            interactions.setAudioPlayer(require('./module/tools/interactionAudio').createAudioPlayer(sessionStore));
             interactions.startScheduler();
             require('./module/hardware/rgbPresence').start(sessionStore);
         }
@@ -371,10 +372,6 @@ server.on('error', error => {
 });
 
 //-------------------------SOME UTILITIES-----------------------------------//
-
-function getTime() {
-    return new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
-};
 
 //-----A simple dataSource that changes over time-----------------//
 let dataSource = 0;

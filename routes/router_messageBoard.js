@@ -2,6 +2,7 @@ const express = require('express');
 const routerMessageBoard = express.Router();
 const functions = require('../module/utils/functions');
 const db = require('../module/database/db');
+const systemTime = require('../module/tools/systemTime');
 const boardImageUpload = require('../module/html/messageBoard/imageUpload');
 const { messageBoardLogger, actionsLogger, errorLogger } = require('../module/logger');
 const localizationService = require('../module/localization/LocalizationService');
@@ -37,7 +38,7 @@ routerMessageBoard.get('/openBoard', async function(req, res) {
     let renderMessageBoard = require("../module/html/messageBoard/boardWindow");
     let html = renderMessageBoard.buildHtml(messages.ui[0], visiblePosts(req, posts));
     res.send(html);
-    var funcTime = new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
+    var funcTime = systemTime.timestamp();
     // messageBoardLogger.clientMessageBoard(`
     // time: ${funcTime} 
     // "OPEN BOARD WINDOW"
@@ -449,7 +450,7 @@ routerMessageBoard.get('/windowIsClose/', async(req, res) => {
 });
 
 function getTime() {
-    return new Date().toLocaleString("HE", { timeZone: "Asia/Jerusalem" });
+    return systemTime.timestamp();
 };
 
 module.exports = routerMessageBoard;
