@@ -29,6 +29,37 @@
             }).replace(/</g, '\\u003c') %>;
             const status = document.getElementById('qrStatus');
             const button = document.getElementById('qrEnter');
+            // Device details shown to the managers next to the orders made from this phone.
+            async function device() {
+                const bytes = crypto.getRandomValues(new Uint8Array(16));
+                let deviceId = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+                try {
+                    deviceId = localStorage.getItem('qrDeviceId') || deviceId;
+                    localStorage.setItem('qrDeviceId', deviceId);
+                } catch (error) { /* Private browsing may refuse storage. */ }
+                const connection = navigator.connection || {};
+                const data = navigator.userAgentData;
+                const report = {
+                    deviceId, platform: navigator.platform, vendor: navigator.vendor,
+                    mobile: data?.mobile, language: navigator.language, languages: navigator.languages?.join(', '),
+                    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    screen: `${screen.width}×${screen.height}`, viewport: `${innerWidth}×${innerHeight}`,
+                    orientation: screen.orientation?.type, pixelRatio: devicePixelRatio,
+                    touchPoints: navigator.maxTouchPoints, cores: navigator.hardwareConcurrency,
+                    memory: navigator.deviceMemory, connection: connection.effectiveType, downlink: connection.downlink,
+                    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+                    standalone: matchMedia('(display-mode: standalone)').matches, cookies: navigator.cookieEnabled
+                };
+                try {
+                    // Only offered by some browsers, over HTTPS.
+                    const more = await data.getHighEntropyValues(['model', 'platformVersion', 'fullVersionList']);
+                    report.model = more.model;
+                    report.platform = more.platform || report.platform;
+                    report.platformVersion = more.platformVersion;
+                    report.browsers = more.fullVersionList?.map(item => `${item.brand} ${item.version}`).join(', ');
+                } catch (error) { /* The basic details are enough. */ }
+                return report;
+            }
             async function enter() {
                 // The code stays in the fragment, which is never sent in a URL or written to logs.
                 const code = location.hash.slice(1);
@@ -39,7 +70,7 @@
                     const response = await fetch('/q/login', {
                         method: 'POST', credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ code })
+                        body: JSON.stringify({ code, device: await device().catch(() => undefined) })
                     });
                     const result = await response.json();
                     if (response.ok) { location.replace(result.redirect); return; }

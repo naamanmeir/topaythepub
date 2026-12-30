@@ -6,6 +6,7 @@ const qrLogin = require('../module/tools/qrLogin');
 const systemTime = require('../module/tools/systemTime');
 const sessionClass = require('../module/session/sessionClass');
 const localizationService = require('../module/localization/LocalizationService');
+const auditLog = require('../module/tools/auditLog');
 
 function sameOriginJson(req) {
     let origin;
@@ -34,6 +35,61 @@ function summary(row) {
     };
 }
 const ended = row => row.status === 'revoked' || row.status === 'expired';
+
+function visitSummary(row) {
+    return {
+        id: Number(row.id), linkId: Number(row.link_id), label: row.label, result: row.result,
+        ip: row.ip, device: row.device, deviceId: row.device_id,
+        enteredAt: displayTime(row.entered_at), lastSeenAt: displayTime(row.last_seen_at),
+        endedAt: displayTime(row.ended_at), online: !row.ended_at && Boolean(Number(row.recent)),
+        orders: Number(row.orders), total: Number(row.total)
+    };
+}
+
+const orderSummary = row => ({
+    id: Number(row.id), visitId: Number(row.visit_id), orderId: Number(row.order_id), client: row.client,
+    info: row.info, total: Number(row.total), time: displayTime(row.created_at), label: row.label,
+    ip: row.ip, device: row.device, deviceId: row.device_id, state: row.state
+});
+
+function logFilter(query) {
+    const day = (value, end) => /^\d{4}-\d{2}-\d{2}$/.test(value) ?
+        systemTime.dayRange(new Date(`${value}T12:00:00Z`))[end] : null;
+    const id = value => validId(Number(value)) ? Number(value) : null;
+    const search = typeof query.q === 'string' ? query.q.trim().slice(0, 80) : '';
+    // "#12" finds login number 12, the number shown next to QR orders.
+    const visit = /^#(\d+)$/.exec(search);
+    return {
+        linkId: id(query.link), before: id(query.before), from: day(query.from, 0), to: day(query.to, 1),
+        visitId: visit ? id(visit[1]) : null, search: visit && id(visit[1]) ? '' : search
+    };
+}
+
+// What a visitor did, taken from the action audit log, with names instead of numbers.
+async function activity(visitId) {
+    const entries = await auditLog.forVisit(visitId);
+    const names = new Map();
+    const lookup = async (key, find) => {
+        if (!names.has(key)) names.set(key, (await find())[0] || null);
+        return names.get(key);
+    };
+    const result = [];
+    for (const entry of entries) {
+        const customer = entry.subjectId && entry.action.startsWith('/client/') ?
+            (await lookup(`c${entry.subjectId}`, () => db.dbGetClientDetailsById(entry.subjectId)))?.name : null;
+        const items = [];
+        for (const item of entry.items || []) {
+            const product = await lookup(`p${item.id}`, () => db.dbGetProductDetailsById(item.id));
+            items.push(`${product?.itemname || '#' + item.id} × ${item.quantity}`);
+        }
+        result.push({
+            time: systemTime.format(entry.time, 'DD/MM/YYYY HH:mm:ss'), action: entry.action,
+            customer: customer || null, customerId: entry.subjectId || null, orderId: entry.orderId || null,
+            items: items.join(', '), status: entry.status
+        });
+    }
+    return result;
+}
 
 // The public side: GET only shows a page, so link previews cannot create sessions.
 function createPublicRouter() {
@@ -64,10 +120,11 @@ function createPublicRouter() {
             return res.json({ redirect: '/app' });
         }
         const device = qrLogin.deviceName(req.get('user-agent'));
+        const client = { label: link.label, ...qrLogin.clientDetails(req.body.device, req.headers) };
         let state = qrLogin.linkState(link);
         if (state === 'active' && !await db.dbCountQrLoginEntry(linkId)) state = 'full';
         if (state !== 'active') {
-            await db.dbAddQrVisit(linkId, state, req.ip, device);
+            await db.dbAddQrVisit(linkId, state, req.ip, device, client);
             return ended({ status: state }) ? res.status(404).json({ error: 'invalid_link' }) :
                 res.status(403).json({ error: state });
         }
@@ -82,7 +139,7 @@ function createPublicRouter() {
         req.session.userclass = 100;
         req.session.sessionid = Number(sessionId);
         req.session.qrLoginId = linkId;
-        req.session.qrVisitId = await db.dbAddQrVisit(linkId, 'entered', req.ip, device);
+        req.session.qrVisitId = await db.dbAddQrVisit(linkId, 'entered', req.ip, device, client);
         req.auditOutcome = 'authenticated';
         return res.json({ redirect: '/app' });
     }));
@@ -144,13 +201,22 @@ function createManageRouter() {
     router.get('/links/:id/visits', wrap(async (req, res) => {
         const id = Number(req.params.id);
         if (!validId(id)) return notFound(res);
-        const [stats, rows] = await Promise.all([db.dbGetQrVisitStats(id), db.dbListQrVisits(id)]);
-        return res.json({ stats, visits: rows.map(row => ({
-            id: Number(row.id), result: row.result, ip: row.ip, device: row.device,
-            enteredAt: displayTime(row.entered_at), lastSeenAt: displayTime(row.last_seen_at),
-            endedAt: displayTime(row.ended_at), online: !row.ended_at && Boolean(Number(row.recent)),
-            orders: Number(row.orders), total: Number(row.total)
-        })) });
+        const [stats, rows] = await Promise.all([db.dbGetQrVisitStats(id), db.dbListQrVisitLog({ linkId: id })]);
+        return res.json({ stats, visits: rows.map(visitSummary) });
+    }));
+    router.get('/visits', wrap(async (req, res) =>
+        res.json((await db.dbListQrVisitLog(logFilter(req.query))).map(visitSummary))));
+    router.get('/orders', wrap(async (req, res) =>
+        res.json((await db.dbListQrOrders(logFilter(req.query))).map(orderSummary))));
+    router.get('/visits/:id', wrap(async (req, res) => {
+        const id = Number(req.params.id);
+        const row = validId(id) ? await db.dbGetQrVisitDetails(id) : null;
+        if (!row) return notFound(res);
+        return res.json({
+            ...visitSummary(row), userAgent: row.user_agent, details: row.details ? JSON.parse(row.details) : {},
+            orderList: (await db.dbListQrOrders({ visitId: id })).map(orderSummary),
+            activity: await activity(id)
+        });
     }));
     router.post('/settings', wrap(async (req, res) => {
         const id = req.body?.id;

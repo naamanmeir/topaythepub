@@ -61,12 +61,25 @@ async function codeText() {
     return text;
 }
 
-// Returns a function (rel) => { products, posts, background, code } describing where an image is used.
+function posterImages(design) {
+    return [design.backgroundImage, design.codeImage, ...(design.images || []).map(item => item.src)];
+}
+
+// Points a saved QR poster at an image's new path, or drops the image when `to` is null.
+function mapPoster(design, from, to) {
+    const map = value => value === from ? to || '' : value;
+    return {
+        ...design, backgroundImage: map(design.backgroundImage), codeImage: map(design.codeImage),
+        images: (design.images || []).map(item => ({ ...item, src: map(item.src) })).filter(item => item.src)
+    };
+}
+
+// Returns a function (rel) => { products, posts, background, posters, code } describing where an image is used.
 async function usage() {
     const counts = new Map();
     const bump = (rel, key) => {
         if (!rel) return;
-        const entry = counts.get(rel) || { products: 0, posts: 0, background: 0, code: 0 };
+        const entry = counts.get(rel) || { products: 0, posts: 0, background: 0, posters: 0, code: 0 };
         entry[key]++;
         counts.set(rel, entry);
     };
@@ -77,16 +90,19 @@ async function usage() {
     bump(fromBackground(config.backgroundImage), 'background');
     (Array.isArray(config.backgroundRandomPool) ? config.backgroundRandomPool : [])
         .forEach(value => bump(fromBackground(value), 'background'));
+    for (const { design } of await db.dbListQrDesigns()) {
+        new Set(posterImages(JSON.parse(design))).forEach(value => bump(value, 'posters'));
+    }
     const text = await codeText();
     return rel => {
-        const entry = { products: 0, posts: 0, background: 0, code: 0, ...counts.get(rel) };
+        const entry = { products: 0, posts: 0, background: 0, posters: 0, code: 0, ...counts.get(rel) };
         entry.code = text.includes('img/' + rel) || text.includes('img/' + encodeURI(rel)) ? 1 : 0;
         return entry;
     };
 }
 
 function total(entry) {
-    return entry.products + entry.posts + entry.background + entry.code;
+    return entry.products + entry.posts + entry.background + entry.posters + entry.code;
 }
 
 // An in-use image can only move to folders where its users can still find it.
@@ -119,6 +135,12 @@ async function apply(from, to) {
             const newPost = to ? postValue(to) : null;
             await db.dbReplacePostImage(oldPost, to && !newPost ? oldPost : newPost);
             if (newPost) done.push(() => db.dbReplacePostImage(newPost, oldPost));
+        }
+        for (const { id, design } of await db.dbListQrDesigns()) {
+            const current = JSON.parse(design);
+            if (!posterImages(current).includes(from)) continue;
+            await db.dbSaveQrLoginDesign(Number(id), JSON.stringify(mapPoster(current, from, to)));
+            done.push(() => db.dbSaveQrLoginDesign(Number(id), design));
         }
         const config = uiConfigStore.getConfig();
         const pool = Array.isArray(config.backgroundRandomPool) ? config.backgroundRandomPool : [];

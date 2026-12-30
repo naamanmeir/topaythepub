@@ -17,6 +17,10 @@ require.cache[dbPath] = {
     id: dbPath, filename: dbPath, loaded: true,
     exports: {
         dbGetImageReferences: async () => ({ products: state.products, posts: state.posts }),
+        dbListQrDesigns: async () => state.posters || [],
+        dbSaveQrLoginDesign: async (id, design) => {
+            state.posters.find(poster => poster.id === id).design = design;
+        },
         dbReplaceProductImage: async (from, to) => {
             state.products.forEach(row => { if ([from, '/' + from].includes(row.itemimgpath)) row.itemimgpath = to || 'img/items/1.png'; });
         },
@@ -139,6 +143,24 @@ test('posts follow images between photobot and posts folders', async () => {
     created.add(moved);
     assert.equal(state.posts[0].img, JSON.stringify(file));
     await assert.rejects(library.move(moved, 'library'), { code: 'in_use' });
+});
+
+test('images on QR posters follow renames and are dropped on forced removal', async () => {
+    const rel = await addImage('poster');
+    state.posters = [{ id: 1, design: JSON.stringify({ backgroundImage: rel,
+        images: [{ src: rel, x: 1, y: 1, size: 10 }, { src: 'data:image/png;base64,AAAA', x: 2, y: 2, size: 10 }] }) }];
+    assert.equal((await library.list()).images.find(image => image.path === rel).usage.posters, 1);
+
+    const renamed = (await library.rename(rel, `poster-renamed-${process.pid}`)).path;
+    created.add(renamed);
+    let design = JSON.parse(state.posters[0].design);
+    assert.deepEqual([design.backgroundImage, design.images[0].src], [renamed, renamed]);
+
+    await assert.rejects(library.remove(renamed), { code: 'in_use' });
+    await library.remove(renamed, true);
+    design = JSON.parse(state.posters[0].design);
+    assert.deepEqual([design.backgroundImage, design.images.length], ['', 1]);
+    state.posters = [];
 });
 
 test('removing an in-use image needs force and clears its references', async () => {

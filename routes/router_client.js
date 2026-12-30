@@ -325,9 +325,13 @@ routerClient.post('/placeOrder/', async function(req, res) {
         let loggedUserDetails = [];
         loggedUserDetails = await db.dbGetClientDetailsById(userId);
         const placed = await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum);
+        req.auditOrderId = Number(placed.insertId);
         if (req.session?.qrVisitId) {
             try {
-                await db.dbRecordQrVisitOrder(req.session.qrVisitId, orderPriceSum);
+                await db.dbRecordQrVisitOrder(req.session.qrVisitId, {
+                    orderId: Number(placed.insertId), clientId: Number(userId),
+                    client: loggedUserDetails[0]?.name ?? null, info: orderInfo, total: orderPriceSum
+                });
             } catch (error) {
                 console.error('Unable to record QR visitor order');
             }
@@ -406,7 +410,9 @@ routerClient.post('/deleteLastOrder/', async(req, res) => {
         let deletedOrder;
         const result = await db.dbDeleteLastOrderById(clientId,
             { unpaidOnly: true, onDeleted: order => { deletedOrder = order; } });
+        req.auditOutcome = deletedOrder ? 'succeeded' : 'failed';
         if (deletedOrder) {
+            req.auditOrderId = Number(deletedOrder.orderid);
             try {
                 await require('../module/hardware/interactions').triggerEvent('order_delete',
                     { customerId: Number(clientId), orderId: Number(deletedOrder.orderid), sessionId: req.sessionID });

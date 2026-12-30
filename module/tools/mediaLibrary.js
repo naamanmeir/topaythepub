@@ -40,6 +40,14 @@ function parse(rel) {
     return { rel, parts, folder: parts[0], name: parts[parts.length - 1], full: path.join(imageRoot, ...parts) };
 }
 
+function isPath(rel) {
+    try {
+        return Boolean(parse(rel));
+    } catch (error) {
+        return false;
+    }
+}
+
 function urlFor(rel) {
     return '/img/' + rel.split('/').map(encodeURIComponent).join('/');
 }
@@ -311,5 +319,5 @@ async function edit(rel, edits, mode = 'copy') {
 }
 
 module.exports = {
-    MediaError, folders, imageRoot, maxBytes, list, add, info, remove, duplicate, rename, move, edit
+    MediaError, folders, imageRoot, maxBytes, isPath, list, add, info, remove, duplicate, rename, move, edit
 };

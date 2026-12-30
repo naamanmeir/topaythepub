@@ -21,6 +21,25 @@ const localImages = require('../module/utils/localImages');
 adminEvents.onChange(name => clientEvents.sendEvents(name));
 const chatbot = require('../module/outsource/chatbot');
 
+// Marks the orders that were placed from a phone that entered with a QR code.
+async function tagQrOrders(rows, clientOf) {
+    try {
+        const sources = await db.dbGetQrOrderSources(rows.map(row => row.orderid));
+        const key = (orderId, clientId, total) => `${orderId}/${clientId}/${total}`;
+        const byOrder = new Map(sources.map(source =>
+            [key(source.order_id, source.client_id, source.total), source]));
+        for (const row of rows) {
+            const source = byOrder.get(key(row.orderid, clientOf(row), row.sum));
+            row.qr = source ?
+                `📱 #${source.visit_id} · ${source.label} · ${source.device} · ${source.ip}` : '';
+        }
+    } catch (error) {
+        console.error('Unable to mark QR orders:', error.message);
+        for (const row of rows) row.qr = '';
+    }
+    return rows;
+}
+
 const publicDir = path.join(__dirname, '../public');
 const imgDir = path.join(publicDir, 'img');
 const allowedImageExts = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg']);
@@ -512,6 +531,7 @@ routerManage.post('/getAllData/:data', async (req, res) => {
         let dbData;
         dbData = await db.dbGetDataByScope(scope);
         // console.log(dbData);
+        if (scope == 1) await tagQrOrders(dbData, row => row.clientid);
         res.send(dbData)
     } catch (err) {
         console.error("Error in getAllData:", err);
@@ -547,6 +567,7 @@ routerManage.post('/getUserOrders/:data', async (req, res) => {
         let clientId = JSON.parse(req.params.data);
         let dbData;
         dbData = await db.dbGetClientOrdersById(clientId);
+        await tagQrOrders(dbData, () => clientId);
         res.send(dbData)
     } catch (err) {
         console.error("Error in getUserOrders:", err);

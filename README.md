@@ -357,10 +357,18 @@ named link that lasts from 1 hour to 365 days (default 7 days). A new phone that
 scans the code enters the customer kiosk as a client (class 100) without a
 password. A browser that is already signed in (manager, accountant, system admin
 or kiosk) keeps its session and level. The same page designs an A4 poster
-(title, texts, icon, image and colors), then downloads or prints it, or shares it
-and the link.
+(title, texts, icon, colors and images), then downloads or prints it, or shares it
+and the link. Up to 12 pictures from the media library (or uploaded from the
+device) can be dragged, resized and repeated on the page. A library picture can
+also be the page background or replace the icon in the middle of the code, whose
+size is adjustable up to a limit that keeps it scannable. The media library
+counts saved posters as image users: renaming updates them and forced deletion
+removes the picture from them.
 
-For each code, **ניהול** allows you to:
+The codes are listed one compact row each, with quick buttons to pause or
+resume, copy the link, print the poster and disconnect visitors (delete, for a
+revoked or expired code). The new-code form, the log, and each code's settings,
+usage and poster are folded until opened. Unfolding a code allows you to:
 
 - rename it, set a new validity, pause and resume it, or revoke it for good;
 - replace the code itself, so printed copies stop working;
@@ -368,16 +376,32 @@ For each code, **ניהול** allows you to:
   number of minutes, and restrict entry to weekdays and hours (system time);
 - disconnect one visitor or all of them;
 - see entries, devices, blocked scans, orders, totals and each visit;
-- delete a revoked or expired code with its history.
+- delete a revoked or expired code (its visit and order history is kept).
 
 Pausing, revoking and replacing the code disconnect its visitors. The entry limit
-only stops new entries. Visit history stores the IP address and a short device
-description, and is kept until the code is deleted.
+only stops new entries.
+
+### Which phone made which order
+
+Every entry gets a number (`#12`). **מי הזמין ומאיפה** on the same page lists
+the orders made from QR logins and all the logins, filtered by code, date and
+text (customer, item, IP, device, or `#number`). **פרטים** shows the login, its
+orders and its actions from the audit log (login, orders with items and customer,
+order deletion, logout). The customer history and the orders table mark each QR
+order with its login number, code, device and IP.
+
+Recorded per phone: IP address, user agent, a random device ID kept in that
+browser, and what the browser reveals (operating system, language, time zone,
+screen, connection type and similar; the model and exact versions only on some
+browsers over HTTPS). The scan page does not mention this, so tell customers
+another way. Browser values can be faked, clearing browser storage or private browsing changes the device ID,
+and no phone number, MAC address or location is collected. Nothing is deleted
+automatically.
 
 Set **site address** on that page to the address phones can reach (not
 `localhost`). Sharing and copying need HTTPS. After upgrading, run `npm install`
-and restart the app (the startup schema creates `<orders table>_qr_logins` and
-`<orders table>_qr_visits`).
+and restart the app (the startup schema creates `<orders table>_qr_logins`,
+`<orders table>_qr_visits` and `<orders table>_qr_orders`).
 
 The link is a shared key: anyone who photographs the poster can use it, including
 from outside the pub. Visitors have the same rights as the wall kiosk: they can

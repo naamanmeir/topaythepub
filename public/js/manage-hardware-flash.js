@@ -4,6 +4,7 @@ const button = document.getElementById('hardwareFlash');
 const boardSelect = document.getElementById('hardwareFlashBoard');
 const status = document.getElementById('hardwareFlashStatus');
 const progress = document.getElementById('hardwareFlashProgress');
+const result = document.getElementById('hardwareFlashResult');
 const fields = [
     ['hardwareFlashSsid', 33], ['hardwareFlashPassword', 65], ['hardwareFlashHost', 263],
     ['hardwareFlashPort', 6], ['hardwareFlashId', 33], ['hardwareFlashToken', 65]
@@ -87,6 +88,7 @@ button.addEventListener('click', async () => {
         return;
     }
     if (!window.confirm('ההתקנה תחליף את התוכנה וטבלת המחיצות. פרטי ההגדרה, כולל סיסמאות, יהיו גלויים ברשת ההגדרה המקומית. השתמשו רק בדגם שנבחר וללא Secure Boot או Flash Encryption. להמשיך?')) return;
+    result.textContent = '';
     button.disabled = true;
     boardSelect.disabled = true;
     fields.forEach(({ input }) => { input.disabled = true; });
@@ -129,6 +131,7 @@ button.addEventListener('click', async () => {
         flashed = true;
         await loader.after('hard_reset');
         completed = true;
+        progress.value = 100;
         fields[1].input.value = '';
         fields[5].input.value = '';
         status.textContent = 'התוכנה הותקנה והיחידה הופעלה מחדש. יחידה ללא הגדרות תפתח את רשת ToPay להגדרה עם הפרטים שהוזנו.';
@@ -153,5 +156,14 @@ button.addEventListener('click', async () => {
         button.disabled = false;
         boardSelect.disabled = false;
         fields.forEach(({ input }) => { input.disabled = false; });
+    }
+    if (completed) {
+        result.textContent = `${status.textContent} רשימת היחידות מתעדכנת אוטומטית; החיבור עשוי להימשך מספר רגעים.`;
+        document.getElementById('hardwareInstallerSection').open = false;
+        document.getElementById('hardwareUnitsSection').open = true;
+        document.getElementById('hardwareSearch').value = '';
+        result.focus({ preventScroll: true });
+        result.scrollIntoView({ block: 'start' });
+        await window.loadHardwareDevices(false, true);
     }
 });

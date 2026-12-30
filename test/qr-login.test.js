@@ -53,8 +53,25 @@ test('the code is 64 bits, depends on the server secret and is validated', () =>
     assert.equal(Buffer.from(code, 'base64url').length, 8);
     assert.ok(qrLogin.isCode(code));
     assert.notEqual(qrLogin.deriveCode('a'.repeat(32), 'other-secret'), code);
-    assert.throws(() => qrLogin.validateDesign({ background: '#ffffff', color: '#000000', image: 'https://x/y.png' }),
-        /invalid_image/);
+    assert.throws(() => qrLogin.validateDesign({ background: '#ffffff', color: '#000000',
+        images: [{ src: 'https://x/y.png', x: 1, y: 1, size: 10 }] }), /invalid_image/);
+    const design = { background: '#ffffff', color: '#000000', backgroundImage: 'library/a.png', codeIconSize: 28,
+        images: [{ src: 'items/b.png', x: 10, y: 90, size: 20 }, { src: 'items/b.png', x: 90, y: 90, size: 20 }] };
+    assert.equal(qrLogin.validateDesign(design).images.length, 2);
+    assert.throws(() => qrLogin.validateDesign({ ...design, backgroundImage: '../secret.png' }), /invalid_image/);
+    assert.throws(() => qrLogin.validateDesign({ ...design, codeIconSize: 60 }), /invalid_design/);
+});
+
+test('device reports are limited to known fields and sizes', () => {
+    const client = qrLogin.clientDetails({ deviceId: 'b'.repeat(32), model: ` Pixel\n8${'x'.repeat(500)}`,
+        touchPoints: 5, mobile: true, password: 'secret', screen: { nested: true }, cores: '8' },
+    { 'user-agent': 'Phone', 'accept-language': 'he-IL', cookie: 'session=1' });
+    assert.equal(client.deviceId, 'b'.repeat(32));
+    assert.equal(client.userAgent, 'Phone');
+    assert.deepEqual(Object.keys(client.details).sort(), ['acceptLanguage', 'mobile', 'model', 'touchPoints']);
+    assert.equal(client.details.model.length, 200);
+    assert.ok(!client.details.model.includes('\n'));
+    assert.equal(qrLogin.clientDetails({ deviceId: '<img>' }, {}).deviceId, null);
 });
 
 test('opening hours and days, including windows past midnight', () => {

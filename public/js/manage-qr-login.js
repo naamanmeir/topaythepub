@@ -9,13 +9,25 @@
     const actions = ['qrCopy', 'qrOpen', 'qrShare', 'qrDownload', 'qrPrint'].map(byId);
     const textFields = ['title', 'subtitle', 'footer', 'icon', 'background', 'color'];
     const flags = ['iconInCode', 'showLink', 'showExpiry'];
+    const sizes = ['codeIconSize', 'backgroundStrength'];
     const states = { active: 'פעיל', paused: 'מושהה', closed: 'סגור כעת', full: 'מלא', expired: 'פג תוקף', revoked: 'בוטל' };
     const settings = byId('qrSettingsForm');
+    const editor = byId('qrEditor');
+    const deleteQuestion = 'למחוק את הקוד? היסטוריית הכניסות וההזמנות שלו תישמר ביומן.';
     let link = null;
-    let image = '';
-    let picture = null;
+    let images = [];
+    let backgroundImage = '';
+    let codeImage = '';
+    let selected = null;
+    let dragging = null;
     let blob = null;
     let drawing = 0;
+    let codeArea = null;
+    let pickTarget = '';
+    let library = [];
+    const loaded = new Map();
+    const picker = byId('qrPicker');
+    const maxImages = 12;
 
     baseInput.value = localStorage.getItem('qrBase') || location.origin;
 
@@ -41,14 +53,77 @@
 
     async function loadList() {
         const links = await api('/links');
-        byId('qrLinkList').replaceChildren(...links.map(item => {
-            const row = document.createElement('li');
-            const text = document.createElement('span');
-            text.textContent = `${item.label} · ${states[item.status]} · בתוקף עד ${item.expiresAt} · ` +
-                `${item.uses} כניסות · ${item.online} מחוברים · ${item.orders} הזמנות · נוצר על ידי ${item.createdBy}`;
-            row.append(text, button('ניהול', () => run(() => open(item.id))));
-            return row;
+        const filter = byId('qrLogForm').elements.link;
+        const chosen = filter.value;
+        filter.replaceChildren(new Option('כל הקודים', ''), ...links.map(item => new Option(item.label, item.id)));
+        filter.value = links.some(item => String(item.id) === chosen) ? chosen : '';
+        // Keep the editor in the document while the rows are rebuilt.
+        page.append(editor);
+        byId('qrLinkList').replaceChildren(...links.map(codeRow));
+        if (link && !links.some(item => item.id === link.id)) link = null;
+        placeEditor();
+        byId('qrNone').hidden = links.length > 0;
+    }
+
+    function codeRow(item) {
+        const element = (tag, className, text = '') => {
+            const node = document.createElement(tag);
+            node.className = className;
+            node.textContent = text;
+            return node;
+        };
+        const over = item.status === 'revoked' || item.status === 'expired';
+        const row = element('li', 'qrCode');
+        row.dataset.id = item.id;
+        const toggle = button('', () => run(async () => {
+            if (link && link.id === item.id) closeEditor();
+            else await open(item.id);
         }));
+        toggle.className = 'qrToggle';
+        toggle.append(element('strong', '', item.label), element('span', `qrBadge ${item.status}`, states[item.status]));
+        const meta = element('span', 'qrMeta',
+            `עד ${item.expiresAt} · ${item.online} מחוברים · ${item.uses} כניסות · ${item.orders} הזמנות`);
+        meta.title = `סה"כ ${item.total} ₪ · נוצר על ידי ${item.createdBy}`;
+        const quick = element('div', 'qrQuick');
+        if (over) {
+            quick.append(button('מחיקה', () => run(() => act(item.id, 'delete', deleteQuestion))));
+        } else {
+            quick.append(
+                button(item.paused ? 'המשך' : 'השהיה', () => run(() => act(item.id, item.paused ? 'resume' : 'pause'))),
+                button('העתקת קישור', () => run(() => copyLink(item.id))),
+                button('הדפסה', () => run(async () => {
+                    if (!link || link.id !== item.id) await open(item.id);
+                    await printPoster();
+                })));
+            if (item.online) {
+                quick.append(button('ניתוק', () => run(() =>
+                    act(item.id, 'disconnect', 'לנתק את כל מי שנכנס בקוד הזה?'))));
+            }
+        }
+        const head = element('div', 'qrCodeHead');
+        head.append(toggle, meta, quick);
+        row.append(head, element('div', 'qrCodeBody'));
+        return row;
+    }
+
+    // An action on any code, whether it is unfolded or not.
+    async function act(id, action, question) {
+        if (question && !confirm(question)) return;
+        await api(`/${action}`, { id });
+        status.textContent = 'בוצע';
+        if (action === 'delete' && link && link.id === id) closeEditor();
+        if (link && link.id === id) await refresh();
+        else await loadList();
+    }
+
+    async function copyLink(id) {
+        const { url } = await api(`/links/${id}?base=${encodeURIComponent(baseInput.value.trim())}`);
+        if (!navigator.clipboard) {
+            window.prompt('העתיקו את הקישור', url);
+            return;
+        }
+        await navigator.clipboard.writeText(url);
+        status.textContent = 'הקישור הועתק';
     }
 
     function cell(row, content) {
@@ -56,6 +131,112 @@
         element.append(content);
         row.append(element);
     }
+
+    function tableRow(values) {
+        const row = document.createElement('tr');
+        values.forEach(value => cell(row, value instanceof Node ? value : String(value ?? '')));
+        return row;
+    }
+
+    const visitState = visit => visit.result !== 'entered' ? `נחסם: ${states[visit.result] || visit.result}` :
+        visit.endedAt ? 'נותק' : visit.online ? 'מחובר' : 'לא פעיל';
+    const orderStates = { open: 'טרם שולם', paid: 'שולם', removed: 'נמחקה או הועברה לארכיון' };
+    const detailsButton = id => button('פרטים', () => run(() => showVisit(id)));
+
+    function logQuery(before) {
+        const query = new URLSearchParams(new FormData(byId('qrLogForm')));
+        if (before) query.set('before', before);
+        return query;
+    }
+
+    // Both logs are newest first and load older rows on request.
+    async function loadPage(path, listId, moreId, toRow, before) {
+        const items = await api(`${path}?${logQuery(before)}`);
+        const list = byId(listId);
+        if (!before) list.replaceChildren();
+        list.append(...items.map(toRow));
+        const more = byId(moreId);
+        more.hidden = items.length < 100;
+        more.dataset.before = items.length ? items[items.length - 1].id : '';
+    }
+
+    const orderRow = order => tableRow([order.time, `#${order.visitId}`, order.client, order.info,
+        order.total, orderStates[order.state], order.label, order.device, order.ip, detailsButton(order.visitId)]);
+    const loadOrders = before => loadPage('/orders', 'qrOrderList', 'qrOrdersMore', orderRow, before);
+    const visitRow = visit => tableRow([`#${visit.id}`, visit.enteredAt, visit.label, visit.device, visit.ip,
+        visit.orders, visit.total, visitState(visit), detailsButton(visit.id)]);
+    const loadLog = before => loadPage('/visits', 'qrLogList', 'qrVisitsMore', visitRow, before);
+
+    const actionNames = { '/q/login': 'כניסה בקוד', '/client/placeOrder': 'הזמנה',
+        '/client/deleteLastOrder': 'מחיקת הזמנה אחרונה', '/client/searchName': 'חיפוש',
+        '/logout': 'יציאה', '/lang': 'החלפת שפה' };
+    const detailNames = { model: 'דגם', platform: 'מערכת', platformVersion: 'גרסת מערכת', browsers: 'דפדפנים',
+        vendor: 'יצרן הדפדפן', mobile: 'נייד', language: 'שפה', languages: 'שפות', timeZone: 'אזור זמן במכשיר',
+        screen: 'מסך', viewport: 'גודל חלון', pixelRatio: 'צפיפות מסך', orientation: 'כיוון', touchPoints: 'נקודות מגע',
+        cores: 'ליבות מעבד', memory: 'זיכרון (GB)', connection: 'סוג חיבור', downlink: 'מהירות (Mbps)',
+        colorScheme: 'ערכת צבעים', standalone: 'נפתח כאפליקציה', cookies: 'עוגיות', acceptLanguage: 'Accept-Language',
+        forwardedFor: 'X-Forwarded-For', clientHints: 'Client hints', clientPlatform: 'Client platform' };
+
+    function heading(text, level = 'h3') {
+        const element = document.createElement(level);
+        element.textContent = text;
+        return element;
+    }
+
+    function table(headers, rows) {
+        const element = document.createElement('table');
+        element.className = 'qrVisits';
+        const head = document.createElement('tr');
+        headers.forEach(text => {
+            const item = document.createElement('th');
+            item.textContent = text;
+            head.append(item);
+        });
+        element.append(head, ...rows.map(tableRow));
+        return element;
+    }
+
+    async function showVisit(id) {
+        const visit = await api(`/visits/${id}`);
+        const list = document.createElement('dl');
+        const facts = [['קוד', visit.label], ['כניסה', visit.enteredAt], ['פעילות אחרונה', visit.lastSeenAt],
+            ['ניתוק', visit.endedAt], ['מצב', visitState(visit)], ['כתובת IP', visit.ip], ['מכשיר', visit.device],
+            ['מזהה מכשיר', visit.deviceId], ['User agent', visit.userAgent],
+            ...Object.entries(visit.details).map(([key, value]) =>
+                [detailNames[key] || key, typeof value === 'boolean' ? (value ? 'כן' : 'לא') : value])];
+        for (const [name, value] of facts) {
+            if (value === null || value === undefined || value === '') continue;
+            const term = document.createElement('dt');
+            const description = document.createElement('dd');
+            term.textContent = name;
+            const isolated = document.createElement('bdi');
+            isolated.textContent = value;
+            description.append(isolated);
+            list.append(term, description);
+        }
+        const sameDevice = visit.deviceId ? button('כל הכניסות של המכשיר הזה', () => run(async () => {
+            byId('qrDetail').close();
+            byId('qrLogForm').reset();
+            byId('qrLogForm').elements.q.value = visit.deviceId;
+            byId('qrLogSection').open = true;
+            await Promise.all([loadOrders(), loadLog()]);
+        })) : '';
+        byId('qrDetailBody').replaceChildren(heading(`כניסה #${visit.id}`, 'h2'), list, sameDevice,
+            heading('הזמנות'), table(['זמן', 'לקוח', 'פרטים', 'סכום', 'מצב'], visit.orderList.map(order =>
+                [order.time, order.client, order.info, order.total, orderStates[order.state]])),
+            heading('כל הפעולות'), table(['זמן', 'פעולה', 'לקוח', 'פריטים', 'הזמנה', 'תשובת שרת'],
+                visit.activity.map(entry => [entry.time, actionNames[entry.action] || entry.action,
+                    entry.customer || entry.customerId, entry.items, entry.orderId, entry.status])));
+        byId('qrDetail').showModal();
+    }
+
+    byId('qrDetailClose').addEventListener('click', () => byId('qrDetail').close());
+    byId('qrLogForm').addEventListener('submit', event => {
+        event.preventDefault();
+        run(() => Promise.all([loadOrders(), loadLog()]));
+    });
+    byId('qrOrdersMore').addEventListener('click', event => run(() => loadOrders(event.target.dataset.before)));
+    byId('qrVisitsMore').addEventListener('click', event => run(() => loadLog(event.target.dataset.before)));
 
     async function loadVisits() {
         const id = link.id;
@@ -67,12 +248,11 @@
         byId('qrVisitList').replaceChildren(...visits.map(visit => {
             const row = document.createElement('tr');
             const entered = visit.result === 'entered';
-            const state = !entered ? `נחסם: ${states[visit.result] || visit.result}` :
-                visit.endedAt ? 'נותק' : visit.online ? 'מחובר' : 'לא פעיל';
             [visit.enteredAt, entered ? visit.lastSeenAt : '', visit.device, visit.ip || '',
-                visit.orders, visit.total, state].forEach(value => cell(row, String(value)));
-            cell(row, entered && !visit.endedAt ? button('ניתוק', () => run(() =>
-                change('disconnect', { visitId: visit.id }))) : '');
+                visit.orders, visit.total, visitState(visit)].forEach(value => cell(row, String(value)));
+            cell(row, detailsButton(visit.id));
+            if (entered && !visit.endedAt) row.lastChild.append(button('ניתוק', () => run(() =>
+                change('disconnect', { visitId: visit.id }))));
             return row;
         }));
     }
@@ -86,7 +266,6 @@
     }
 
     function showLink() {
-        byId('qrEditorTitle').textContent = `${link.label} · ${states[link.status]}`;
         byId('qrUrl').value = link.url || '';
         byId('qrBaseWarning').hidden = !/\/\/(localhost|127\.)/.test(baseInput.value);
         const over = link.status === 'revoked' || link.status === 'expired';
@@ -119,16 +298,105 @@
         element.src = source;
     });
 
-    async function setImage(source) {
-        picture = source ? await loadImage(source) : null;
-        image = source;
+    const imageUrl = source => source.startsWith('data:') ? source :
+        '/img/' + source.split('/').map(encodeURIComponent).join('/');
+
+    // Pictures that cannot be read are left out of the poster.
+    async function preload(sources) {
+        await Promise.all(sources.filter(source => source && !loaded.has(source)).map(async source => {
+            try { loaded.set(source, await loadImage(imageUrl(source))); }
+            catch (error) { status.textContent = 'אחת התמונות לא נמצאה והושמטה מהדף'; }
+        }));
     }
 
     function readDesign() {
-        const design = { image };
+        const design = { backgroundImage, codeImage, images: images.map(item => ({ ...item })) };
         textFields.forEach(name => { design[name] = form.elements[name].value; });
         flags.forEach(name => { design[name] = form.elements[name].checked; });
+        sizes.forEach(name => { design[name] = Number(form.elements[name].value); });
         return design;
+    }
+
+    function slider(item, name, text, min, max) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'range', min, max, value: item[name] });
+        input.dataset.key = name;
+        input.addEventListener('input', () => {
+            item[name] = Number(input.value);
+            select(item);
+        });
+        label.append(text, input);
+        return label;
+    }
+
+    function listImages() {
+        byId('qrImageList').replaceChildren(...images.map(item => {
+            const row = document.createElement('li');
+            const preview = document.createElement('img');
+            preview.src = imageUrl(item.src);
+            preview.alt = '';
+            row.append(preview, slider(item, 'size', 'גודל', 3, 100), slider(item, 'x', 'אופקי', 0, 100),
+                slider(item, 'y', 'אנכי', 0, 100),
+                button('שכפול', () => run(() => addImage(item.src, { ...item, y: (item.y + 12) % 100 }))),
+                button('הסרה', () => {
+                    images = images.filter(other => other !== item);
+                    selected = null;
+                    listImages();
+                    run(draw);
+                }));
+            return row;
+        }));
+        select(selected);
+    }
+
+    function select(item) {
+        selected = item;
+        Array.from(byId('qrImageList').children).forEach((row, index) => {
+            row.classList.toggle('selected', images[index] === item);
+        });
+    }
+
+    async function addImage(src, place = { x: 50, y: 85, size: 25 }) {
+        if (images.length >= maxImages) throw new Error(`אפשר להוסיף עד ${maxImages} תמונות`);
+        selected = { src, x: place.x, y: place.y, size: place.size };
+        images.push(selected);
+        listImages();
+        await draw();
+    }
+
+    function showLibrary() {
+        const folder = byId('qrPickerFolder').value;
+        byId('qrPickerGrid').replaceChildren(...library.filter(entry => entry.folder === folder ||
+            entry.folder.startsWith(folder + '/')).map(entry => {
+            const choice = button('', () => run(async () => {
+                picker.close();
+                if (pickTarget === 'images') return addImage(entry.path);
+                if (pickTarget === 'codeImage') {
+                    codeImage = entry.path;
+                    form.elements.iconInCode.checked = true;
+                } else backgroundImage = entry.path;
+                return draw();
+            }));
+            const preview = document.createElement('img');
+            Object.assign(preview, { src: entry.url, alt: entry.name, title: entry.name, loading: 'lazy' });
+            choice.append(preview);
+            return choice;
+        }));
+    }
+
+    async function pick(target) {
+        pickTarget = target;
+        const response = await fetch('/manage/media', { credentials: 'same-origin' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || response.status);
+        library = result.images;
+        const folders = byId('qrPickerFolder');
+        const previous = folders.value;
+        folders.replaceChildren(...result.folders.map(name => new Option(name, name)));
+        folders.value = result.folders.includes(previous) ? previous : result.folders[0];
+        showLibrary();
+        picker.showModal();
     }
 
     async function open(id) {
@@ -139,11 +407,39 @@
             footer: '', icon: '🍻', background: '#fff8e8', color: '#25352e', showExpiry: true, showLink: true };
         textFields.forEach(name => { form.elements[name].value = design[name] || ''; });
         flags.forEach(name => { form.elements[name].checked = Boolean(design[name]); });
-        await setImage(design.image || '');
+        form.elements.codeIconSize.value = design.codeIconSize || 18;
+        form.elements.backgroundStrength.value = design.backgroundStrength || 30;
+        backgroundImage = design.backgroundImage || '';
+        codeImage = design.codeImage || '';
+        // Designs saved before images could be placed had a single uploaded picture.
+        images = (design.images || (design.image ? [{ src: design.image, x: 50, y: 85, size: 40 }] : []))
+            .map(item => ({ ...item }));
+        selected = null;
+        listImages();
         fillSettings();
         showLink();
-        byId('qrEditor').hidden = false;
+        placeEditor();
         await Promise.all([draw(), loadVisits()]);
+    }
+
+    // The single editor lives inside the row of the code that is unfolded.
+    function placeEditor() {
+        let found = false;
+        for (const row of byId('qrLinkList').children) {
+            const current = Boolean(link) && Number(row.dataset.id) === link.id;
+            row.classList.toggle('isOpen', current);
+            row.querySelector('.qrToggle').setAttribute('aria-expanded', String(current));
+            if (current) {
+                row.querySelector('.qrCodeBody').append(editor);
+                found = true;
+            }
+        }
+        editor.hidden = !found;
+    }
+
+    function closeEditor() {
+        link = null;
+        placeEditor();
     }
 
     function wrapText(context, text, width) {
@@ -163,16 +459,55 @@
         return lines;
     }
 
+    function imageBox(item) {
+        const picture = loaded.get(item.src);
+        if (!picture) return null;
+        const width = canvas.width * item.size / 100;
+        const height = width * picture.height / picture.width;
+        return { picture, width, height,
+            left: canvas.width * item.x / 100 - width / 2, top: canvas.height * item.y / 100 - height / 2 };
+    }
+
+    const overlaps = (a, b) => a.left < b.left + b.width && b.left < a.left + a.width &&
+        a.top < b.top + b.height && b.top < a.top + a.height;
+
     async function draw() {
         const current = ++drawing;
+        blob = null;
+        actions.forEach(element => { element.disabled = true; });
+        await preload([backgroundImage, codeImage, ...images.map(item => item.src)]);
+        if (current !== drawing || !link) return;
+        render(false);
+        // toBlob copies the canvas now, so the selection outline added next is not exported.
+        const exported = new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        render(true);
+        const covered = codeArea && images.some(item => {
+            const box = imageBox(item);
+            return box && overlaps(box, codeArea);
+        });
+        byId('qrCoverWarning').hidden = !covered;
+        const result = await exported;
+        if (current !== drawing || !result) return;
+        blob = result;
+        actions.forEach(element => { element.disabled = !link.url; });
+    }
+
+    function render(outline) {
         const design = readDesign();
         const context = canvas.getContext('2d');
         const { width, height } = canvas;
         const center = width / 2;
-        blob = null;
-        actions.forEach(element => { element.disabled = true; });
+        codeArea = null;
         context.fillStyle = design.background;
         context.fillRect(0, 0, width, height);
+        const background = loaded.get(design.backgroundImage);
+        if (background) {
+            const scale = Math.max(width / background.width, height / background.height);
+            context.globalAlpha = design.backgroundStrength / 100;
+            context.drawImage(background, (width - background.width * scale) / 2,
+                (height - background.height * scale) / 2, background.width * scale, background.height * scale);
+            context.globalAlpha = 1;
+        }
         context.textAlign = 'center';
         context.textBaseline = 'top';
         let top = 70;
@@ -192,18 +527,13 @@
         write(design.icon, 110);
         write(design.title, 84, true);
         write(design.subtitle, 46);
-        if (picture) {
-            const scale = Math.min((width - 200) / picture.width, 320 / picture.height);
-            context.drawImage(picture, center - picture.width * scale / 2, top,
-                picture.width * scale, picture.height * scale);
-            top += picture.height * scale + 30;
-        }
         if (link.qr) {
             const size = Math.max(420, Math.min(700, height - top - 330));
             const quiet = 4;
             const cell = Math.floor(size / (link.qr.size + quiet * 2));
             const side = cell * (link.qr.size + quiet * 2);
             const left = Math.round(center - side / 2);
+            codeArea = { left, top, width: side, height: side };
             context.fillStyle = '#ffffff';
             context.fillRect(left, top, side, side);
             context.fillStyle = '#000000';
@@ -212,16 +542,24 @@
                 context.fillRect(left + (index % link.qr.size + quiet) * cell,
                     top + (Math.floor(index / link.qr.size) + quiet) * cell, cell, cell);
             }
-            if (design.iconInCode && design.icon) {
-                // Kept small so the high error correction level can recover the covered cells.
-                const badge = side * 0.18;
+            const centerImage = loaded.get(design.codeImage);
+            if (design.iconInCode && (centerImage || design.icon)) {
+                // The size limit lets the high error correction level recover the covered cells.
+                const badge = side * design.codeIconSize / 100;
+                const middle = top + side / 2;
                 context.fillStyle = '#ffffff';
-                context.fillRect(center - badge / 2, top + (side - badge) / 2, badge, badge);
-                context.font = `${badge * 0.75}px sans-serif`;
-                context.fillStyle = '#000000';
-                context.textBaseline = 'middle';
-                context.fillText(design.icon, center, top + side / 2);
-                context.textBaseline = 'top';
+                context.fillRect(center - badge / 2, middle - badge / 2, badge, badge);
+                if (centerImage) {
+                    const scale = badge * 0.9 / Math.max(centerImage.width, centerImage.height);
+                    context.drawImage(centerImage, center - centerImage.width * scale / 2,
+                        middle - centerImage.height * scale / 2, centerImage.width * scale, centerImage.height * scale);
+                } else {
+                    context.font = `${badge * 0.75}px sans-serif`;
+                    context.fillStyle = '#000000';
+                    context.textBaseline = 'middle';
+                    context.fillText(design.icon, center, middle);
+                    context.textBaseline = 'top';
+                }
             }
             top += side + 30;
         } else {
@@ -231,11 +569,62 @@
         if (design.showLink && link.url) write(link.url, 30, false, 'ltr');
         if (design.showExpiry) write(`בתוקף עד ${link.expiresAt}`, 30);
 
-        const result = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-        if (current !== drawing || !result) return;
-        blob = result;
-        actions.forEach(element => { element.disabled = !link.url; });
+        for (const item of images) {
+            const box = imageBox(item);
+            if (!box) continue;
+            context.drawImage(box.picture, box.left, box.top, box.width, box.height);
+            if (outline && item === selected) {
+                context.save();
+                context.strokeStyle = '#1f7a63';
+                context.lineWidth = 5;
+                context.setLineDash([16, 10]);
+                context.strokeRect(box.left, box.top, box.width, box.height);
+                context.restore();
+            }
+        }
     }
+
+    const pointOnPoster = event => {
+        const rect = canvas.getBoundingClientRect();
+        return { x: (event.clientX - rect.left) * canvas.width / rect.width,
+            y: (event.clientY - rect.top) * canvas.height / rect.height };
+    };
+
+    function hit(event) {
+        const { x, y } = pointOnPoster(event);
+        return images.slice().reverse().find(item => {
+            const box = imageBox(item);
+            return box && x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
+        });
+    }
+
+    canvas.addEventListener('pointerdown', event => {
+        const item = hit(event);
+        if (!item) return;
+        const point = pointOnPoster(event);
+        dragging = { item, dx: point.x - canvas.width * item.x / 100, dy: point.y - canvas.height * item.y / 100 };
+        canvas.setPointerCapture(event.pointerId);
+        select(item);
+        render(true);
+    });
+    canvas.addEventListener('pointermove', event => {
+        if (!dragging) return;
+        const point = pointOnPoster(event);
+        const clamp = value => Math.round(Math.min(100, Math.max(0, value)) * 10) / 10;
+        dragging.item.x = clamp((point.x - dragging.dx) * 100 / canvas.width);
+        dragging.item.y = clamp((point.y - dragging.dy) * 100 / canvas.height);
+        render(true);
+    });
+    ['pointerup', 'pointercancel'].forEach(type => canvas.addEventListener(type, () => {
+        if (!dragging) return;
+        dragging = null;
+        listImages();
+        run(draw);
+    }));
+    // Touching a picture drags it; touching anywhere else still scrolls the page.
+    canvas.addEventListener('touchstart', event => {
+        if (hit(event.touches[0])) event.preventDefault();
+    }, { passive: false });
 
     // Large photos are shrunk so the saved design stays within the request limit.
     async function shrink(file) {
@@ -277,6 +666,7 @@
             const hours = Number(byId('qrDuration').value) * Number(byId('qrDurationUnit').value);
             const { id } = await api('/links', { label: byId('qrNewLabel').value.trim(), hours });
             byId('qrNewLabel').value = '';
+            byId('qrNew').open = false;
             status.textContent = 'הקוד נוצר';
             await loadList();
             await open(id);
@@ -299,12 +689,21 @@
     byId('qrImage').addEventListener('change', event => run(async () => {
         const file = event.target.files[0];
         if (!file) return;
-        await setImage(await shrink(file));
+        const picture = await shrink(file);
+        event.target.value = '';
+        await addImage(picture);
+    }));
+    document.querySelectorAll('[data-qr-pick]').forEach(element => {
+        element.addEventListener('click', () => run(() => pick(element.dataset.qrPick)));
+    });
+    byId('qrPickerFolder').addEventListener('change', showLibrary);
+    byId('qrPickerClose').addEventListener('click', () => picker.close());
+    byId('qrCodeImageRemove').addEventListener('click', () => run(async () => {
+        codeImage = '';
         await draw();
     }));
-    byId('qrImageRemove').addEventListener('click', () => run(async () => {
-        byId('qrImage').value = '';
-        await setImage('');
+    byId('qrBackgroundRemove').addEventListener('click', () => run(async () => {
+        backgroundImage = '';
         await draw();
     }));
     form.addEventListener('submit', event => {
@@ -335,13 +734,7 @@
         change('new-code', {}, 'להחליף את הקוד? דפים שהודפסו יפסיקו לעבוד וכל המבקרים ינותקו.')));
     byId('qrRevoke').addEventListener('click', () => run(() =>
         change('revoke', {}, 'לבטל את הקוד לצמיתות? כל מי שנכנס באמצעותו ינותק.')));
-    byId('qrDelete').addEventListener('click', () => run(async () => {
-        if (!confirm('למחוק את הקוד ואת היסטוריית הכניסות שלו?')) return;
-        await api('/delete', { id: link.id });
-        link = null;
-        byId('qrEditor').hidden = true;
-        await loadList();
-    }));
+    byId('qrDelete').addEventListener('click', () => run(() => act(link.id, 'delete', deleteQuestion)));
     byId('qrRefresh').addEventListener('click', () => run(refresh));
     byId('qrCopy').addEventListener('click', () => run(copy));
     byId('qrDownload').addEventListener('click', download);
@@ -360,10 +753,10 @@
         try { await navigator.share(data); }
         catch (error) { if (error.name !== 'AbortError') throw error; }
     }));
-    byId('qrPrint').addEventListener('click', () => run(async () => {
+    async function printPoster() {
         const root = document.createElement('div');
         root.id = 'qrPrintRoot';
-        const poster = await loadImage(canvas.toDataURL('image/png'));
+        const poster = await loadImage(URL.createObjectURL(blob));
         root.append(poster);
         document.body.append(root);
         document.body.classList.add('qr-printing');
@@ -372,7 +765,11 @@
             root.remove();
         }, { once: true });
         window.print();
-    }));
+    }
+    byId('qrPrint').addEventListener('click', () => run(printPoster));
 
-    window.loadQrLogins = () => run(loadList);
+    window.loadQrLogins = () => run(async () => {
+        await loadList();
+        await Promise.all([loadOrders(), loadLog()]);
+    });
 }());

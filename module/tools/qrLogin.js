@@ -1,9 +1,11 @@
 const crypto = require('node:crypto');
 const systemTime = require('./systemTime');
+const mediaLibrary = require('./mediaLibrary');
 
 const CODE_BYTES = 8;
 const MAX_HOURS = 24 * 365;
 const MAX_IMAGE_LENGTH = 700 * 1024;
+const MAX_IMAGES = 12;
 const TEXT_LIMITS = { title: 80, subtitle: 200, footer: 200, icon: 8 };
 const COLORS = ['background', 'color'];
 const FLAGS = ['iconInCode', 'showLink', 'showExpiry'];
@@ -34,13 +36,35 @@ function validateDesign(design) {
         result[key] = design[key];
     }
     for (const key of FLAGS) result[key] = design[key] === true;
-    const image = design.image ?? '';
-    if (typeof image !== 'string' || image.length > MAX_IMAGE_LENGTH ||
-        (image && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(image))) {
-        throw new Error('invalid_image');
-    }
-    result.image = image;
+    result.codeIconSize = percent(design.codeIconSize ?? 18, 10, 28);
+    result.backgroundStrength = percent(design.backgroundStrength ?? 30, 5, 100);
+    let uploaded = 0;
+    // An image is a media library path, or (where allowed) a picture uploaded into the design.
+    const source = (value, upload) => {
+        if (typeof value !== 'string') throw new Error('invalid_image');
+        if (mediaLibrary.isPath(value)) return value;
+        if (!upload || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(value)) {
+            throw new Error('invalid_image');
+        }
+        uploaded += value.length;
+        if (uploaded > MAX_IMAGE_LENGTH) throw new Error('invalid_image');
+        return value;
+    };
+    result.backgroundImage = design.backgroundImage ? source(design.backgroundImage) : '';
+    result.codeImage = design.codeImage ? source(design.codeImage) : '';
+    const images = design.images ?? [];
+    if (!Array.isArray(images) || images.length > MAX_IMAGES) throw new Error('invalid_design');
+    // x and y are the image's centre and size its width, all in percent of the page.
+    result.images = images.map(item => ({
+        src: source(item?.src, true), x: percent(item.x, 0, 100), y: percent(item.y, 0, 100),
+        size: percent(item.size, 3, 100)
+    }));
     return result;
+}
+
+function percent(value, min, max) {
+    if (typeof value !== 'number' || !(value >= min && value <= max)) throw new Error('invalid_design');
+    return value;
 }
 
 const MAX_ENTRIES = 100000;
@@ -86,7 +110,7 @@ function validateSettings(body) {
         openFrom, openTo, openDays };
 }
 
-// A short description for the usage list; the full user agent is not stored.
+// A short description for the usage list.
 function deviceName(userAgent = '') {
     const find = names => names.find(([pattern]) => pattern.test(userAgent))?.[1];
     const system = find([[/iPad/, 'iPad'], [/iPhone/, 'iPhone'], [/Android/, 'Android'], [/Windows/, 'Windows'],
@@ -96,7 +120,34 @@ function deviceName(userAgent = '') {
     return browser ? `${system} · ${browser}` : system;
 }
 
+const TEXT_DETAILS = ['model', 'platform', 'platformVersion', 'browsers', 'vendor', 'language', 'languages',
+    'timeZone', 'screen', 'viewport', 'connection', 'colorScheme', 'orientation'];
+const NUMBER_DETAILS = ['pixelRatio', 'touchPoints', 'cores', 'memory', 'downlink'];
+const FLAG_DETAILS = ['mobile', 'standalone', 'cookies'];
+
+const clean = (value, limit) => typeof value === 'string' ?
+    value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit) : '';
+
+// What the browser and the request reveal about a device. Browser values are unverified.
+function clientDetails(report, headers) {
+    const details = {};
+    const source = report && typeof report === 'object' ? report : {};
+    for (const key of TEXT_DETAILS) if (clean(source[key], 200)) details[key] = clean(source[key], 200);
+    for (const key of NUMBER_DETAILS) if (Number.isFinite(source[key])) details[key] = source[key];
+    for (const key of FLAG_DETAILS) if (typeof source[key] === 'boolean') details[key] = source[key];
+    for (const [key, header] of [['acceptLanguage', 'accept-language'], ['forwardedFor', 'x-forwarded-for'],
+        ['clientHints', 'sec-ch-ua'], ['clientPlatform', 'sec-ch-ua-platform']]) {
+        if (clean(headers[header], 200)) details[key] = clean(headers[header], 200);
+    }
+    return {
+        deviceId: /^[0-9a-f]{32}$/.test(source.deviceId) ? source.deviceId : null,
+        userAgent: clean(headers['user-agent'], 400) || null,
+        details
+    };
+}
+
 module.exports = {
+    clientDetails,
     MAX_HOURS, deriveCode, isCode, hashCode, createNonce, validHours, validateDesign,
     isOpen, linkState, validateSettings, deviceName
 };

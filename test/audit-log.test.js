@@ -77,6 +77,30 @@ test('automation changes are audited without message content', async () => {
     }
 });
 
+test('actions of a QR login are tied to its visit and can be read back', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audit-'));
+    const audit = createAuditLog(path.join(dir, 'audit.jsonl'));
+    try {
+        assert.deepEqual(await audit.forVisit(1), []);
+        const send = (session, extra = {}) => {
+            const response = new EventEmitter();
+            response.statusCode = 200;
+            audit.middleware({ method: 'POST', originalUrl: '/client/placeOrder', body: { userId: 4 }, session, ...extra },
+                response, () => {});
+            response.emit('finish');
+        };
+        send({ userid: 'qr-1', qrVisitId: 1 }, { auditOrderId: 55 });
+        send({ userid: 'qr-1', qrVisitId: 12 });
+        send({ userid: 'manager' });
+        const entries = await audit.forVisit(1);
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].orderId, 55);
+        assert.equal((await audit.forVisit(12)).length, 1);
+    } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+    }
+});
+
 test('records action responses and identities without sensitive request data', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audit-'));
     const file = path.join(dir, 'audit.jsonl');

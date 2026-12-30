@@ -107,13 +107,26 @@ checked on each request. Pause, revoke, replace and disconnect end visits.
 not sent to the server or logged, and posts it to `/q/login`. That POST requires
 a same-origin JSON request and limits failed attempts, including blocked scans,
 to 30 per address per 15 minutes. Each entry and blocked scan of a known code is
-stored with its time, IP address and device summary; entries also keep last
-activity and order count and total.
+stored with its time, IP address, device summary, user agent and the browser's
+device report (a fixed list of fields, length-limited and unverified); entries
+also keep last activity and order count and total.
+
+Each order placed in a QR session is also copied to `<orders table>_qr_orders`
+with its visit, so the history survives archiving or deletion of the order; the
+log shows it as open, paid or removed. Audit entries made in a QR session carry
+`visitId`, which the visit details use as its activity timeline (last 200). The
+customer history and orders table mark QR orders (matched by order ID, customer
+and total). Deleting a code keeps its visits and orders.
 
 The 64-bit code is the first 8 bytes of an HMAC-SHA256 of a random nonce, keyed
 with `ACCESS_TOKEN_SECRET`; the database keeps the nonce and a SHA-256 of the
 code. This is a bearer credential with full wall-kiosk rights, not proof of
 identity. QR sessions cannot open `/report`.
+
+The saved poster design is JSON: library images are stored as paths under
+`public/img` (device uploads as data URLs, 700 KB together), with position and
+width in percent of the page. The centre image is limited to 28% of the code's
+width. Media renames and forced removals update saved designs.
 
 ## 3. Main user flows
 
@@ -294,7 +307,10 @@ be performed in a trusted location. The manager hardware page provides a
 local Web Serial installer with prebuilt board-specific images; installation
 events are audited through HTTP middleware. It writes selected flash regions,
 not the entire flash, and only preserves settings with the project partition
-layout. The
+layout. After a successful write and restart, the installer closes and shows a
+persistent completion message above the refreshed units list, including any
+port-release or audit warnings. Connection status continues to refresh every
+five seconds; installation success does not imply the unit is online. The
 manager-only `GET /manage/hardware/devices` lists configured units without
 credentials. A heartbeat detects lost connections; connection counts and
 timestamps persist across restarts, while current connection state is
@@ -435,7 +451,7 @@ prefix. `:data` is a path parameter.
 | `/app` | `GET /header`, `/topMenu`, `/sideMenu`, `/floatMenu`, `/content`, `/contentScript`, `/about`, `/footer` | App interface fragments |
 | `/app` | `GET /getProducts/`, `/getProductsJson/` | Product list for the ordering UI |
 | `/q` | `GET /`, `POST /login` | Public QR link landing page and [QR code login](#qr-code-login) |
-| `/manage/qr-login` | `GET /links`, `GET /links/:id?base=<site address>`, `GET /links/:id/visits`, `POST /links`, `/settings`, `/design`, `/pause`, `/resume`, `/revoke`, `/delete`, `/disconnect`, `/new-code` | Manager-only QR link control, usage and poster design |
+| `/manage/qr-login` | `GET /links`, `GET /links/:id?base=<site address>`, `GET /links/:id/visits`, `GET /visits`, `GET /visits/:id`, `GET /orders`, `POST /links`, `/settings`, `/design`, `/pause`, `/resume`, `/revoke`, `/delete`, `/disconnect`, `/new-code` | Manager-only QR link control, usage and poster design |
 | `/personal` | Personal registration, session, products, ordering, account, forum and image endpoints | Personal app with a separate session |
 | `/manage/personal` | Settings, registered users, customer details and policies, product restrictions, messages, invitations and session revocation | Manager-only personal app configuration |
 
@@ -518,7 +534,8 @@ these tables at startup if they do not exist.
 | Users | `userId`, `class`, `user`, `password` | Staff accounts and access class |
 | Sessions | `sessionId`, `time`, `userClass`, `userName`, `session` | App session records |
 | QR login links | `id`, `nonce`, `code_hash`, `label`, `created_by`, `expires_at`, `revoked_at`, `uses`, `paused`, `max_entries`, `session_minutes`, `open_from`, `open_to`, `open_days`, `design` | Time-limited kiosk links (`<orders table>_qr_logins`) |
-| QR login visits | `id`, `link_id`, `result`, `entered_at`, `last_seen_at`, `ended_at`, `ip`, `device`, `orders`, `total` | QR entries, blocked scans and per-visit usage (`<orders table>_qr_visits`) |
+| QR login visits | `id`, `link_id`, `result`, `entered_at`, `last_seen_at`, `ended_at`, `ip`, `device`, `orders`, `total`, `link_label`, `device_id`, `user_agent`, `details` | QR entries, blocked scans and per-visit usage (`<orders table>_qr_visits`) |
+| QR login orders | `id`, `visit_id`, `order_id`, `client_id`, `client`, `info`, `total`, `created_at` | Orders placed from QR visits (`<orders table>_qr_orders`) |
 | Customers | `id`, `last_action`, `sum`, `account`, `name`, `nick` | Customer identity and running balance |
 | Orders | `orderid`, `sign`, `time`, `info`, `sum`, `clientid`, `client` | Purchases and report status |
 | Products | `itemid`, `itemorder`, `stock`, `price`, `itemname`, `itemimgpath` | Shop products and image paths |
@@ -718,7 +735,8 @@ accepts only `action` (a `/`-prefixed path of up to 200 ASCII letters, digits,
 `PUT`, `PATCH`, `DELETE`, or `SYSTEM`; default `SYSTEM`), `status` (HTTP
 100–599 or `null`; default `null`), `actor` (`{ staff: username }`,
 `{ customerId: positiveInteger }`, or `null`), `attemptedUser` (1–100 ASCII
-letters/digits), positive integer `subjectId` and `orderId`, `items` (up to 30
+letters/digits), positive integer `subjectId`, `orderId` and `visitId` (the QR
+login visit, added by the middleware), `items` (up to 30
 `{ id, quantity }` pairs, positive integer IDs and quantities 1–99), and
 `outcome` (`authenticated`, `denied`, `connection_closed`, `succeeded`, or
 `failed`). The API supplies the timestamp and rejects unknown or invalid fields.

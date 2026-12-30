@@ -42,6 +42,7 @@ const tableSpotifyPlaylists = tableOrders ? tableOrders + '_spotify_playlists' :
 const tableSpotifyRequests = tableOrders ? tableOrders + '_spotify_requests' : null;
 const tableQrLogins = tableOrders ? tableOrders + '_qr_logins' : null;
 const tableQrVisits = tableOrders ? tableOrders + '_qr_visits' : null;
+const tableQrOrders = tableOrders ? tableOrders + '_qr_orders' : null;
 const personalSettings = require('../tools/personalSettings');
 const personalAutomations = require('../tools/personalAutomations');
 
@@ -391,6 +392,18 @@ const schemaSteps = [
         ip VARCHAR(45) DEFAULT NULL, device VARCHAR(40) DEFAULT NULL,
         orders INT NOT NULL DEFAULT 0, total INT NOT NULL DEFAULT 0,
         INDEX qr_visit_link (link_id, id)
+    ) ENGINE=InnoDB`) },
+    { name: "QR visit device details", run: () => pool.query(`ALTER TABLE ${quoteTable(tableQrVisits)}
+        ADD COLUMN IF NOT EXISTS link_label VARCHAR(80) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS device_id CHAR(32) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS user_agent VARCHAR(400) DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS details TEXT DEFAULT NULL`) },
+    { name: "QR visit orders", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tableQrOrders)} (
+        id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, visit_id BIGINT NOT NULL,
+        order_id INT NOT NULL, client_id INT NOT NULL, client VARCHAR(100) DEFAULT NULL,
+        info TEXT DEFAULT NULL, total INT NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX qr_order_visit (visit_id), INDEX qr_order_order (order_id)
     ) ENGINE=InnoDB`) },
     { name: "Spotify settings", run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tableSpotifySettings)} (
         id INT PRIMARY KEY, enabled TINYINT NOT NULL DEFAULT 0, device_id VARCHAR(128) DEFAULT NULL,
@@ -2278,24 +2291,30 @@ exports.dbSaveQrLoginDesign = async function(id, design) {
     return Number(result.affectedRows) === 1;
 };
 
+exports.dbListQrDesigns = async function() {
+    return pool.query(`SELECT id, design FROM ${quoteTable(tableQrLogins)} WHERE design IS NOT NULL`);
+};
+
 exports.dbRevokeQrLogin = async function(id) {
     const result = await pool.query(`UPDATE ${quoteTable(tableQrLogins)} SET revoked_at = COALESCE(revoked_at, NOW())
         WHERE id = ?`, [id]);
     return Number(result.affectedRows) === 1;
 };
 
-// Only revoked or expired links can be removed, together with their history.
+// Revoked or expired links can be removed. Their visit and order history is kept.
 exports.dbDeleteQrLogin = async function(id) {
+    await pool.query(`UPDATE ${quoteTable(tableQrVisits)} v JOIN ${quoteTable(tableQrLogins)} l ON l.id = v.link_id
+        SET v.link_label = l.label WHERE l.id = ? AND v.link_label IS NULL`, [id]);
     const result = await pool.query(`DELETE FROM ${quoteTable(tableQrLogins)}
         WHERE id = ? AND (revoked_at IS NOT NULL OR expires_at <= NOW())`, [id]);
-    if (Number(result.affectedRows) !== 1) return false;
-    await pool.query(`DELETE FROM ${quoteTable(tableQrVisits)} WHERE link_id = ?`, [id]);
-    return true;
+    return Number(result.affectedRows) === 1;
 };
 
-exports.dbAddQrVisit = async function(linkId, result, ip, device) {
+exports.dbAddQrVisit = async function(linkId, result, ip, device, client = {}) {
     const inserted = await pool.query(`INSERT INTO ${quoteTable(tableQrVisits)}
-        (link_id, result, ip, device) VALUES (?, ?, ?, ?)`, [linkId, result, ip, device]);
+        (link_id, result, ip, device, link_label, device_id, user_agent, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [linkId, result, ip, device, client.label ?? null, client.deviceId ?? null, client.userAgent ?? null,
+        client.details ? JSON.stringify(client.details) : null]);
     return Number(inserted.insertId);
 };
 
@@ -2313,9 +2332,12 @@ exports.dbTouchQrVisit = async function(visitId) {
         WHERE id = ? AND last_seen_at < NOW() - INTERVAL 30 SECOND`, [visitId]);
 };
 
-exports.dbRecordQrVisitOrder = async function(visitId, total) {
+exports.dbRecordQrVisitOrder = async function(visitId, order) {
+    await pool.query(`INSERT INTO ${quoteTable(tableQrOrders)}
+        (visit_id, order_id, client_id, client, info, total) VALUES (?, ?, ?, ?, ?, ?)`,
+    [visitId, order.orderId, order.clientId, order.client, order.info, order.total]);
     await pool.query(`UPDATE ${quoteTable(tableQrVisits)} SET orders = orders + 1, total = total + ?
-        WHERE id = ?`, [total, visitId]);
+        WHERE id = ?`, [order.total, visitId]);
 };
 
 // Disconnects one visitor, or all of a link's visitors when visitId is null.
@@ -2325,11 +2347,66 @@ exports.dbEndQrVisits = async function(linkId, visitId = null) {
     visitId === null ? [linkId] : [linkId, visitId]);
 };
 
-exports.dbListQrVisits = async function(linkId) {
-    return pool.query(`SELECT id, result, ${utcColumn('entered_at')} AS entered_at,
-        ${utcColumn('last_seen_at')} AS last_seen_at, ${utcColumn('ended_at')} AS ended_at, ip, device, orders, total,
-        last_seen_at > NOW() - INTERVAL 5 MINUTE AS recent
-        FROM ${quoteTable(tableQrVisits)} WHERE link_id = ? ORDER BY id DESC LIMIT 200`, [linkId]);
+const qrVisitColumns = () => `v.id, v.link_id, COALESCE(l.label, v.link_label) AS label, v.result,
+    ${utcColumn('v.entered_at')} AS entered_at, ${utcColumn('v.last_seen_at')} AS last_seen_at,
+    ${utcColumn('v.ended_at')} AS ended_at, v.ip, v.device, v.device_id, v.orders, v.total,
+    v.last_seen_at > NOW() - INTERVAL 5 MINUTE AS recent`;
+
+// Shared filters for the visit and order logs, newest first.
+function qrLogFilter(filter, idColumn, timeColumn, searched) {
+    const where = [];
+    const values = [];
+    const add = (sql, ...parameters) => { where.push(sql); values.push(...parameters); };
+    if (filter.linkId) add('v.link_id = ?', filter.linkId);
+    if (filter.visitId) add('v.id = ?', filter.visitId);
+    if (filter.before) add(`${idColumn} < ?`, filter.before);
+    if (filter.from) add(`${timeColumn} >= ?`, sqlUtc(filter.from));
+    if (filter.to) add(`${timeColumn} < ?`, sqlUtc(filter.to));
+    if (filter.search) {
+        const like = `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;
+        add(`(${searched.map(column => `${column} LIKE ?`).join(' OR ')})`, ...searched.map(() => like));
+    }
+    return { where: where.length ? 'WHERE ' + where.join(' AND ') : '', values };
+}
+
+exports.dbListQrVisitLog = async function(filter = {}) {
+    const { where, values } = qrLogFilter(filter, 'v.id', 'v.entered_at',
+        ['l.label', 'v.link_label', 'v.ip', 'v.device', 'v.device_id', 'v.user_agent', 'v.details']);
+    return pool.query(`SELECT ${qrVisitColumns()} FROM ${quoteTable(tableQrVisits)} v
+        LEFT JOIN ${quoteTable(tableQrLogins)} l ON l.id = v.link_id ${where} ORDER BY v.id DESC LIMIT 100`, values);
+};
+
+exports.dbGetQrVisitDetails = async function(visitId) {
+    const rows = await pool.query(`SELECT ${qrVisitColumns()}, v.user_agent, v.details
+        FROM ${quoteTable(tableQrVisits)} v LEFT JOIN ${quoteTable(tableQrLogins)} l ON l.id = v.link_id
+        WHERE v.id = ?`, [visitId]);
+    return rows[0] || null;
+};
+
+// Each order with the login it came from and whether it is still in the orders table.
+exports.dbListQrOrders = async function(filter = {}) {
+    const { where, values } = qrLogFilter(filter, 'q.id', 'q.created_at',
+        ['q.client', 'q.info', 'l.label', 'v.link_label', 'v.ip', 'v.device', 'v.device_id', 'v.user_agent',
+            'v.details']);
+    return pool.query(`SELECT q.id, q.visit_id, q.order_id, q.client, q.info, q.total,
+        ${utcColumn('q.created_at')} AS created_at, COALESCE(l.label, v.link_label) AS label,
+        v.ip, v.device, v.device_id,
+        CASE WHEN o.orderid IS NULL THEN 'removed' WHEN o.sign = 0 THEN 'open' ELSE 'paid' END AS state
+        FROM ${quoteTable(tableQrOrders)} q JOIN ${quoteTable(tableQrVisits)} v ON v.id = q.visit_id
+        LEFT JOIN ${quoteTable(tableQrLogins)} l ON l.id = v.link_id
+        LEFT JOIN ${quoteTable(tableOrders)} o ON o.orderid = q.order_id AND o.clientid = q.client_id
+            AND o.sum = q.total
+        ${where} ORDER BY q.id DESC LIMIT 100`, values);
+};
+
+// Which of these orders came from a QR login.
+exports.dbGetQrOrderSources = async function(orderIds) {
+    if (!orderIds.length) return [];
+    return pool.query(`SELECT q.order_id, q.client_id, q.total, q.visit_id, v.ip, v.device,
+        COALESCE(l.label, v.link_label) AS label
+        FROM ${quoteTable(tableQrOrders)} q JOIN ${quoteTable(tableQrVisits)} v ON v.id = q.visit_id
+        LEFT JOIN ${quoteTable(tableQrLogins)} l ON l.id = v.link_id
+        WHERE q.order_id IN (${orderIds.map(() => '?').join(', ')})`, orderIds);
 };
 
 exports.dbGetQrVisitStats = async function(linkId) {

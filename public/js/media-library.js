@@ -46,7 +46,8 @@
     function describeUsage(usage) {
         if (!usage) return '';
         return [usage.products && 'מוצרים: ' + usage.products, usage.posts && 'הודעות: ' + usage.posts,
-            usage.background && 'רקעים: ' + usage.background, usage.code && 'קוד האתר'].filter(Boolean).join(', ');
+            usage.background && 'רקעים: ' + usage.background, usage.posters && 'דפי QR: ' + usage.posters,
+            usage.code && 'קוד האתר'].filter(Boolean).join(', ');
     }
 
     function fillFolders() {

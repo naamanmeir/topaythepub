@@ -944,6 +944,7 @@
             <p2>התקנים חיצוניים</p2>
             <details class="staff-section" open>
                 <summary>בקרים (ESP32)</summary>
+            <p id="hardwareFlashResult" class="logText" role="status" aria-live="polite" tabindex="-1"></p>
             <details class="staff-section" id="hardwareUnitsSection" open>
                 <summary>יחידות חומרה</summary>
                 <p class="hintText">ניהול היחידות, החיבור והסיסמאות במקום אחד. הרשימה מתעדכנת כל 5 שניות. שינוי שם משתמש או סיסמה מחייב עדכון גם ביחידה. הנתונים והספירה מתחילים מהפעלת המעקב.</p>
@@ -1010,7 +1011,7 @@
                 </form>
                 <p id="rgbStripStatus" class="logText" role="status" aria-live="polite"></p>
             </details>
-            <details class="staff-section">
+            <details class="staff-section" id="hardwareInstallerSection">
                 <summary>התקנת תוכנה ביחידת ESP32</summary>
                 <p class="hintText">חברו את היחידה ב-USB ופתחו את הדף ב-Chrome או Edge דרך HTTPS. סגרו תוכנות המשתמשות בחיבור הטורי.</p>
                 <div class="botConfigGroups">
@@ -1359,8 +1360,8 @@
 
         <div class="content column page" id="qrLogin" data-no-subnav style="display: none;">
             <p2>כניסה בקוד QR</p2>
-            <div class="staff-section">
-                <h2>קוד חדש</h2>
+            <details class="staff-section" id="qrNew">
+                <summary>+ קוד חדש</summary>
                 <p class="hintText">כל מי שסורק את הקוד נכנס לקיוסק בלי סיסמה, עם כל ההרשאות של קיוסק הקיר, עד לפקיעת התוקף או לביטול. גם צילום של הדף המודפס יעבוד, לכן בחרו תוקף קצר ככל האפשר ובטלו קוד שדלף.</p>
                 <form id="qrCreateForm" class="qrForm">
                     <label>שם הקוד <input id="qrNewLabel" maxlength="80" required></label>
@@ -1373,11 +1374,41 @@
                     </label>
                     <button type="submit" class="green">יצירת קוד</button>
                 </form>
+            </details>
+            <div class="staff-section qrCodes">
                 <ul id="qrLinkList" class="qrLinkList"></ul>
+                <p class="hintText" id="qrNone" hidden>אין עדיין קודים.</p>
             </div>
+            <details class="staff-section" id="qrLogSection">
+                <summary>מי הזמין ומאיפה (כניסות QR)</summary>
+                <form id="qrLogForm" class="qrForm">
+                    <label>קוד <select name="link"><option value="">כל הקודים</option></select></label>
+                    <label>מתאריך <input name="from" type="date"></label>
+                    <label>עד תאריך <input name="to" type="date"></label>
+                    <label>חיפוש (שם, פריט, IP, מכשיר, #כניסה) <input name="q" type="search" maxlength="80"></label>
+                    <button type="submit" class="green">הצגה</button>
+                </form>
+                <p class="hintText">כל כניסה מקבלת מספר (#). אותו מספר מופיע ליד ההזמנות בהיסטוריית הלקוח ובטבלת ההזמנות. "פרטים" מציג את המכשיר ואת כל הפעולות.</p>
+                <h3>הזמנות</h3>
+                <div class="qrTableWrap">
+                    <table class="qrVisits">
+                        <thead><tr><th>זמן</th><th>כניסה</th><th>לקוח</th><th>פרטים</th><th>סכום</th><th>מצב</th><th>קוד</th><th>מכשיר</th><th>כתובת IP</th><th></th></tr></thead>
+                        <tbody id="qrOrderList"></tbody>
+                    </table>
+                </div>
+                <button type="button" id="qrOrdersMore" hidden>הזמנות ישנות יותר</button>
+                <h3>כניסות</h3>
+                <div class="qrTableWrap">
+                    <table class="qrVisits">
+                        <thead><tr><th>כניסה</th><th>זמן</th><th>קוד</th><th>מכשיר</th><th>כתובת IP</th><th>הזמנות</th><th>סכום</th><th>מצב</th><th></th></tr></thead>
+                        <tbody id="qrLogList"></tbody>
+                    </table>
+                </div>
+                <button type="button" id="qrVisitsMore" hidden>כניסות ישנות יותר</button>
+            </details>
             <div id="qrEditor" hidden>
-            <div class="staff-section">
-                <h2 id="qrEditorTitle"></h2>
+            <details class="qrFold">
+                <summary>הגדרות ופעולות</summary>
                 <form id="qrSettingsForm" class="qrForm">
                     <label>שם הקוד <input name="label" maxlength="80" required></label>
                     <label>תוקף חדש מעכשיו <input name="duration" type="number" min="1" max="365" placeholder="ללא שינוי"></label>
@@ -1411,9 +1442,9 @@
                     <button type="button" id="qrRevoke">ביטול הקוד</button>
                     <button type="button" id="qrDelete">מחיקה</button>
                 </div>
-            </div>
-            <div class="staff-section">
-                <h2>כניסות ושימוש</h2>
+            </details>
+            <details class="qrFold">
+                <summary>כניסות ושימוש</summary>
                 <p id="qrStats"></p>
                 <button type="button" id="qrRefresh">רענון</button>
                 <div class="qrTableWrap">
@@ -1422,9 +1453,9 @@
                         <tbody id="qrVisitList"></tbody>
                     </table>
                 </div>
-            </div>
-            <div class="staff-section">
-                <h2>דף להדפסה ושיתוף</h2>
+            </details>
+            <details class="qrFold">
+                <summary>דף להדפסה ושיתוף</summary>
                 <div class="qrEditorLayout">
                     <form id="qrDesignForm" class="qrForm">
                         <label>כתובת האתר לסריקה <input id="qrBase" type="url" dir="ltr" required></label>
@@ -1439,9 +1470,24 @@
                                 <option>☕</option><option>🍕</option><option>🎉</option><option>⭐</option><option>📱</option>
                             </select>
                         </label>
-                        <label><input name="iconInCode" type="checkbox"> אייקון גם במרכז הקוד</label>
-                        <label>תמונה או לוגו <input id="qrImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
-                        <button type="button" id="qrImageRemove">הסרת התמונה</button>
+                        <label><input name="iconInCode" type="checkbox"> אייקון או תמונה במרכז הקוד</label>
+                        <label>גודל במרכז הקוד <input name="codeIconSize" type="range" min="10" max="28" value="18"></label>
+                        <div class="qrActions">
+                            <button type="button" data-qr-pick="codeImage">תמונה מהספרייה למרכז הקוד</button>
+                            <button type="button" id="qrCodeImageRemove">חזרה לאייקון</button>
+                        </div>
+                        <fieldset>
+                            <legend>תמונות בדף</legend>
+                            <button type="button" data-qr-pick="images">הוספה מספריית התמונות</button>
+                            <label>או העלאה מהמכשיר <input id="qrImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                            <p class="hintText">גררו תמונה על הדף כדי להזיז אותה. "שכפול" מציב את אותה תמונה במקום נוסף.</p>
+                            <ul id="qrImageList" class="qrImageList"></ul>
+                        </fieldset>
+                        <div class="qrActions">
+                            <button type="button" data-qr-pick="backgroundImage">תמונת רקע מהספרייה</button>
+                            <button type="button" id="qrBackgroundRemove">הסרת תמונת הרקע</button>
+                        </div>
+                        <label>עוצמת תמונת הרקע <input name="backgroundStrength" type="range" min="5" max="100" value="30"></label>
                         <label>צבע רקע <input name="background" type="color" value="#fff8e8"></label>
                         <label>צבע טקסט <input name="color" type="color" value="#25352e"></label>
                         <label><input name="showExpiry" type="checkbox" checked> הצגת תאריך התפוגה</label>
@@ -1450,6 +1496,7 @@
                     </form>
                     <div>
                         <canvas id="qrPoster" width="1240" height="1754" aria-label="תצוגה מקדימה של הדף"></canvas>
+                        <p class="hintText" id="qrCoverWarning" role="alert" hidden>⚠️ תמונה מכסה את הקוד, ייתכן שלא יהיה אפשר לסרוק אותו.</p>
                         <div class="qrActions">
                             <input id="qrUrl" readonly dir="ltr" aria-label="קישור קצר">
                             <button type="button" id="qrCopy">העתקת קישור</button>
@@ -1460,9 +1507,20 @@
                         </div>
                     </div>
                 </div>
-            </div>
+            </details>
             </div>
             <p id="qrStatusLine" role="status" aria-live="polite"></p>
+            <dialog id="qrPicker" class="qrPicker">
+                <div class="qrForm">
+                    <label>תיקייה <select id="qrPickerFolder"></select></label>
+                    <button type="button" id="qrPickerClose">סגירה</button>
+                </div>
+                <div id="qrPickerGrid" class="qrPickerGrid"></div>
+            </dialog>
+            <dialog id="qrDetail" class="qrDetail">
+                <button type="button" id="qrDetailClose">סגירה</button>
+                <div id="qrDetailBody"></div>
+            </dialog>
         </div>
 
         <div class="content column page" id="instructions">

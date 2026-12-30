@@ -79,6 +79,14 @@ test('browser installer verifies images and chip before writing only specified r
         hardwareFlashBoard: { value: 'esp32dev' },
         hardwareFlashStatus: { textContent: '' },
         hardwareFlashProgress: { value: 0, hidden: true },
+        hardwareFlashResult: {
+            textContent: '', focused: false, scrolled: false,
+            focus() { this.focused = true; },
+            scrollIntoView() { this.scrolled = true; }
+        },
+        hardwareInstallerSection: { open: true },
+        hardwareUnitsSection: { open: false },
+        hardwareSearch: { value: 'another-unit' },
         hardwareFlashSsid: { value: "Cafe' &" },
         hardwareFlashPassword: { value: 'password-test' },
         hardwareFlashHost: { value: '' },
@@ -90,9 +98,15 @@ test('browser installer verifies images and chip before writing only specified r
     let writeOptions;
     let disconnected = false;
     let corrupt = false;
+    let resetFails = false;
+    let cleanupFails = false;
+    let refreshes = 0;
     const reports = [];
     class Transport {
-        async disconnect() { disconnected = true; }
+        async disconnect() {
+            disconnected = true;
+            if (cleanupFails) throw new Error('Port release failed');
+        }
     }
     class ESPLoader {
         constructor() { this.chip = { CHIP_NAME: chip }; }
@@ -100,19 +114,30 @@ test('browser installer verifies images and chip before writing only specified r
         async detectFlashSize() { return chip === 'ESP32' ? '4MB' : '8MB'; }
         flashSizeBytes(size) { return Number.parseInt(size, 10) * 1024 * 1024; }
         async writeFlash(options) { writeOptions = options; }
-        async after() {}
+        async after() {
+            if (resetFails) throw new Error('Reset failed');
+        }
     }
     const context = {
         ESPLoader, Transport, crypto: webcrypto, Uint8Array, Object, TextEncoder,
         document: { getElementById: id => elements[id] },
         window: { isSecureContext: true, confirm: () => true,
-            location: { protocol: 'https:', hostname: 'pub.example', port: '8443' } },
+            location: { protocol: 'https:', hostname: 'pub.example', port: '8443' },
+            async loadHardwareDevices(silent, afterCurrent) {
+                assert.equal(silent, false);
+                assert.equal(afterCurrent, true);
+                assert.ok(disconnected);
+                assert.equal(reports.at(-1), '/manage/hardware/installer-success');
+                assert.equal(elements.hardwareFlash.disabled, false);
+                refreshes++;
+            } },
         navigator: { serial: { requestPort: async () => ({}) } },
         console: { error() {} },
         fetch: async (url, options) => {
             if (options?.method === 'POST') {
                 assert.equal(options.body, '{}');
                 reports.push(url);
+                if (cleanupFails && url.endsWith('installer-success')) return { ok: false };
                 return { ok: true };
             }
             if (url.endsWith('/manifest')) return { ok: true, json: async () => manifest };
@@ -142,11 +167,25 @@ test('browser installer verifies images and chip before writing only specified r
     assert.equal(elements.hardwareFlashToken.value, '');
     assert.ok(disconnected);
     assert.deepEqual(reports, ['/manage/hardware/installer-start', '/manage/hardware/installer-success']);
+    assert.equal(elements.hardwareFlashProgress.value, 100);
+    assert.equal(elements.hardwareInstallerSection.open, false);
+    assert.equal(elements.hardwareUnitsSection.open, true);
+    assert.equal(elements.hardwareSearch.value, '');
+    assert.equal(elements.hardwareFlashResult.focused, true);
+    assert.equal(elements.hardwareFlashResult.scrolled, true);
+    assert.match(elements.hardwareFlashResult.textContent, /הותקנה/);
+    assert.equal(refreshes, 1);
+    elements.hardwareInstallerSection.open = true;
+    elements.hardwareUnitsSection.open = false;
     writeOptions = null;
     chip = 'ESP32-S3';
     await elements.hardwareFlash.click();
     assert.equal(writeOptions, null);
     assert.equal(reports.at(-1), '/manage/hardware/installer-failure');
+    assert.equal(elements.hardwareInstallerSection.open, true);
+    assert.equal(elements.hardwareUnitsSection.open, false);
+    assert.equal(elements.hardwareFlashResult.textContent, '');
+    assert.equal(refreshes, 1);
     elements.hardwareFlashSsid.value = 'א'.repeat(20);
     writeOptions = null;
     await elements.hardwareFlash.click();
@@ -169,4 +208,24 @@ test('browser installer verifies images and chip before writing only specified r
     await elements.hardwareFlash.click();
     assert.equal(writeOptions, null);
     assert.equal(reports.at(-1), '/manage/hardware/installer-failure');
+    const previousRefreshes = refreshes;
+    corrupt = false;
+    resetFails = true;
+    elements.hardwareInstallerSection.open = true;
+    elements.hardwareUnitsSection.open = false;
+    await elements.hardwareFlash.click();
+    assert.match(elements.hardwareFlashStatus.textContent, /ההפעלה מחדש נכשלה/);
+    assert.equal(elements.hardwareFlashResult.textContent, '');
+    assert.equal(elements.hardwareInstallerSection.open, true);
+    assert.equal(elements.hardwareUnitsSection.open, false);
+    assert.equal(refreshes, previousRefreshes);
+    resetFails = false;
+    cleanupFails = true;
+    await elements.hardwareFlash.click();
+    assert.match(elements.hardwareFlashResult.textContent, /הותקנה/);
+    assert.match(elements.hardwareFlashResult.textContent, /לא ניתן לשחרר/);
+    assert.match(elements.hardwareFlashResult.textContent, /לא ניתן לרשום/);
+    assert.equal(elements.hardwareInstallerSection.open, false);
+    assert.equal(elements.hardwareUnitsSection.open, true);
+    assert.equal(refreshes, previousRefreshes + 1);
 });

@@ -447,11 +447,15 @@ function clientGetOrderHistory() {
     };
 };
 
+function markQrOrder(row, order) {
+    if (order.qr) row.lastElementChild.className = 'qrOrderCell';
+};
+
 function clientOrderHistory(data) {
     const table = document.createElement("table");
     const tableBody = document.createElement("tbody");
     const TR = document.createElement("tr");
-    TR.innerHTML = ("<th>תג רשימה</th><th>נרשם בתאריך</th><th>פרטים</th><th>סך הכל</th><th>שם לקוח</th>");
+    TR.innerHTML = ("<th>תג רשימה</th><th>נרשם בתאריך</th><th>פרטים</th><th>סך הכל</th><th>שם לקוח</th><th>כניסת QR</th>");
     tableBody.appendChild(TR);
     for (let i = 0; i < data.length; i++) {
         const row = document.createElement("tr");
@@ -462,6 +466,7 @@ function clientOrderHistory(data) {
             cell.appendChild(cellText);
             row.appendChild(cell);
         }
+        markQrOrder(row, data[i]);
         row.setAttribute("dir", "rtl");
         if (i % 2 === 0) { row.setAttribute("style", "background-color:lightblue;") }
         tableBody.appendChild(row);
@@ -1329,7 +1334,7 @@ function showOrdersTable(data) {
     const table = document.createElement("table");
     const tableBody = document.createElement("tbody");
     const TR = document.createElement("tr");
-    TR.innerHTML = ("<th>תג עסקה</th><th>נרשם בתאריך</th><th>פרטים</th><th>סך הכל</th><th>תג משתמש</th><th>שם רשום</th>");
+    TR.innerHTML = ("<th>תג עסקה</th><th>נרשם בתאריך</th><th>פרטים</th><th>סך הכל</th><th>תג משתמש</th><th>שם רשום</th><th>כניסת QR</th>");
     tableBody.appendChild(TR);
     for (let i = 0; i < data.length; i++) {
         const row = document.createElement("tr");
@@ -1340,6 +1345,7 @@ function showOrdersTable(data) {
             cell.appendChild(cellText);
             row.appendChild(cell);
         }
+        markQrOrder(row, data[i]);
         row.setAttribute("dir", "rtl");
         if (i % 2 === 0) { row.setAttribute("style", "background-color:lightblue;") }
         tableBody.appendChild(row);

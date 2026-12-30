@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const readline = require('node:readline');
 const systemTime = require('./systemTime');
 
 const pageSize = 50;
@@ -51,10 +52,11 @@ function actor(session) {
 }
 
 function validateEntry(entry) {
-    const allowed = new Set(['method', 'action', 'status', 'actor', 'attemptedUser', 'subjectId', 'orderId', 'items', 'outcome']);
+    const allowed = new Set(['method', 'action', 'status', 'actor', 'attemptedUser', 'subjectId', 'orderId', 'items', 'outcome', 'visitId']);
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
         Object.keys(entry).some(key => !allowed.has(key))) throw new TypeError('Invalid audit entry');
-    const { action, method = 'SYSTEM', status = null, actor: who = null, attemptedUser, subjectId, orderId, items, outcome } = entry;
+    const { action, method = 'SYSTEM', status = null, actor: who = null, attemptedUser, subjectId, orderId, items, outcome,
+        visitId } = entry;
     if (typeof action !== 'string' || !/^\/[a-zA-Z0-9_:/.-]{1,200}$/.test(action) ||
         !['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'SYSTEM'].includes(method) ||
         (status !== null && (!Number.isInteger(status) || status < 100 || status > 599))) {
@@ -68,6 +70,7 @@ function validateEntry(entry) {
     if ((attemptedUser !== undefined && (typeof attemptedUser !== 'string' || !/^[a-z0-9]{1,100}$/i.test(attemptedUser))) ||
         (subjectId !== undefined && (!Number.isSafeInteger(subjectId) || subjectId <= 0)) ||
         (orderId !== undefined && (!Number.isSafeInteger(orderId) || orderId <= 0)) ||
+        (visitId !== undefined && (!Number.isSafeInteger(visitId) || visitId <= 0)) ||
         (outcome !== undefined && !['authenticated', 'denied', 'connection_closed', 'succeeded', 'failed'].includes(outcome))) {
         throw new TypeError('Invalid audit details');
     }
@@ -100,6 +103,7 @@ function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
             (method === 'GET' && (getActions.has(action) || action === '/lang'));
         if (!isAction) return next();
         const initialActor = actor(req.session);
+        const initialVisit = positiveId(req.session?.qrVisitId);
         let recorded = false;
         function record(completed) {
             if (recorded) return;
@@ -119,8 +123,10 @@ function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
                 entry.attemptedUser = body.username;
             }
             if (subjectId) entry.subjectId = subjectId;
-            const orderId = positiveId(body.orderId);
+            const orderId = positiveId(req.auditOrderId) || positiveId(body.orderId);
             if (orderId) entry.orderId = orderId;
+            const visitId = positiveId(req.session?.qrVisitId) || initialVisit;
+            if (visitId) entry.visitId = visitId;
             if (action === '/client/placeOrder' || action === '/personal/api/order') {
                 const items = Array.isArray(body.items) ? body.items.map(item => [item && item.id, item && item.quantity]) :
                     body.order && typeof body.order === 'object' && !Array.isArray(body.order) ? Object.entries(body.order) : [];
@@ -174,7 +180,34 @@ function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
         }
     }
 
-    return { middleware, list, recordAction };
+    // The actions of one QR login visit, oldest first (the newest `limit`).
+    async function forVisit(visitId, limit = 200) {
+        if (!positiveId(visitId)) return [];
+        await pending;
+        let handle;
+        try {
+            handle = await fs.open(file, 'r');
+        } catch (error) {
+            if (error.code === 'ENOENT') return [];
+            throw error;
+        }
+        const entries = [];
+        const marker = new RegExp(`"visitId":${positiveId(visitId)}[,}]`);
+        try {
+            for await (const line of readline.createInterface({ input: handle.createReadStream(), crlfDelay: Infinity })) {
+                if (!marker.test(line)) continue;
+                const entry = JSON.parse(line);
+                if (entry.visitId !== positiveId(visitId)) continue;
+                entries.push(entry);
+                if (entries.length > limit) entries.shift();
+            }
+        } finally {
+            await handle.close();
+        }
+        return entries;
+    }
+
+    return { middleware, list, recordAction, forVisit };
 }
 
 module.exports = createAuditLog();
