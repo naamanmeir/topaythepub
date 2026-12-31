@@ -7,6 +7,7 @@ const systemTime = require('../module/tools/systemTime');
 const sessionClass = require('../module/session/sessionClass');
 const localizationService = require('../module/localization/LocalizationService');
 const auditLog = require('../module/tools/auditLog');
+const uiConfigStore = require('../module/tools/uiConfigStore');
 
 function sameOriginJson(req) {
     let origin;
@@ -100,7 +101,10 @@ function createPublicRouter() {
     });
     router.get('/', (req, res) => {
         const lang = req.session?.lang === 'en' ? 'en' : 'he';
-        res.render('qrLogin', { lang, text: localizationService.getMessages(lang).ui[0] });
+        const text = localizationService.getMessages(lang).ui[0];
+        const title = uiConfigStore.getConfig()[lang === 'en' ? 'qrLoginTitleEn' : 'qrLoginTitleHe'];
+        res.render('qrLogin', { lang, text: { ...text,
+            qrLoginTitle: typeof title === 'string' && title.trim() ? title : text.qrLoginTitle } });
     });
     // Only failures count: many customers can share the pub's network address.
     const limit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, skipSuccessfulRequests: true,
@@ -132,10 +136,9 @@ function createPublicRouter() {
         if (req.session.qrLoginId) await db.dbEndQrVisits(req.session.qrLoginId, req.session.qrVisitId);
         if (req.session.sessionid != null) await db.removeSession(req.session.sessionid);
         await session(req, 'regenerate');
-        const username = `qr-${linkId}`;
-        const sessionId = await db.storeSession(username, 100, req.sessionID);
+        const sessionId = await db.storeSession(qrLogin.USERNAME, 100, req.sessionID);
         if (lang) req.session.lang = lang;
-        req.session.userid = username;
+        req.session.userid = qrLogin.USERNAME;
         req.session.userclass = 100;
         req.session.sessionid = Number(sessionId);
         req.session.qrLoginId = linkId;
@@ -157,6 +160,19 @@ function createManageRouter() {
         return next();
     });
     const notFound = res => res.status(404).json({ error: 'Link not found' });
+    router.get('/page-title', (req, res) => {
+        const config = uiConfigStore.getConfig();
+        return res.json({ he: config.qrLoginTitleHe || '', en: config.qrLoginTitleEn || '' });
+    });
+    router.post('/page-title', (req, res) => {
+        const { he, en } = req.body || {};
+        if ([he, en].some(value => typeof value !== 'string' || value.length > 120 || /[\u0000-\u001f\u007f]/.test(value))) {
+            return res.status(400).json({ error: 'Invalid page title' });
+        }
+        const config = uiConfigStore.setConfig({ ...uiConfigStore.getConfig(),
+            qrLoginTitleHe: he.trim(), qrLoginTitleEn: en.trim() });
+        return res.json({ he: config.qrLoginTitleHe, en: config.qrLoginTitleEn });
+    });
     // Each change names one link by body.id.
     const change = (path, apply) => router.post(path, wrap(async (req, res) => {
         const id = req.body?.id;

@@ -2,7 +2,7 @@
 <html class="shop-shell" lang="he" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#34231a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,11 +22,13 @@
   <script src="/personal/shared/board-upload.js" defer></script>
   <script src="/personal/shared/board-presence.js" defer></script>
   <script src="/personal/shared/display-messages.js" defer></script>
+  <script src="/personal/shared/theme-presets.js" defer></script>
   <script src="/personal/shared/shop-appearance.js" defer></script>
   <script src="/personal/shared/message-window.js" defer></script>
   <script src="/personal/shared/audio-tone.js" defer></script>
   <script src="/personal/shared/sound.js" defer></script>
   <script src="/personal/shared/rgb-picker.js" defer></script>
+  <script src="/personal/shared/view-prefs.js" defer></script>
   <script src="/personal/personal.js" defer></script>
   <script src="/personal/personal-board.js" defer></script>
 </head>
@@ -98,7 +100,12 @@
         <div class="userInfoChip"><span data-text="accountName"></span><b id="accountName"></b></div>
         <div class="userInfoChip"><span data-text="accountNumber"></span><b id="accountNumber"></b></div>
         <div class="userInfoChip"><span data-text="accountId"></span><b id="accountId"></b></div>
+        <div id="personalRgbPicker"></div>
       </div>
+      <div class="userInfoActions">
+      <details class="userInfoPop nickPop" name="accountEdit">
+      <summary data-text="nickname"></summary>
+      <div class="userInfoPopPanel">
       <form id="nicknameForm" class="userInfoChangeNickDiv">
         <div class="userInfoNickRow">
           <label for="nickname" data-text="nickname"></label>
@@ -107,6 +114,11 @@
         </div>
       </form>
       <p id="accountStatus" class="userInfoFieldStatus" role="status" aria-live="polite"></p>
+      </div>
+      </details>
+      <details class="userInfoPop playlistPop" name="accountEdit">
+      <summary data-text="spotifyPlaylist"></summary>
+      <div class="userInfoPopPanel">
       <form id="spotifyPlaylistForm" class="userInfoNickRow">
         <label for="spotifyPlaylistInput" data-text="spotifyPlaylist"></label>
         <input id="spotifyPlaylistInput" class="userInfoChangeNickText" type="text" maxlength="500" autocomplete="off" dir="ltr" disabled>
@@ -117,7 +129,9 @@
         <button id="spotifyPlaylistSave" class="userInfoChangeNickButton" type="submit" data-text="spotifyApply" disabled></button>
       </form>
       <p id="spotifyPlaylistStatus" class="userInfoFieldStatus" role="status" aria-live="polite"></p>
-      <div id="personalRgbPicker"></div>
+      </div>
+      </details>
+      </div>
       <div class="userInfoTableDiv">
         <table class="userInfoTable"><thead><tr>
           <th data-text="orderSign"></th><th data-text="orderAmount"></th><th data-text="orderDetails"></th><th data-text="orderDate"></th><th data-text="orderId"></th>

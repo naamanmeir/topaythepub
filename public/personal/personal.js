@@ -138,6 +138,7 @@ function updateLanguage() {
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr';
     window.pubSound?.updateButtons();
+    window.viewPrefs?.mount();
     document.title = t('brand');
     document.querySelectorAll('[data-text]').forEach(element => { element.textContent = t(element.dataset.text); });
     $('language').textContent = language === 'he' ? 'English' : 'עברית';
@@ -161,6 +162,7 @@ function applyPersonalConfig() {
         applyUiConfig(appearance);
         appearanceSignature = signature;
     }
+    applyThemeSettings(appearance);
     document.body.classList.toggle('personal-custom-colors', personalConfig.useCustomColors);
     if (personalConfig.useCustomColors) {
         document.body.style.setProperty('--personal-primary', personalConfig.primaryColor);
@@ -169,7 +171,6 @@ function applyPersonalConfig() {
     } else {
         document.body.style.removeProperty('--personal-primary');
         document.body.style.removeProperty('--personal-background');
-        document.body.style.removeProperty('--buttonYes');
     }
     const suffix = language === 'he' ? 'He' : 'En';
     const introFields = [

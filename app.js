@@ -91,6 +91,7 @@ app.locals.portRole = portRole;
 app.locals.configuredPort = port;
 
 app.set('trust proxy', 1);
+app.use(require('./module/middleware/realIp'));
 
 app.use(favicon(path.join(__dirname, 'public/favicon.ico')));
 
@@ -169,6 +170,8 @@ app.use(async (req, res, next) => {
         next(error);
     }
 });
+
+app.use(require('./module/tools/liveActivity').middleware);
 
 app.get('/lang/:lang', (req, res) => {
     const lang = req.params.lang;

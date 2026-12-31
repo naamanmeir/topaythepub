@@ -594,12 +594,10 @@
                     <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
                     <button type="button" onclick="refreshAllClients()">טען מחדש את כל המסופים</button>
                 </div>
-                <div class="row">
-                    <button type="button" id="currentRefresh">רענון פירוט חיבורים</button>
-                    <span id="currentStatus" role="status" aria-live="polite"></span>
-                </div>
-                <h3>חיבורי אירועים פעילים</h3>
-                <ul id="currentApps" class="currentActivityList"></ul>
+                <h3>פעילות חיה</h3>
+                <p class="hintText">שורה לכל לקוח מחובר (או שהיה פעיל בשתי הדקות האחרונות), מתעדכנת מיד. לחצו על שורה לכל הפרטים והפעולות האחרונות. הנתונים נשמרים בזיכרון בלבד ומתאפסים בהפעלת השרת מחדש.</p>
+                <p id="liveStatus" role="status" aria-live="polite"></p>
+                <div id="liveClients"></div>
             </details>
             <div class="row">
                 <button type="button" class="green" id="usageRefresh">רענון נתוני החנות</button>
@@ -652,13 +650,149 @@
                     <summary>ערכת תצוגה</summary>
                     <div class="row">
                         <select class="select" id="themeSelect">
+                            <optgroup label="קלאסי וטבעי">
                             <option value="default">ברירת מחדל</option>
                             <option value="aurora">Aurora</option>
-                            <option value="dark-night">Dark Night Disco</option>
                             <option value="earth-bound">Earth Bound</option>
                             <option value="forest-mist">Forest Mist</option>
+                            <option value="ocean">Ocean</option>
+                            </optgroup>
+                            <optgroup label="כהה">
+                            <option value="dark-night">Dark Night Disco</option>
+                            <option value="midnight">Midnight</option>
+                            </optgroup>
+                            <optgroup label="בהיר ומשעשע">
+                            <option value="sunshine">Sunshine</option>
+                            <option value="candy">Candy Pop</option>
+                            <option value="cosmic">Cosmic Circus</option>
+                            </optgroup>
                         </select>
                     </div>
+                </details>
+
+                <details class="editorSection staff-section">
+                    <summary>עריכת ערכת תצוגה</summary>
+                    <p class="hintText">השינויים נשמרים בנפרד לכל ערכה וחלים על כל המסופים. יש לשמור לפני מעבר לערכה אחרת.</p>
+                    <div class="themeControls">
+                        <label>רקע <input type="color" id="theme-background"></label>
+                        <label>כרטיסים <input type="color" id="theme-surface"></label>
+                        <label>טקסט <input type="color" id="theme-text"></label>
+                        <label>הדגשה ומחיר <input type="color" id="theme-accent"></label>
+                        <label>כפתור אישור <input type="color" id="theme-positive"></label>
+                        <label>טקסט אישור <input type="color" id="theme-positiveText"></label>
+                        <label>כפתור ביטול <input type="color" id="theme-negative"></label>
+                        <label>טקסט ביטול <input type="color" id="theme-negativeText"></label>
+                        <label>מסגרות <input type="color" id="theme-border"></label>
+                        <label>גופן
+                            <select id="theme-font" class="select">
+                                <option value="preset">גופן הערכה</option>
+                                <option value="sans">Sans</option>
+                                <option value="rounded">Rounded</option>
+                                <option value="serif">Serif</option>
+                                <option value="mono">Monospace</option>
+                            </select>
+                        </label>
+                        <label>גודל טקסט (%) <input type="number" id="theme-fontScale" min="85" max="150" step="5"></label>
+                        <label>עיגול כרטיסים (px) <input type="number" id="theme-radius" min="0" max="40" step="1"></label>
+                        <label>רווח בין כרטיסים (px) <input type="number" id="theme-gap" min="4" max="30" step="1"></label>
+                        <label>תנועה ואנימציה
+                            <select id="theme-motion" class="select">
+                                <option value="normal">רגילה</option>
+                                <option value="off">כבויה</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="hintText">כיבוי תנועה מבטל אנימציות ומעברים במסך החנות והאפליקציה האישית. העדפות נגישות במכשיר עדיין מכובדות.</p>
+                    <button type="button" id="resetThemeEdit">איפוס הערכה לברירת המחדל</button>
+                    <div class="themePreview" id="themePreview" aria-label="תצוגה מקדימה">
+                        <strong>תצוגה מקדימה</strong><span class="themePreviewChips"><span class="themePreview-userButton">דף משתמש</span><span class="themePreview-loginBadge">מחובר</span></span><span class="themePreviewInput"><span>נעמן</span><span>הכניסו שם</span></span><span>מוצר לדוגמה</span><b>₪ 25</b><span class="themePreviewButtons"><span>אישור</span><span>ביטול</span></span>
+                    </div>
+                    <p class="hintText" id="themeContrast" role="status" aria-live="polite"></p>
+                </details>
+
+                <details class="editorSection staff-section">
+                    <summary>גודל וגופנים לפי ערכת תצוגה</summary>
+                    <p class="hintText">0 משתמש בגודל הרגיל. גובה מוצר הוא מינימום כדי שטקסט לא ייחתך.</p>
+                    <div class="themeControls">
+                        <% [
+                            ['searchHeight', 'גובה שדה שם', 40, 180],
+                            ['searchTextSize', 'גודל טקסט בשדה', 14, 80],
+                            ['suggestionTextSize', 'גודל שמות בהשלמה אוטומטית', 12, 48],
+                            ['itemWidth', 'רוחב מינימלי למוצר', 110, 600],
+                            ['itemHeight', 'גובה מינימלי למוצר', 80, 600],
+                            ['imageHeight', 'גובה תמונת מוצר', 40, 500],
+                            ['itemTextSize', 'גודל טקסט מוצר', 12, 36],
+                            ['buttonHeight', 'גובה כפתורים', 44, 110],
+                            ['buttonTextSize', 'גודל טקסט בכפתורים', 14, 36],
+                            ['headerTextSize', 'גודל כותרת', 16, 48],
+                            ['scrollTextSize', 'גודל הודעות רצות', 12, 48]
+                        ].forEach(([key, label, min, max]) => { %>
+                        <label><%= label %> (px, 0 או <%= min %>–<%= max %>)
+                            <input type="number" id="theme-layout-<%= key %>" min="0" max="<%= max %>" step="1">
+                        </label>
+                        <% }); %>
+                        <label>רוחב תמונת מוצר (%, 0 או 10–100)
+                            <input type="number" id="theme-layout-imageWidth" min="0" max="100" step="1">
+                        </label>
+                        <label>סגנון תמונה
+                            <select class="select" id="theme-layout-imageMode">
+                                <option value="standard">תמונה רגילה</option><option value="background">תמונה כרקע מלא</option>
+                            </select>
+                        </label>
+                        <label>התאמת תמונה
+                            <select class="select" id="theme-layout-imageFit">
+                                <option value="preset">אוטומטי</option><option value="contain">תמונה שלמה</option>
+                                <option value="cover">מילוי וחיתוך</option>
+                            </select>
+                        </label>
+                        <label>פריסת מוצרים
+                            <select class="select" id="theme-layout-itemLayout">
+                                <option value="grid">רשת</option><option value="full">רוחב מלא</option>
+                            </select>
+                        </label>
+                        <% [['searchFont', 'גופן שדה שם'], ['headerFont', 'גופן כותרת'], ['scrollFont', 'גופן הודעות רצות']].forEach(([key, label]) => { %>
+                        <label><%= label %>
+                            <select class="select" id="theme-layout-<%= key %>">
+                                <option value="preset">גופן הערכה</option>
+                                <option value="sans">Sans</option><option value="rounded">Rounded</option>
+                                <option value="serif">Serif</option><option value="mono">Monospace</option>
+                            </select>
+                        </label>
+                        <% }); %>
+                        <label><input type="checkbox" id="theme-layout-scrollColorEnabled"> צבע הודעות מותאם לערכה</label>
+                        <label>צבע הודעות <input type="color" id="theme-layout-scrollColor"></label>
+                        <label><input type="checkbox" id="theme-layout-inputColorEnabled"> צבע טקסט מוקלד מותאם</label>
+                        <label>צבע טקסט מוקלד בשדה השם <input type="color" id="theme-layout-inputColor"></label>
+                        <label><input type="checkbox" id="theme-layout-placeholderColorEnabled"> צבע טקסט ברירת מחדל מותאם</label>
+                        <label>צבע טקסט ברירת המחדל בשדה השם <input type="color" id="theme-layout-placeholderColor"></label>
+                        <% [['userButtonColor', 'רקע כפתור דף משתמש'], ['userButtonTextColor', 'טקסט וסמל כפתור דף משתמש'],
+                            ['loginBadgeColor', 'רקע תג מחובר'], ['loginBadgeTextColor', 'טקסט וסמל תג מחובר']].forEach(([key, label]) => { %>
+                        <label><input type="checkbox" id="theme-layout-<%= key %>Enabled"> <%= label %>: צבע מותאם</label>
+                        <label><%= label %> <input type="color" id="theme-layout-<%= key %>"></label>
+                        <% }); %>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section">
+                    <summary>טקסט שדה השם והודעת סל ריק</summary>
+                    <p class="hintText">הטקסט משותף לכל הערכות. השאירו ריק לשימוש בברירת המחדל של השפה.</p>
+                    <form id="shopTextForm">
+                        <fieldset id="shopTextFields" disabled>
+                            <div class="themeControls">
+                                <label>שדה שם בעברית <input name="placeholderHe" maxlength="160"></label>
+                                <label>שדה שם בפוקוס בעברית <input name="placeholderFocusHe" maxlength="160"></label>
+                                <label>הודעת סל ריק בעברית <input name="emptyOrderHe" maxlength="160"></label>
+                                <label>הודעת שם לא נמצא בעברית <input name="unknownNameHe" maxlength="160"></label>
+                                <label>שדה שם באנגלית <input name="placeholderEn" maxlength="160" dir="ltr"></label>
+                                <label>שדה שם בפוקוס באנגלית <input name="placeholderFocusEn" maxlength="160" dir="ltr"></label>
+                                <label>הודעת סל ריק באנגלית <input name="emptyOrderEn" maxlength="160" dir="ltr"></label>
+                                <label>הודעת שם לא נמצא באנגלית <input name="unknownNameEn" maxlength="160" dir="ltr"></label>
+                            </div>
+                            <button type="submit" class="green">שמירת טקסט</button>
+                        </fieldset>
+                    </form>
+                    <p id="shopTextStatus" role="status" aria-live="polite"></p>
+                    <button type="button" id="shopTextReload">טעינת טקסט מחדש</button>
                 </details>
 
                 <details class="editorSection staff-section">
@@ -1360,6 +1494,18 @@
 
         <div class="content column page" id="qrLogin" data-no-subnav style="display: none;">
             <p2>כניסה בקוד QR</p2>
+            <details class="staff-section" id="qrPageTitleSection">
+                <summary>כותרת דף הכניסה</summary>
+                <p class="hintText">הכותרת מופיעה לכל מי שפותח קישור QR. השאירו ריק כדי להשתמש בברירת המחדל של השפה.</p>
+                <form id="qrPageTitleForm" class="qrForm">
+                    <fieldset id="qrPageTitleFields" disabled>
+                    <label>כותרת בעברית <input name="he" maxlength="120" placeholder="🍻 הקיוסק של הפאב"></label>
+                    <label>כותרת באנגלית <input name="en" maxlength="120" placeholder="🍻 Pub kiosk" dir="ltr"></label>
+                    <button type="submit" class="green">שמירת כותרת</button>
+                    </fieldset>
+                </form>
+                <p id="qrPageTitleStatus" role="status" aria-live="polite"></p>
+            </details>
             <details class="staff-section" id="qrNew">
                 <summary>+ קוד חדש</summary>
                 <p class="hintText">כל מי שסורק את הקוד נכנס לקיוסק בלי סיסמה, עם כל ההרשאות של קיוסק הקיר, עד לפקיעת התוקף או לביטול. גם צילום של הדף המודפס יעבוד, לכן בחרו תוקף קצר ככל האפשר ובטלו קוד שדלף.</p>
@@ -1541,6 +1687,7 @@
             <script src="/js/staff-tables.js"></script>
             <script src="/js/bot-config.js"></script>
             <script src="/js/manage-status.js"></script>
+            <script src="/js/manage-live.js"></script>
             <script src="/js/manage-hardware.js"></script>
             <script src="/js/manage-rgb.js"></script>
             <script src="/js/customer-picker.js"></script>
@@ -1557,6 +1704,9 @@
             <script src="/js/image-filters.js"></script>
             <script src="/js/media-library.js"></script>
             <script src="/js/manage-qr-login.js"></script>
+            <script src="/js/theme-presets.js"></script>
+            <script src="/js/theme-editor.js"></script>
+            <script src="/js/shop-text-editor.js"></script>
             <script src="/js/script-manage.js"></script>
             <script src="/js/admin-live.js"></script>
 

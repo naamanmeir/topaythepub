@@ -30,7 +30,8 @@ mock('../module/hardware/interactions', { triggerOrder: async event => {
 }, triggerEvent: async (type, event) => { deletions.push({ type, ...event }); } });
 const deletions = [];
 mock('../module/localization/LocalizationService', {
-    getMessages: () => ({ client: [{ orderDeleteResponse1: 'Removed', orderDeleteNone: 'Nothing to remove', orderDeletePaid: 'Already paid' }] })
+    getMessages: () => ({ ui: [{ orderConfirmCurrency: '₪' }],
+        client: [{ orderDeleteResponse1: 'Removed', orderDeleteNone: 'Nothing to remove', orderDeletePaid: 'Already paid' }] })
 });
 const app = express();
 app.use(express.json());

@@ -1,5 +1,6 @@
 function applyUiConfig(config) {
     window.latestUiConfig = config || {};
+    applyThemeSettings(config);
     const keepCurrentBackground = Boolean(
         config && config.backgroundRandomEnabled && !config.backgroundImage && window.currentBackgroundImage
     );
@@ -32,6 +33,86 @@ function applyUiConfig(config) {
     startBackgroundRotation(window.shopUiConfig);
     if (typeof window.applyScrollConfig === 'function') {
         window.applyScrollConfig(window.shopUiConfig);
+    }
+}
+
+function applyThemeSettings(config) {
+    const name = config.theme || 'default';
+    const preset = window.shopThemes.presets[name];
+    const saved = config.themeOverrides && config.themeOverrides[name];
+    const values = window.shopThemes.validEdit(saved) ? saved :
+        (preset && preset.font ? window.shopThemes.defaults(name) : null);
+    const style = document.body.style;
+    document.body.dataset.shopMotion = values?.motion || 'normal';
+    const properties = {
+        '--bg01': 'background', '--bg02': 'surface', '--bg03': 'surface',
+        '--text01': 'text', '--text02': 'text', '--text03': 'text',
+        '--text04': 'accent', '--itemName': 'text', '--itemPrice': 'accent',
+        '--border01': 'border', '--border02': 'border', '--border03': 'border',
+        '--buttonYes': 'positive', '--buttonNo': 'negative',
+        '--buttonBgYes': 'positive', '--buttonBgNo': 'negative',
+        '--listItemOdd': 'surface', '--listItemEven': 'surface', '--listItemSelected': 'border'
+    };
+    Object.entries(properties).forEach(([property, key]) => {
+        if (values) style.setProperty(property, values[key]);
+        else style.removeProperty(property);
+    });
+    if (values) {
+        style.setProperty('--shop-background', values.background);
+        style.setProperty('--shop-font-scale', values.fontScale);
+        style.setProperty('--shop-radius', values.radius + 'px');
+        style.setProperty('--shop-gap', values.gap + 'px');
+        style.setProperty('--shop-positive-text', values.positiveText);
+        style.setProperty('--shop-negative-text', values.negativeText);
+        if (window.shopThemes.fonts[values.font]) style.setProperty('--main-font', window.shopThemes.fonts[values.font]);
+        else style.removeProperty('--main-font');
+    } else {
+        ['--shop-background', '--shop-font-scale', '--shop-radius', '--shop-gap', '--shop-positive-text', '--shop-negative-text', '--main-font']
+            .forEach(property => style.removeProperty(property));
+    }
+    const layout = values?.layout || window.shopThemes.layoutDefaults();
+    const numberProperties = {
+        searchHeight: '--shop-search-height', searchTextSize: '--shop-search-size',
+        itemHeight: '--shop-item-height', imageHeight: '--shop-image-height',
+        itemTextSize: '--shop-item-size', buttonHeight: '--shop-button-height',
+        buttonTextSize: '--shop-button-size', headerTextSize: '--shop-header-size',
+        scrollTextSize: '--shop-scroll-size', suggestionTextSize: '--shop-suggestion-size'
+    };
+    Object.entries(numberProperties).forEach(([key, property]) => {
+        if (!layout[key]) style.removeProperty(property);
+        else if (key.endsWith('TextSize')) style.setProperty(property, `calc(${layout[key]}px * var(--user-text-scale, 1))`);
+        else style.setProperty(property, layout[key] + 'px');
+    });
+    if (layout.imageWidth) style.setProperty('--shop-image-width', layout.imageWidth + '%');
+    else style.removeProperty('--shop-image-width');
+    const grid = layout.itemLayout === 'full' ? '1fr' : layout.itemWidth
+        ? `repeat(auto-fill, minmax(min(100%, ${layout.itemWidth}px), 1fr))` : '';
+    if (grid) style.setProperty('--shop-grid-columns', grid);
+    else style.removeProperty('--shop-grid-columns');
+    document.body.dataset.shopItems = layout.itemLayout;
+    document.body.dataset.shopImage = layout.imageMode || 'standard';
+    if (layout.imageFit && layout.imageFit !== 'preset') style.setProperty('--shop-image-fit', layout.imageFit);
+    else style.removeProperty('--shop-image-fit');
+    for (const [key, property] of [['searchFont', '--shop-search-font'], ['headerFont', '--shop-header-font'], ['scrollFont', '--shop-scroll-font']]) {
+        if (window.shopThemes.fonts[layout[key]]) style.setProperty(property, window.shopThemes.fonts[layout[key]]);
+        else style.removeProperty(property);
+    }
+    if (layout.scrollColor) style.setProperty('--shop-scroll-color', layout.scrollColor);
+    else style.removeProperty('--shop-scroll-color');
+    for (const [key, property] of [['userButtonColor', '--shop-user-bg'], ['userButtonTextColor', '--shop-user-text'],
+        ['loginBadgeColor', '--shop-badge-bg'], ['loginBadgeTextColor', '--shop-badge-text']]) {
+        if (layout[key]) style.setProperty(property, layout[key]);
+        else style.removeProperty(property);
+    }
+    for (const [key, property, flag] of [['inputColor', '--shop-input-color', 'shopInputColor'],
+        ['placeholderColor', '--shop-placeholder-color', 'shopPlaceholderColor']]) {
+        if (layout[key]) {
+            style.setProperty(property, layout[key]);
+            document.body.dataset[flag] = 'custom';
+        } else {
+            style.removeProperty(property);
+            delete document.body.dataset[flag];
+        }
     }
 }
 
@@ -173,7 +254,8 @@ function applyTheme(theme) {
         return;
     }
     const base = themeLink.dataset.themeBase || './css/themes/';
-    themeLink.setAttribute('href', `${base}${theme}.css?version=${new Date().getTime()}`);
+    const customPreset = window.shopThemes.presets[theme] && window.shopThemes.presets[theme].font;
+    themeLink.setAttribute('href', customPreset ? '' : `${base}${theme}.css?version=${new Date().getTime()}`);
     document.body.dataset.theme = theme;
 }
 

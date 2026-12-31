@@ -3,12 +3,19 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const path = require('node:path');
 const express = require('express');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const vm = require('node:vm');
 
 process.env.ACCESS_TOKEN_SECRET = 'qr-test-secret';
 
 const links = new Map();
 const visits = [];
 const stored = [];
+let uiConfig = { theme: 'forest-mist' };
+const uiConfigPath = require.resolve('../module/tools/uiConfigStore');
+require.cache[uiConfigPath] = { id: uiConfigPath, filename: uiConfigPath, loaded: true,
+    exports: { getConfig: () => ({ ...uiConfig }), setConfig: config => { uiConfig = config; return config; } } };
 const dbPath = require.resolve('../module/database/db');
 const update = (id, values) => Boolean(links.has(id) && Object.assign(links.get(id), values));
 require.cache[dbPath] = {
@@ -90,6 +97,96 @@ test('opening hours and days, including windows past midnight', () => {
     assert.throws(() => qrLogin.validateSettings({ ...settings, maxEntries: -1 }), /invalid_settings/);
 });
 
+test('QR entry title is configurable per language, escaped, authorized and audited', async t => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qr-title-test-'));
+    const audit = require('../module/tools/auditLog').createAuditLog(path.join(directory, 'audit.jsonl'));
+    const app = express();
+    app.set('views', path.join(__dirname, '../views'));
+    app.set('view engine', 'ejs');
+    app.use(express.json());
+    app.use((req, res, next) => {
+        req.session = { userid: 'manager', userclass: Number(req.get('x-class') || 50), lang: req.get('x-lang') };
+        next();
+    });
+    app.use(audit.middleware);
+    app.use('/q', createPublicRouter());
+    app.use('/manage/qr-login', createManageRouter());
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(async () => {
+        await new Promise(resolve => server.close(resolve));
+        await fs.rm(directory, { recursive: true, force: true });
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const get = (url, headers = {}) => fetch(base + url, { headers });
+    const post = (body, headers = {}) => fetch(base + '/manage/qr-login/page-title', {
+        method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...headers },
+        body: JSON.stringify(body)
+    });
+    assert.match(await (await get('/q')).text(), /הקיוסק של הפאב/);
+    assert.equal((await get('/manage/qr-login/page-title', { 'x-class': '100' })).status, 403);
+    assert.equal((await post({ he: 'test', en: 'test' }, { origin: 'https://other.invalid' })).status, 403);
+    for (const body of [{ he: 'x'.repeat(121), en: '' }, { he: null, en: '' }, { he: 'bad\nline', en: '' }]) {
+        assert.equal((await post(body)).status, 400);
+    }
+    const title = '<script>alert(1)</script>';
+    assert.equal((await post({ he: ` ${title} `, en: 'Hello pub' })).status, 200);
+    assert.deepEqual(await (await get('/manage/qr-login/page-title')).json(), { he: title, en: 'Hello pub' });
+    const hebrew = await (await get('/q')).text();
+    assert.match(hebrew, /<h1>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/h1>/);
+    assert.match(await (await get('/q', { 'x-lang': 'en' })).text(), /<h1>Hello pub<\/h1>/);
+    assert.equal(uiConfig.theme, 'forest-mist');
+    const entries = (await audit.list()).entries;
+    assert.ok(entries.some(entry => entry.action === '/manage/qr-login/page-title' && entry.status === 200));
+    assert.ok(!JSON.stringify(entries).includes(title));
+    assert.equal((await post({ he: '', en: '' })).status, 200);
+    assert.match(await (await get('/q')).text(), /הקיוסק של הפאב/);
+    assert.match(await (await get('/q', { 'x-lang': 'en' })).text(), /Pub kiosk/);
+});
+
+test('QR title editor loads before allowing edits and reports save failures', async () => {
+    const source = await fs.readFile(path.join(__dirname, '../public/js/manage-qr-login.js'), 'utf8');
+    const template = await fs.readFile(path.join(__dirname, '../views/manage.ejs'), 'utf8');
+    assert.match(template, /id="qrPageTitleFields" disabled/);
+    const form = {
+        elements: { he: { value: '' }, en: { value: '' } },
+        button: { disabled: false },
+        addEventListener(event, callback) { this.submit = callback; },
+        querySelector() { return this.button; }
+    };
+    const status = { textContent: '' };
+    const fields = { disabled: true };
+    let fail = true;
+    let posted;
+    const window = {};
+    const context = {
+        window, console: { error() {} },
+        byId: id => ({ qrPageTitleForm: form, qrPageTitleStatus: status, qrPageTitleFields: fields })[id],
+        api: async (route, body) => {
+            if (fail) throw new Error('unavailable');
+            if (body) { posted = body; return body; }
+            return { he: 'שלום', en: 'Hello' };
+        },
+        run: task => task(), loadList: async () => {}, loadOrders: async () => {}, loadLog: async () => {}
+    };
+    vm.runInNewContext(source.slice(source.indexOf("    const pageTitleForm ="), source.lastIndexOf('}());')), context);
+    await window.loadQrLogins();
+    assert.equal(fields.disabled, true);
+    assert.match(status.textContent, /לא ניתן/);
+    fail = false;
+    await window.loadQrLogins();
+    assert.equal(fields.disabled, false);
+    assert.equal(form.elements.he.value, 'שלום');
+    form.elements.he.value = 'כותרת חדשה';
+    await form.submit({ preventDefault() {} });
+    assert.equal(posted.he, 'כותרת חדשה');
+    assert.match(status.textContent, /נשמרה/);
+    fail = true;
+    await form.submit({ preventDefault() {} });
+    assert.match(status.textContent, /נכשלה/);
+    assert.equal(form.button.disabled, false);
+});
+
 test('new phones become client users only, under the manager\'s control', async t => {
     const app = express();
     const sessions = [];
@@ -141,7 +238,8 @@ test('new phones become client users only, under the manager\'s control', async 
 
     assert.deepEqual(await scan(code), [200, { redirect: '/app' }]);
     const visitor = sessions.at(-1);
-    assert.deepEqual(stored, [{ name: 'qr-1', userclass: 100 }]);
+    assert.deepEqual(stored, [{ name: 'public', userclass: 100 }]);
+    assert.equal(visitor.userid, 'public');
     assert.equal(await staffSession.isCurrent(visitor), true);
     assert.equal(await staffSession.isCurrent({ ...visitor, userclass: 0 }), false);
 

@@ -96,7 +96,9 @@ customer is registered; protected personal endpoints still require a session.
 ### QR code login
 
 A manager-created QR link opens a shared kiosk session (class 100, username
-`qr-<link id>`) without a password; it is not an account in the users table. A
+`public`) without a password; it is not an account in the users table, so that
+name cannot be typed into the login page. The link and visit IDs in the session
+tell QR visitors apart. A
 browser with a valid session keeps it, whatever its class. Links expire (at most
 365 days at a time) and can be paused, revoked, given a new code, limited by
 entry count, session length, weekdays and opening hours (system time zone; a
@@ -110,6 +112,12 @@ to 30 per address per 15 minutes. Each entry and blocked scan of a known code is
 stored with its time, IP address, device summary, user agent and the browser's
 device report (a fixed list of fields, length-limited and unverified); entries
 also keep last activity and order count and total.
+
+The manager can edit the QR entry page title in Hebrew and English on the QR
+management page. It applies to all links; an empty value uses the corresponding
+translated default. Titles are stored in the UI configuration and rendered as
+escaped text. `GET` and `POST /manage/qr-login/page-title` require manager
+access; the POST also requires same-origin JSON and is recorded by the audit middleware.
 
 Each order placed in a QR session is also copied to `<orders table>_qr_orders`
 with its visit, so the history survives archiving or deletion of the order; the
@@ -128,7 +136,26 @@ The saved poster design is JSON: library images are stored as paths under
 width in percent of the page. The centre image is limited to 28% of the code's
 width. Media renames and forced removals update saved designs.
 
+### Live client activity
+
+The management tab's connections section shows one foldable line per session
+that has an open event stream or made a request in the last two minutes: user,
+kiosk customer, IP, forwarded address, device, user agent, open pages, QR visit
+details and the last 30 actions. `GET /manage/status/live` (manager only)
+streams the list on every change and every 10 seconds, while the section's page
+is open. The data is held in memory only, is lost on restart and is separate
+from the audit log: it includes reads such as customer searches, but no search
+or message text, queries or request bodies beyond customer, product and quantity
+numbers. Actions handled entirely in the browser are not visible.
+
 ## 3. Main user flows
+
+The kiosk order review is modal: while preparing, reviewing or submitting an
+order, the shop is blocked and duplicate clicks cannot submit again. If a
+submission's outcome is unknown, the review stays locked and asks the customer
+to contact staff rather than retry. Shop Design allows managers to configure
+the Hebrew and English name prompts and empty-order message globally; blank
+values use the translated defaults. Sizing and typography are saved per theme.
 
 ### Staff login
 

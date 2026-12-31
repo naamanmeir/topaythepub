@@ -41,7 +41,7 @@ test('management tab contains foldable store and technical sections and loads st
     assert.match(panel, /<details class="staff-section">\s*<summary>מצב ומידע מערכת<\/summary>/);
     assert.ok(panel.indexOf('id="connectedTerminals"') < panel.indexOf('id="clientMetrics"'));
     assert.ok(panel.indexOf('id="connectedTerminals"') < panel.indexOf('id="systemMetrics"'));
-    assert.match(panel, /id="currentApps"/);
+    assert.match(panel, /id="liveClients"/);
     assert.match(panel, /id="usageMetrics"/);
 
     const messages = template.split('id="messages">')[1].split('<!-- clients -->')[0];

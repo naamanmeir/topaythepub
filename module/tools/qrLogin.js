@@ -2,6 +2,8 @@ const crypto = require('node:crypto');
 const systemTime = require('./systemTime');
 const mediaLibrary = require('./mediaLibrary');
 
+// Every QR visitor signs in under this name. It is not a password account.
+const USERNAME = 'public';
 const CODE_BYTES = 8;
 const MAX_HOURS = 24 * 365;
 const MAX_IMAGE_LENGTH = 700 * 1024;
@@ -148,6 +150,6 @@ function clientDetails(report, headers) {
 
 module.exports = {
     clientDetails,
-    MAX_HOURS, deriveCode, isCode, hashCode, createNonce, validHours, validateDesign,
+    USERNAME, MAX_HOURS, deriveCode, isCode, hashCode, createNonce, validHours, validateDesign,
     isOpen, linkState, validateSettings, deviceName
 };

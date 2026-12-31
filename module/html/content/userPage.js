@@ -7,15 +7,25 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
             <div class="userInfoChip"><span>${messageUi.userPageName}</span><b>${esc(userInfo.name)}</b></div>
             <div class="userInfoChip"><span>${messageUi.userPageAccount}</span><b>${esc(userInfo.account)}</b></div>
             <div class="userInfoChip"><span>${messageUi.userPageId}</span><b>${esc(userInfo.id)}</b></div>
+            <div id="userRgbPicker" data-title="${esc(messageUi.userPageColor)}"
+                data-save="${esc(messageUi.userPageColorSave)}" data-default="${esc(messageUi.userPageColorDefault)}"
+                data-saved="${esc(messageUi.userPageColorSaved)}" data-error="${esc(messageUi.userPageColorError)}"></div>
             </div>
-            <div class="userInfoChangeNickDiv">
+            <div class="userInfoActions">
+            <details class="userInfoPop nickPop" name="accountEdit">
+            <summary>${messageUi.userPageNickButtonYes}</summary>
+            <div class="userInfoPopPanel userInfoChangeNickDiv">
             <div class="userInfoNickRow">
             <label class="userInfoText" for="userInfoChangeNickText">${messageUi.userPageNick}</label>
             <input type="text" id="userInfoChangeNickText" class="userInfoChangeNickText" value="${esc(userInfo.nick)}" maxlength="30" autocomplete="off">
             <button class="userInfoChangeNickButton" id="userInfoChangeNickButton">${messageUi.userPageNickButtonYes}</button>
             </div>
-            </div>`
-        html += `<form id="userSpotifyForm" class="userInfoNickRow">
+            </div>
+            </details>`
+        html += `<details class="userInfoPop playlistPop" name="accountEdit">
+            <summary>${esc(messageUi.userPageSpotify)}</summary>
+            <div class="userInfoPopPanel">
+            <form id="userSpotifyForm" class="userInfoNickRow">
             <label for="userSpotifyInput">${esc(messageUi.userPageSpotify)}</label>
             <input id="userSpotifyInput" class="userInfoChangeNickText" type="text" maxlength="500" autocomplete="off" placeholder="${esc(messageUi.userPageSpotify)}" dir="ltr" disabled>
             <select id="userSpotifyPreference" aria-label="${esc(messageUi.userPageSpotifyPreference)}" disabled>
@@ -31,9 +41,9 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
                 data-owner="${esc(messageUi.userPageSpotifyOwnerMismatch)}"
                 data-load-error="${esc(messageUi.userPageSpotifyLoadError)}"
                 data-error="${esc(messageUi.userPageSpotifyError)}"></p>
-            <div id="userRgbPicker" data-title="${esc(messageUi.userPageColor)}"
-                data-save="${esc(messageUi.userPageColorSave)}" data-default="${esc(messageUi.userPageColorDefault)}"
-                data-saved="${esc(messageUi.userPageColorSaved)}" data-error="${esc(messageUi.userPageColorError)}"></div>
+            </div>
+            </details>
+            </div>
             `;
         html += `<div id="userInfoTableDiv" class="userInfoTableDiv">
             <table id="userInfoTable" class="userInfoTable"><tbody>`

@@ -55,14 +55,14 @@
     right: auto;
     inset-inline-start: 8px;
     z-index: 2;
-    min-width: 48px;
-    min-height: 48px;
+    min-width: 54px;
+    min-height: 54px;
     padding: 8px;
     border: 2px solid #fff;
     background: #174c3b;
     color: #fff;
     box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
-    font-size: 1.3rem;
+    font-size: 1.6rem;
     line-height: 1;
     pointer-events: auto;
     cursor: pointer;
@@ -70,7 +70,7 @@
 .personal-page #productsDiv .item.has-count:not(.has-image) itemName,
 .personal-page #productsDiv .item.has-count:not(.has-image) itemPrice {
     max-width: 100%;
-    padding-inline-start: 56px;
+    padding-inline-start: 62px;
 }
 .personal-page #productsDiv .itemCount:focus-visible { outline: 3px solid var(--text04); outline-offset: 2px; }
 .personal-page .personal-cart-total { order: 4; color: var(--text01); text-align: center; font-weight: 700; }

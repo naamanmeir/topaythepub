@@ -4,6 +4,10 @@ const path = require('path');
 const configPath = path.join(__dirname, '../../config/ui-config.json');
 const defaults = {
     theme: 'default',
+    themeOverrides: {},
+    qrLoginTitleHe: '',
+    qrLoginTitleEn: '',
+    shopText: {},
     backgroundMode: 'none',
     backgroundImage: '',
     backgroundImageOpacity: 0.08,

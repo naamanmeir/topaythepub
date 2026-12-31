@@ -9,7 +9,13 @@ function openMessageWindow(message, className, options) {
     messageWindow = windowElement;
     windowElement.className = 'messageWindow';
     windowElement.setAttribute('role', 'alert');
-    const text = document.createElement('p');
+    const text = document.createElement(options.card ? 'div' : 'p');
+    if (options.card) {
+        windowElement.classList.add('card');
+        const openedAt = Date.now();
+        // The second tap of a double tap must not dismiss the card it just opened.
+        windowElement.onclick = () => { if (Date.now() - openedAt > 500) closeMessageWindow(); };
+    }
     text.className = className || '';
     if (options.text) {
         text.textContent = message;
@@ -62,7 +68,7 @@ function openMessageWindow(message, className, options) {
         close.focus();
     } else {
         document.body.appendChild(windowElement);
-        messageCloseTimer = setTimeout(closeMessageWindow, 3000);
+        messageCloseTimer = setTimeout(closeMessageWindow, options.duration || 3000);
     }
 }
 

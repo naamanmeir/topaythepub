@@ -205,7 +205,7 @@
             "inputPlaceholder": "Click here to enter username",
             "inputPlaceholderFocus": "Write username",
             "logged": "🙌Connected🙋",
-            "notExist": "؟Name👨‍💻Not🧑‍🔧Known؟",
+            "notExist": "🍻 Almost! We couldn't find that name\nType part of your name again and pick it from the list",
             "enterName": "👇🏼Choose from list👇🏼",
             "notUsed": "👇👇",
             "orderResponse1": "Registration of",
@@ -223,7 +223,7 @@
             "orderDeleteFailed": "😵 The registration was not deleted, please tell the staff",
             "orderAbortButton": "Canceled⌛️Creating🔌Registration🗑AndFromStart",
             "noOrderToAbortButton": "🤦‍♂️ 🤷‍♀️ 🤷 🤷‍♂️",
-            "clientAutoLogout": "💤 Disconnected due to lack of use 💤",
+            "clientAutoLogout": "Disconnected due to lack of use",
             "clientChangeNickExist": "Nickname taken👾Find something else",
             "clientChangeNickOk": "Nickname changed you are now called : "
         }
@@ -232,7 +232,9 @@
         {
             "orderQuantity": "Error calculating order quantity",
             "orderNoLoggedUSer": "Please enter username",
-            "orderNoOrderData": "Please choose products"
+            "orderNoOrderData": "Please choose products",
+            "orderPrepareFailed": "Unable to open the order confirmation. Please try again.",
+            "orderSubmitUncertain": "We could not confirm whether the order was placed. Ask staff before trying again."
         }
     ]
 }

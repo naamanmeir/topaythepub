@@ -317,8 +317,10 @@ routerClient.post('/placeOrder/', async function(req, res) {
         let userId = req.body.userId;
         let orderInfo = '';
         var orderPriceSum = 0;
+        const items = [];
         for (i = 0; i < orderData.length; i++) {
             let itemData = await db.dbGetProductDetailsById(orderData[i][0]);
+            items.push({ name: itemData[0].itemname, quantity: orderData[i][1] });
             orderInfo += (itemData[0].itemname + " - " + orderData[i][1] + ", ");
             orderPriceSum += (itemData[0].price * orderData[i][1]);
         };
@@ -346,22 +348,10 @@ routerClient.post('/placeOrder/', async function(req, res) {
             console.error('Unable to trigger order interactions');
         }
         const messages = getMessages(req);
-        let orderResponse = `
-        ${messages.client[0].orderResponse1}
-        <br>
-        ${orderInfo}
-        <br>
-        ${messages.client[0].orderResponse2}
-        ${orderPriceSum}
-        ${messages.client[0].orderResponse3}
-        <br>
-        ${messages.client[0].orderResponse4}
-        ${loggedUserDetails[0].name}
-        <br>
-        ${messages.client[0].orderResponse5}
-        `;
-        orderResponse = JSON.stringify(orderResponse);
-        res.send(orderResponse);
+        const orderResponse = require('../module/html/content/orderComplete').buildHtml(
+            messages.client[0], messages.ui[0],
+            { name: loggedUserDetails[0].name, items, total: orderPriceSum });
+        res.send(JSON.stringify(orderResponse));
         return;
     } catch (err) {
         console.error("Error in placeOrder:", err);

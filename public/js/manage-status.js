@@ -65,7 +65,7 @@ function currentTime(value) {
 async function loadCurrentStatus() {
     const button = document.getElementById('currentRefresh');
     const status = document.getElementById('currentStatus');
-    if (button.disabled) return;
+    if (!button || button.disabled) return;
     button.disabled = true;
     status.textContent = 'טוען פעילות נוכחית...';
     try {
@@ -169,6 +169,7 @@ async function connectedTerminalsStatus() {
 function setManageStatusActive(active, showDetails = true) {
     if (terminalsTimer !== null) clearInterval(terminalsTimer);
     terminalsTimer = null;
+    globalThis.setLiveClientsActive?.(active && showDetails);
     if (active) {
         connectedTerminalsStatus();
         if (showDetails) loadCurrentStatus();
@@ -223,4 +224,4 @@ async function loadSystemStatus() {
 
 document.getElementById('usageRefresh').addEventListener('click', loadUsageStatus);
 document.getElementById('systemRefresh').addEventListener('click', loadSystemStatus);
-document.getElementById('currentRefresh').addEventListener('click', loadCurrentStatus);
+document.getElementById('currentRefresh')?.addEventListener('click', loadCurrentStatus);

@@ -22,7 +22,7 @@ test('registration intro displays only the configured language as text', () => {
         personalConfig: { ...defaults, appearance: {}, scroll: {} },
         language: 'he', appearanceSignature: '',
         document: { body: { classList: { toggle() {} }, style: { setProperty() {}, removeProperty() {} } } },
-        applyTheme() {}, applyBackgroundMode() {}, applyUiConfig() {},
+        applyTheme() {}, applyBackgroundMode() {}, applyUiConfig() {}, applyThemeSettings() {},
         $: id => elements[id]
     };
     vm.runInNewContext(script.slice(script.indexOf('function applyPersonalConfig()'), script.indexOf('async function loadPersonalMessages(')), context);

@@ -6,7 +6,7 @@ const vm = require('node:vm');
 test('touch picker loads a color, saves a palette choice and resets to default', async () => {
     function element(tag = 'div') {
         return {
-            tag, children: [], style: {}, handlers: {}, value: '', textContent: '', hidden: false,
+            tag, children: [], style: { setProperty(name, value) { this[name] = value; } }, handlers: {}, value: '', textContent: '', hidden: false,
             append(...items) { this.children.push(...items); },
             prepend(...items) { this.children.unshift(...items); },
             replaceChildren(...items) { this.children = items; },

@@ -10,6 +10,7 @@ const formidable = require('formidable');
 const { stringify } = require("csv-stringify");
 const clientEvents = require('./router_client_events');
 const uiConfigStore = require('../module/tools/uiConfigStore');
+const shopThemes = require('../public/js/theme-presets');
 const botConfigStore = require('../module/tools/botConfigStore');
 const botErrors = require('../module/tools/botErrors');
 const botFacts = require('../module/tools/facts');
@@ -308,6 +309,25 @@ routerManage.get('/ui-config', (req, res) => {
     res.json(uiConfigStore.getConfig());
 });
 
+const shopTextKeys = ['placeholderHe', 'placeholderFocusHe', 'emptyOrderHe', 'unknownNameHe',
+    'placeholderEn', 'placeholderFocusEn', 'emptyOrderEn', 'unknownNameEn'];
+routerManage.get('/shop-text', (req, res) => {
+    const text = uiConfigStore.getConfig().shopText || {};
+    res.set('Cache-Control', 'no-store').json(Object.fromEntries(shopTextKeys.map(key => [key, text[key] || ''])));
+});
+routerManage.post('/shop-text', writeGuard, (req, res) => {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) ||
+        Object.keys(req.body).length !== shopTextKeys.length ||
+        shopTextKeys.some(key => typeof req.body[key] !== 'string' || req.body[key].length > 160 ||
+            /[\u0000-\u001f\u007f]/.test(req.body[key]))) {
+        return res.status(400).json({ error: 'Invalid shop text' });
+    }
+    const shopText = Object.fromEntries(shopTextKeys.map(key => [key, req.body[key].trim()]));
+    uiConfigStore.setConfig({ ...uiConfigStore.getConfig(), shopText });
+    clientEvents.sendEvents('uiConfig');
+    res.json(shopText);
+});
+
 routerManage.get('/background-images', async (req, res) => {
     try {
         const images = listBackgroundImages(imgDir).sort();
@@ -328,14 +348,36 @@ routerManage.get('/background-folders', (req, res) => {
 });
 
 routerManage.post('/ui-config', (req, res) => {
+    if (Object.hasOwn(req.body || {}, 'shopText')) {
+        return res.status(400).json({ error: 'Use shop text settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'qrLoginTitleHe') || Object.hasOwn(req.body || {}, 'qrLoginTitleEn')) {
+        return res.status(400).json({ error: 'QR page titles must be changed in QR settings' });
+    }
     if (Object.hasOwn(req.body || {}, 'forumAutoCloseSeconds')) {
         return res.status(400).json({ error: 'Forum settings must be changed in the admin panel' });
     }
+    if (Object.hasOwn(req.body || {}, 'themeOverrides')) {
+        return res.status(400).json({ error: 'Use themeEdit to change theme settings' });
+    }
     const current = uiConfigStore.getConfig();
+    const { themeEdit, ...updates } = req.body || {};
+    if (themeEdit !== undefined && (!themeEdit || typeof themeEdit !== 'object' ||
+        !Object.hasOwn(shopThemes.presets, themeEdit.theme) ||
+        (themeEdit.values !== null && !shopThemes.validEdit(themeEdit.values)) ||
+        Object.keys(themeEdit).some(key => !['theme', 'values'].includes(key)))) {
+        return res.status(400).json({ error: 'Invalid theme settings' });
+    }
     const next = {
         ...current,
-        ...req.body
+        ...updates
     };
+    if (themeEdit !== undefined) {
+        const overrides = { ...current.themeOverrides };
+        if (themeEdit.values === null) delete overrides[themeEdit.theme];
+        else overrides[themeEdit.theme] = themeEdit.values;
+        next.themeOverrides = overrides;
+    }
     const saved = uiConfigStore.setConfig(next);
     clientEvents.sendEvents("uiConfig");
     res.json(saved);

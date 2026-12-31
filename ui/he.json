@@ -203,9 +203,9 @@
     "client": [
         {
             "inputPlaceholder": "לחצו כאן כדי להתחיל",
-            "inputPlaceholderFocus": "כיתבו שם משתמש",
+            "inputPlaceholderFocus": "הכניסו שם ",
             "logged": "🙌מחובר🙋",
-            "notExist": "؟שם👨‍💻לא🧑‍🔧ידוע؟",
+            "notExist": "🍻 כמעט! לא מצאנו את השם הזה\nהקלידו שוב חלק מהשם שלכם ובחרו מהרשימה",
             "enterName": "👇🏼לבחור מהרשימה👇🏼",
             "notUsed": "👇👇",
             "orderResponse1": "רישום של",
@@ -223,7 +223,7 @@
             "orderDeleteFailed": "😵 הרישום לא נמחק, ספרו לצוות",
             "orderAbortButton": "בוטל⌛️יצירת🔌רישום🗑ומהתחלה",
             "noOrderToAbortButton": "🤦‍♂️ 🤷‍♀️ 🤷 🤷‍♂️",
-            "clientAutoLogout": "💤 התנתק עקב חוסר שימוש 💤",
+            "clientAutoLogout": "התנתק עקב חוסר שימוש",
             "clientChangeNickExist": "הכינוי תפוס👾תמצאו משהו אחר",
             "clientChangeNickOk": "הכינוי הוחלף קוראים לכם עכשיו : "
         }
@@ -232,7 +232,9 @@
         {
             "orderQuantity": "שגיאה בחישוב כמות הזמנה",
             "orderNoLoggedUSer": "נא להכניס שם משתמש",
-            "orderNoOrderData": "נא לבחור מוצרים"
+            "orderNoOrderData": "נא לבחור מוצרים",
+            "orderPrepareFailed": "לא ניתן להציג את אישור הרישום. נסו שוב.",
+            "orderSubmitUncertain": "לא ניתן לוודא אם הרישום בוצע. פנו לצוות לפני ניסיון נוסף."
         }
     ]
 }

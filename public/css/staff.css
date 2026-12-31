@@ -371,6 +371,12 @@ body.staff-panel {
 .currentActivityGrid h3 { margin: 0 0 8px; color: #52665a; font-size: 0.95rem; }
 .currentActivityList { margin: 0; padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
 .currentActivityList li + li { margin-top: 6px; }
+.liveClient { margin-bottom: 6px; padding: 8px 12px; border: 1px solid #dfe8e1; background: #f9fbf9; overflow-wrap: anywhere; }
+.liveClient > summary { cursor: pointer; }
+.liveFacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
+.liveFacts dt { font-weight: bold; }
+.liveFacts dd { margin: 0; }
+.liveActions { max-height: 260px; overflow: auto; }
 
 .broadcastForm { display: grid; gap: 10px; max-width: 640px; }
 .broadcastForm textarea { width: 100%; box-sizing: border-box; min-height: 6rem; resize: vertical; font: inherit; }

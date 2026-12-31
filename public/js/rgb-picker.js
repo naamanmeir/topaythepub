@@ -58,6 +58,7 @@
             }).join('');
             preview.style.backgroundColor = color;
             preview.textContent = color.toUpperCase();
+            toggle.style.setProperty('--swatch', color);
             return color;
         }
         function enabled(value) {

@@ -212,3 +212,4 @@ function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
 
 module.exports = createAuditLog();
 module.exports.createAuditLog = createAuditLog;
+module.exports.actionPath = actionPath;

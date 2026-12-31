@@ -210,6 +210,10 @@ test('personal appearance follows the configured theme and only serves selected 
     shopConfig = {
         theme: 'dark-night', backgroundMode: 'static', backgroundImage: 'img/library/zz-personal-a.png',
         backgroundImageOpacity: 0.4, backgroundPattern: 'dots', backgroundRandomEnabled: true,
+        themeOverrides: {
+            'dark-night': require('../public/js/theme-presets').defaults('dark-night'),
+            candy: require('../public/js/theme-presets').defaults('candy')
+        },
         backgroundRandomIntervalMin: 5, backgroundRandomPool: [
             'img/library/zz-personal-b.png', 'img/qrCode/17165331468788eaaa9c02fd04e21.png', 'img/missing.png'
         ]
@@ -218,6 +222,8 @@ test('personal appearance follows the configured theme and only serves selected 
     try {
         const appearance = (await (await fetch(base + '/personal/api/config')).json()).appearance;
         assert.equal(appearance.theme, 'dark-night');
+        assert.deepEqual(appearance.themeOverrides, { 'dark-night': shopConfig.themeOverrides['dark-night'] });
+        assert.equal((await fetch(base + '/personal/shared/theme-presets.js')).status, 200);
         assert.equal(appearance.backgroundMode, 'static');
         assert.match(appearance.backgroundImage, /^personal\/background\/current\/[a-f0-9]{16}$/);
         assert.equal(appearance.backgroundImageOpacity, 0.4);

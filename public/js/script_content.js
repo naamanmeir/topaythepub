@@ -17,6 +17,7 @@ const userIndic = document.getElementById("userIndic");
 let userWindow;
 let deleteOrderWindow;
 let orderConfirmWindow;
+let orderBusy = false;
 let userPageButton = document.getElementById("userPageButton");
 
 //-----------------FUNCTIONAL GLOBALS-----------------//
@@ -27,6 +28,12 @@ let autoLogoutTimer;
 
 searchBox1.placeholder = (messageClient.inputPlaceholder);
 searchBox1.setAttribute('aria-label', messageClient.inputPlaceholder);
+
+function updateSearchPlaceholder() {
+    searchBox1.placeholder = document.activeElement === searchBox1
+        ? messageClient.inputPlaceholderFocus : messageClient.inputPlaceholder;
+    searchBox1.setAttribute('aria-label', messageClient.inputPlaceholder);
+}
 
 function keyboardFocusMain(){
     if(document.getElementById("postInput") == null){
@@ -44,7 +51,9 @@ keyboardFocusMain();
 
 searchBox1.addEventListener('focus', function () {
     // console.log("focus");
+    clearFieldHint();
     monitorSwitch(1);
+    bumpIndicHint(1.15);
     searchBox1.placeholder = (messageClient.inputPlaceholderFocus);
     if (searchBox1.value.length > 0) { searchBox1.placeholder = (""); };
     if (searchBox1.value.length < 1) { searchBox1.placeholder = (messageClient.inputPlaceholderFocus); };
@@ -74,6 +83,7 @@ searchBox1.addEventListener('blur', function () {
 });
 searchBox1.addEventListener('input', function () {
     monitorSwitch(1);
+    bumpIndicHint(1.07);
     let input = searchBox1.value;
     input = inputSanitize(input);
     searchBox1.value = input;
@@ -100,7 +110,7 @@ divFullPage.addEventListener('click',function (){
 //-------------------------AT LOAD CONTENT WINDOW-------------------------//
 function loadUtiliti() {    
     userIndicMessage(messageClient.notUsed);
-    userPageButton.innerHTML = messageUi.userPageLable;
+    userPageButton.textContent = stripEmoji(messageUi.userPageLable);
     buttonOrder.innerHTML = messageUi.buttonOrder;
     buttonCancel.innerHTML = messageUi.buttonCancel;
     buttonsMain.className = ("buttons");
@@ -135,10 +145,19 @@ function parseNameSearchResponse(data) {
     if (!data.errorLog && !data.errorClient) { autoComplete(data); return; }
     if (data.errorLog) { console.error(data.errorLog); return; }
     if (data.errorClient) {
-        userIndicMessage(data.errorClient);
+        // The only client error from a name search is "not found".
+        userIndicMessage(messageClient.notUsed);
+        showNameHint(messageClient.notExist || data.errorClient);
         clearAutoComplete(autoCompleteDiv);
         return;
     }
+};
+function showNameHint(message) {
+    const hint = document.createElement('p');
+    hint.id = 'nameHint';
+    hint.setAttribute('role', 'status');
+    hint.textContent = message;
+    document.getElementById('searchBoxDiv').append(hint);
 };
 function searchBoxClear() {
     clearAutoComplete(document.getElementById("autoComplete"));
@@ -239,26 +258,73 @@ function userLoggedOut(data){
 };
 
 function userIndicLogged() {
-    let par = document.createElement("p");
-    par.innerText = currentUserLogged.message;
-    userIndic.innerHTML = "";
-    userIndic.append(par);    
+    showIndicHint(currentUserLogged.message, 'logged');
     monitorSwitch(1);
     setTimeout(()=>{
         monitorSwitch(0)},2500);
 };
 function userIndicMessage(message) {
+    showIndicHint(message, message === messageClient.notUsed ? 'point' :
+        message === messageClient.enterName ? 'choose' : '');
+};
+function stripEmoji(text) {
+    return String(text ?? '').replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200D\uFE0F]/gu, '').trim();
+};
+// The hint pill above the name field; its icons are drawn in CSS, replacing the text's emojis.
+function showIndicHint(message, state) {
+    document.getElementById('nameHint')?.remove();
+    const text = stripEmoji(message)
+        || (state === 'point' ? String(messageClient.inputPlaceholderFocus ?? '').trim() : '');
+    const className = `indicHint ${state}`;
+    const shown = userIndic.firstElementChild;
+    // Rebuilding an identical hint on every keystroke would restart its animation.
+    if (shown?.className === className && shown.innerText === text) return;
     let par = document.createElement("p");
-    par.innerText = message;
+    par.className = className;
+    par.innerText = text;
     userIndic.innerHTML = "";
     userIndic.append(par);
+};
+// Order errors point at what is missing instead of covering the page: the name field or the products.
+let fieldHintTimer;
+function showFieldHint(message, field) {
+    clearFieldHint();
+    void contentDiv.offsetWidth; // restart the animations on a repeated press
+    if (field === 'name') {
+        showIndicHint(message, 'error');
+        monitorSwitch(1);
+    } else {
+        const hint = document.createElement('p');
+        hint.id = 'itemsHint';
+        hint.className = 'indicHint error';
+        hint.setAttribute('role', 'alert');
+        hint.textContent = message;
+        document.getElementById('productsDiv').before(hint);
+    }
+    contentDiv.classList.add(field === 'name' ? 'needName' : 'needItems');
+    fieldHintTimer = setTimeout(() => {
+        clearFieldHint();
+        if (field === 'name') monitorSwitch(0);
+    }, 3500);
+};
+function clearFieldHint() {
+    clearTimeout(fieldHintTimer);
+    document.getElementById('itemsHint')?.remove();
+    contentDiv.classList.remove('needName', 'needItems');
+    if (userIndic.firstElementChild?.className === 'indicHint error') userIndicMessage(messageClient.notUsed);
+};
+function bumpIndicHint(scale) {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    userIndic.firstElementChild?.animate?.([{ scale: 1 }, { scale }, { scale: 1 }], { duration: 250, easing: 'ease-out' });
 };
 
 //---------------------- ORDER MANGE FUNCTIONS ----------------------//
 
 function addItem(item) {
+    if (orderBusy) return;
     if(orderData[item]==99){return;};
     window.pubSound?.play('interaction');
+    if (document.getElementById('itemsHint')) clearFieldHint();
     orderData[item] = (orderData[item] || 0) + 1;
     const count = document.getElementById(`itemCount${item}`)
     if (count.innerText < (parseInt(1) )) {
@@ -272,69 +338,104 @@ function addItem(item) {
 function orderManage(data) {
     if (data === "abort") {  return; }
     if (data === "placeOrder") {
-        if (orderData.length == 0) {  return; }
-        orderData = JSON.stringify({ "order": orderData, "userId": parseInt(currentUserLogged.id) });
-        // console.log("request order confirm:");
-        // console.log(orderData);
-        requestOrderPage(orderData)
+        const order = JSON.stringify({ "order": orderData, "userId": parseInt(currentUserLogged.id) });
+        requestOrderPage(order);
         return;
     }
 };
-function requestOrderPage(order) {
-    // console.log("request order page for order: " + order);
-    postRequest('./client/requestOrderPage/', window.parent.openOrderConfirm, order);
-    return;
-};
-function openOrderConfirm(content) {    
-    orderDataReturn = content.orderData;
-    orderDataReturn = JSON.stringify(orderDataReturn);
-    totalSumReturn = content.totalSum;
-    content = content.html;
-    if (document.getElementById("orderConfirmPage")) { document.getElementById("orderConfirmPage").remove; };
-    orderConfirmWindow = null;
-    orderConfirmWindow = document.createElement('div');
-    orderConfirmWindow.className = ("window");    
-    orderConfirmWindow.innerHTML = (content);
-    divContent.appendChild(orderConfirmWindow);
-    let closeButton = document.getElementById("orderConfirmCloseButton");    
-    let orderConfirmButtonNo = document.getElementById("orderConfirmButtonNo");
-    let orderConfirmButtonYes = document.getElementById("orderConfirmButtonYes");
+async function requestOrderPage(order) {
+    orderBusy = true;
+    buttonOrder.disabled = true;
+    divFullPage.inert = true;
+    try {
+        const response = await fetch('./client/requestOrderPage/', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: order
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const content = await response.json();
+        if (content.errorClient) {
+            finishOrderReview();
+            showOrderNotice(content.errorClient);
+            return;
+        }
+        if (typeof content.html !== 'string' || JSON.stringify(content.orderData) !== order) {
+            throw new Error('Invalid order confirmation');
+        }
+        openOrderConfirm(content, order);
+    } catch (error) {
+        console.error('Unable to prepare order:', error);
+        finishOrderReview();
+        showOrderNotice(messageError.orderPrepareFailed);
+    }
+}
+// A centered overlay, so order warnings never sit on top of the name field.
+function showOrderNotice(message, icon = 'warning') {
+    openMessageWindow(message, 'orderNotice ' + icon, { text: true, card: true, duration: 3500 });
+}
+function finishOrderReview() {
+    if (orderConfirmWindow) {
+        orderConfirmWindow.close();
+        orderConfirmWindow.remove();
+        orderConfirmWindow = null;
+    }
+    orderBusy = false;
+    buttonOrder.disabled = false;
+    divFullPage.inert = false;
+    resetAutoLogout();
+}
+function openOrderConfirm(content, order) {
+    orderConfirmWindow = document.createElement('dialog');
+    orderConfirmWindow.className = 'window order-confirm-dialog';
+    orderConfirmWindow.setAttribute('aria-label', messageUi.orderConfirmTitle);
+    orderConfirmWindow.innerHTML = content.html;
+    document.body.appendChild(orderConfirmWindow);
+    const closeButton = orderConfirmWindow.querySelector('#orderConfirmCloseButton');
+    const orderConfirmButtonNo = orderConfirmWindow.querySelector('#orderConfirmButtonNo');
+    const orderConfirmButtonYes = orderConfirmWindow.querySelector('#orderConfirmButtonYes');
     orderConfirmButtonNo.className = ("windowButton no");
     orderConfirmButtonYes.className = ("windowButton yes");
+    orderConfirmWindow.addEventListener('cancel', event => event.preventDefault());
     getRequest('./client/windowIsOpen/',null,null);
-    closeButton.addEventListener('click', function () {
+    let submitting = false;
+    const cancel = () => {
+        if (submitting) return;
         orderClear();
         clearCounts();
-        closeWindows();        
-    });
-    window.addEventListener('popstate', function() {
+        finishOrderReview();
+        getRequest('./client/windowIsClose/', null, null);
+    };
+    closeButton.addEventListener('click', cancel);
+    orderConfirmButtonNo.addEventListener('click', cancel);
+    orderConfirmButtonYes.addEventListener('click', async () => {
+        submitting = true;
+        orderConfirmButtonYes.disabled = true;
+        orderConfirmButtonNo.disabled = true;
+        closeButton.disabled = true;
+        let result;
+        try {
+            const response = await fetch('./client/placeOrder/', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: order
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            result = await response.json();
+            if (typeof result !== 'string') throw new Error('Invalid order response');
+        } catch (error) {
+            console.error('Order outcome is uncertain:', error);
+            const notice = document.createElement('p');
+            notice.setAttribute('role', 'alert');
+            notice.textContent = messageError.orderSubmitUncertain;
+            orderConfirmWindow.appendChild(notice);
+            return;
+        }
+        finishOrderReview();
         orderClear();
         clearCounts();
-        closeWindows();
-      });
-    orderConfirmButtonNo.addEventListener('click', function () {
-        orderClear();
-        clearCounts();
-        closeWindows();
-    });
-    orderConfirmButtonYes.addEventListener('click', function () {
-        if (!validateOrder(orderDataReturn)) {  return; }
-        orderConfirmWindow.remove();
-        placeOrder(orderDataReturn);        
-    });
-    return;
-};
-function validateOrder(orderDataReturn) {
-    return (orderDataReturn === orderData);
-};
-function placeOrder(orderDataReturn) {
-    // console.log("place order : " + orderDataReturn);
-    postRequest('./client/placeOrder/', window.parent.orderComplete, orderDataReturn);
-    orderClear();
-    clearCounts();
-    closeWindows();
-    return;
-};
+        getRequest('./client/windowIsClose/', null, null);
+        orderComplete(result);
+    }, { once: true });
+    orderConfirmWindow.showModal();
+    orderConfirmButtonNo.focus();
+}
 function orderClear() {
     orderData = null;
     orderData = {};
@@ -350,7 +451,7 @@ function clearCounts() {
 };
 function orderComplete(content) {
     window.pubSound?.play('order');
-    openMessageWindow(content);
+    openMessageWindow(content, '', { card: true, duration: 6000 });
     userLogout();
     return;
 };
@@ -535,20 +636,22 @@ function openDeleteOrderResults(content){
     return requestUserPage(currentUserLogged.id);
 };
 function buttonOrderClick() {
+    if (orderBusy) return;
     if (!currentUserLogged || currentUserLogged == null || currentUserLogged.userId == '') {
         // console.log("no user logged");
-        openMessageWindow(messageError.orderNoLoggedUSer,"green bottom")
+        showFieldHint(messageError.orderNoLoggedUSer, 'name');
         return;
     }
     if (!orderData || orderData == null || (Object.keys(orderData).length) <= 0) {
         // console.log("order data is empty");        
-        openMessageWindow(messageError.orderNoOrderData,"green bottom")
+        showFieldHint(messageError.orderNoOrderData, 'items');
         return;
     };
 
     orderManage("placeOrder");
 };
 function buttonCancelClick() {
+    if (orderBusy) return;
     if (Object.keys(orderData).length == 0) { 
         // openMessageWindow(messageClient.noOrderToAbortButton);
         return;
@@ -562,10 +665,14 @@ function buttonCancelClick() {
 //---------------------- LOGIN INTERACTIONS ----------------------//
 
 function autoLogout(){
+    if (orderBusy) {
+        resetAutoLogout();
+        return;
+    }
     const keepBoardOpen = isMessageBoardOpen();
     // console.log("autoLogout");    
     if(currentUserLogged!=null){
-        openMessageWindow(messageClient.clientAutoLogout);
+        showOrderNotice(messageClient.clientAutoLogout, 'sleep');
         let id = JSON.stringify({"id": currentUserLogged.id});
         postRequest('./client/userAutoLogout/', window.parent.userLoggedOut, id);        
         userLogout();
@@ -601,7 +708,7 @@ function generateRandomColor() {
 //---------------------- UI ELEMENTS ----------------------//
 
 function monitorSwitch(fnc){    
-    let fade = 1;
+    let fade = 0.3;
     userIndic.style.transition = 'opacity '+fade+'s';
     switch (fnc) {
         case 0:

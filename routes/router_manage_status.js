@@ -11,6 +11,7 @@ const staffSession = require('../module/session/staffSession');
 const auditLog = require('../module/tools/auditLog');
 const audioClips = require('../module/tools/audioClips');
 const audioLibrary = require('../module/tools/audioLibrary');
+const liveActivity = require('../module/tools/liveActivity');
 
 const router = express.Router();
 const appDir = path.join(__dirname, '..');
@@ -128,6 +129,97 @@ router.get('/current', async (req, res) => {
         console.error('Unable to load current activity:', error.message);
         res.status(503).json({ error: 'Unable to load current activity' });
     }
+});
+
+const LIVE_THROTTLE_MS = 250;
+const LIVE_HEARTBEAT_MS = 10000;
+const cache = new Map();
+
+async function cached(key, ttl, load) {
+    const hit = cache.get(key);
+    if (hit && hit.expires > Date.now()) return hit.value;
+    const value = await load();
+    if (cache.size >= 1000) cache.clear();
+    cache.set(key, { value, expires: Date.now() + ttl });
+    return value;
+}
+
+const customerName = id => cached(`c${id}`, 60000, async () => {
+    const [customer] = await db.dbGetClientDetailsById(id);
+    return customer ? customer.nick || customer.name : `#${id}`;
+});
+const productName = id => cached(`p${id}`, 60000, async () =>
+    (await db.dbGetProductDetailsById(id))[0]?.itemname || `#${id}`);
+const visitDetails = id => cached(`v${id}`, 5000, async () => {
+    const row = await db.dbGetQrVisitDetails(id);
+    if (!row) return null;
+    return {
+        visitId: id, label: row.label, enteredAt: row.entered_at, deviceId: row.device_id,
+        orders: Number(row.orders), total: Number(row.total),
+        details: row.details ? JSON.parse(row.details) : {}
+    };
+});
+
+async function liveClients() {
+    const logins = new Map(routerClient.getCurrentLogins().map(login => [login.sessionId, login]));
+    const rows = liveActivity.snapshot(clientEvents.getConnectedClients().filter(client => client.sessionId));
+    const result = await Promise.all(rows.map(async ({ sessionId, personalId, visitId, actions, ...row }) => {
+        const login = logins.get(sessionId);
+        return {
+            ...row,
+            user: row.user || (personalId ? await customerName(personalId) : null),
+            customer: login ? login.nick || login.name || null : null,
+            qr: visitId ? await visitDetails(visitId) : null,
+            actions: await Promise.all(actions.map(async ({ customerId, items, ...action }) => ({
+                ...action,
+                customer: customerId ? await customerName(customerId) : null,
+                items: items ? await Promise.all(items.map(async item =>
+                    `${await productName(item.id)} × ${item.quantity}`)) : []
+            })))
+        };
+    }));
+    return result.sort((a, b) => b.connected - a.connected || (a.firstSeen || 0) - (b.firstSeen || 0));
+}
+
+// Pushes the whole client list whenever something happens, so the manager's page stays current.
+router.get('/live', (req, res) => {
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-store, no-transform',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no'
+    });
+    const write = staffSession.streamWriter(req, res);
+    let timer = null;
+    let sending = false;
+    let dirty = false;
+    const schedule = () => {
+        dirty = true;
+        if (!timer && !sending) timer = setTimeout(send, LIVE_THROTTLE_MS);
+    };
+    async function send() {
+        timer = null;
+        dirty = false;
+        sending = true;
+        try {
+            const data = { capturedAt: new Date().toISOString(), clients: await liveClients() };
+            await write(`data: ${JSON.stringify(data)}\n\n`);
+        } catch (error) {
+            console.error('Unable to send live activity:', error.message);
+            res.end();
+        }
+        sending = false;
+        if (dirty && !res.writableEnded && !res.destroyed) schedule();
+    }
+    const unsubscribe = liveActivity.onChange(schedule);
+    const heartbeat = setInterval(schedule, LIVE_HEARTBEAT_MS);
+    res.once('close', () => {
+        unsubscribe();
+        clearInterval(heartbeat);
+        clearTimeout(timer);
+    });
+    res.write('retry: 3000\n\n');
+    send();
 });
 
 const MAX_MESSAGE_LENGTH = 2000;

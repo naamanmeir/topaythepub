@@ -34,6 +34,12 @@ test('forum timeout defaults and saved values survive configuration reloads', ()
     assert.equal(loadStore().getConfig().forumAutoCloseSeconds, 0);
     first.setConfig({ ...first.getConfig(), forumAutoCloseSeconds: 7200 });
     assert.equal(loadStore().getConfig().forumAutoCloseSeconds, 7200);
+    const edit = require('../public/js/theme-presets').defaults('candy');
+    first.setConfig({ ...first.getConfig(), themeOverrides: { candy: edit } });
+    assert.deepEqual(JSON.parse(JSON.stringify(loadStore().getConfig().themeOverrides)), { candy: edit });
+    first.setConfig({ ...first.getConfig(), qrLoginTitleHe: 'כותרת', qrLoginTitleEn: 'Welcome' });
+    assert.equal(loadStore().getConfig().qrLoginTitleHe, 'כותרת');
+    assert.equal(loadStore().getConfig().qrLoginTitleEn, 'Welcome');
 });
 
 test('admin forum setting validates, persists, broadcasts and is audited', async () => {
@@ -99,10 +105,23 @@ test('admin forum setting validates, persists, broadcasts and is audited', async
         });
         assert.equal(manager.status, 400);
         assert.equal(config.forumAutoCloseSeconds, 7200);
+        const shopText = { placeholderHe: 'שם', placeholderFocusHe: 'שם בפוקוס', emptyOrderHe: 'בחר מוצר',
+            unknownNameHe: 'נסו שוב', placeholderEn: 'Name', placeholderFocusEn: 'Enter name',
+            emptyOrderEn: 'Choose a product', unknownNameEn: 'Try again' };
+        const saveText = (body, origin = base) => fetch(base + '/manage/shop-text', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-class': '50', Origin: origin },
+            body: JSON.stringify(body)
+        });
+        assert.equal((await saveText(shopText, 'https://other.invalid')).status, 403);
+        assert.equal((await saveText({ ...shopText, emptyOrderHe: 'x'.repeat(161) })).status, 400);
+        assert.equal((await saveText(shopText)).status, 200);
+        assert.deepEqual(config.shopText, shopText);
         const entries = (await audit.list()).entries;
         assert.ok(entries.some(entry => entry.action === '/secretadminpanel/forum-settings' &&
             entry.method === 'POST' && entry.status === 200));
         assert.ok(entries.every(entry => !Object.hasOwn(entry, 'body')));
+        assert.ok(entries.some(entry => entry.action === '/manage/shop-text' && entry.status === 200));
+        assert.ok(!JSON.stringify(entries).includes(shopText.emptyOrderHe));
     } finally {
         await new Promise(resolve => server.close(resolve));
         await fsp.rm(directory, { recursive: true, force: true });
@@ -216,7 +235,7 @@ test('customer inactivity logs out without closing an open forum', () => {
     const board = { className: 'windowConstant', style: {} };
     const calls = [];
     const context = {
-        currentUserLogged: { id: 1 }, divMessageBoard: board,
+        currentUserLogged: { id: 1 }, divMessageBoard: board, orderBusy: false,
         isMessageBoardOpen: () => true,
         messageClient: { clientAutoLogout: 'logout', notUsed: 'idle' },
         userPageButton: { setAttribute() {}, style: {} },
@@ -225,7 +244,7 @@ test('customer inactivity logs out without closing an open forum', () => {
         enableUserPageButton() {}, keyboardFocusMain: () => calls.push('focus'),
         document: { querySelectorAll: selector => selector === '.windowConstant' ? [board] : [] },
         setTimeout: fn => fn(), getRequest() {},
-        openMessageWindow() {}, postRequest() {}, window: { parent: { userLoggedOut() {} } },
+        showOrderNotice() {}, postRequest() {}, window: { parent: { userLoggedOut() {} } },
         userLogout: () => calls.push('logout'), clearCounts() {}, orderClear() {}, userIndicMessage() {}
     };
     vm.runInNewContext(main.slice(main.indexOf('function closeWindows(){'), main.indexOf('function openWindows(')), context);

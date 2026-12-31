@@ -2,7 +2,7 @@ async function isCurrent(session) {
     const { staffUserId, staffSessionVersion, userid, userclass, qrLoginId, qrVisitId } = session;
     // QR visitors are client users only (class 100), for as long as their link and visit allow.
     if (qrLoginId !== undefined) {
-        if (!Number.isSafeInteger(qrLoginId) || qrLoginId <= 0 || userid !== `qr-${qrLoginId}` ||
+        if (!Number.isSafeInteger(qrLoginId) || qrLoginId <= 0 || userid !== require('../tools/qrLogin').USERNAME ||
             !Number.isSafeInteger(qrVisitId) || qrVisitId <= 0 || Number(userclass) !== 100) return false;
         const visit = await require('../database/db').dbGetQrVisit(qrVisitId);
         return Boolean(visit && Number(visit.link_id) === qrLoginId && !Number(visit.ended) &&

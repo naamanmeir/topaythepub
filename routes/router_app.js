@@ -25,9 +25,17 @@ routerApp.get('/', async function (req, res) {
 });
 
 routerApp.get('/messages', async function (req, res) {
-    // console.log("SEND MESSAGES OBJECT");
     const messages = getMessages(req);
-    res.send(messages);
+    const lang = req.session?.lang === 'en' ? 'En' : 'He';
+    const text = uiConfigStore.getConfig().shopText || {};
+    res.set('Cache-Control', 'no-store').send({
+        ...messages,
+        client: [{ ...messages.client[0],
+            inputPlaceholder: text['placeholder' + lang] || messages.client[0].inputPlaceholder,
+            inputPlaceholderFocus: text['placeholderFocus' + lang] || messages.client[0].inputPlaceholderFocus,
+            notExist: text['unknownName' + lang] || messages.client[0].notExist }],
+        error: [{ ...messages.error[0], orderNoOrderData: text['emptyOrder' + lang] || messages.error[0].orderNoOrderData }]
+    });
 });
 
 routerApp.get('/theme', async function (req, res) {
@@ -72,7 +80,7 @@ routerApp.get('/sideMenu', function (req, res) {
     // res.render('sideMenu');
     const messages = getMessages(req);
     let renderSideMenu = require("../module/html/main/sideMenu");
-    let html = renderSideMenu.buildHtml(messages.ui[0]);
+    let html = renderSideMenu.buildHtml(messages.ui[0], req.session.userclass, req.session.lang);
     res.send(html);
 });
 

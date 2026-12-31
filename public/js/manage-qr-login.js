@@ -768,7 +768,40 @@
     }
     byId('qrPrint').addEventListener('click', () => run(printPoster));
 
+    const pageTitleForm = byId('qrPageTitleForm');
+    const pageTitleStatus = byId('qrPageTitleStatus');
+    let pageTitleLoaded = false;
+    pageTitleForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const save = pageTitleForm.querySelector('button[type="submit"]');
+        save.disabled = true;
+        try {
+            const result = await api('/page-title', { he: pageTitleForm.elements.he.value, en: pageTitleForm.elements.en.value });
+            pageTitleForm.elements.he.value = result.he;
+            pageTitleForm.elements.en.value = result.en;
+            pageTitleLoaded = true;
+            pageTitleStatus.textContent = 'הכותרת נשמרה.';
+        } catch (error) {
+            console.error('Unable to save QR page title:', error);
+            pageTitleStatus.textContent = 'שמירת הכותרת נכשלה.';
+        } finally {
+            save.disabled = false;
+        }
+    });
     window.loadQrLogins = () => run(async () => {
+        if (!pageTitleLoaded) {
+            try {
+                const title = await api('/page-title');
+                pageTitleForm.elements.he.value = title.he;
+                pageTitleForm.elements.en.value = title.en;
+                pageTitleLoaded = true;
+                byId('qrPageTitleFields').disabled = false;
+                pageTitleStatus.textContent = '';
+            } catch (error) {
+                console.error('Unable to load QR page title:', error);
+                pageTitleStatus.textContent = 'לא ניתן לטעון את הכותרת.';
+            }
+        }
         await loadList();
         await Promise.all([loadOrders(), loadLog()]);
     });

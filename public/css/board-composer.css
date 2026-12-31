@@ -418,6 +418,67 @@
     font-weight: normal;
 }
 
+/* Borders and close buttons that stay visible on light, dark and busy themes */
+.messageBoardWindow {
+    border: 3px solid var(--text04, #f5a623);
+    border-radius: 16px;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgb(0 0 0 / 60%), 0 12px 34px rgb(0 0 0 / 50%);
+}
+
+.messageBoardWindow .mBoardHeader {
+    min-height: 56px;
+    color: var(--text01, inherit);
+    border: 0;
+    border-bottom: 3px solid var(--text04, #f5a623);
+}
+
+.messageBoardWindow .posts {
+    border: 2px solid var(--text04, #f5a623);
+    border-radius: 12px;
+}
+
+.messageBoardWindow .postDisplay {
+    border: 2px solid var(--text04, #f5a623);
+    border-radius: 10px;
+}
+
+.messageBoardWindow .closeButton,
+.messageBoardWindow .mBoardHelpClose,
+.boardImageToolbar [data-image-action="close"] {
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    border: 2px solid #fff;
+    border-radius: 12px;
+    background: #c62828;
+    color: #fff;
+    font-weight: 800;
+    box-shadow: 0 0 0 2px #3b0a0a, 0 3px 8px rgb(0 0 0 / 45%);
+    cursor: pointer;
+}
+
+.messageBoardWindow .closeButton {
+    display: flex;
+    align-items: center;
+    top: 6px;
+    margin: 0;
+    padding: 0 12px;
+}
+
+.messageBoardWindow .closeButton.left {
+    left: 6px;
+}
+
+.messageBoardWindow .closeButton.right {
+    right: 6px;
+}
+
+.messageBoardWindow .closeButton:hover,
+.messageBoardWindow .mBoardHelpClose:hover,
+.boardImageToolbar [data-image-action="close"]:hover {
+    background: #e53935;
+}
+
 .mBoardHelpStatus {
     color: #a12121;
     text-align: start;

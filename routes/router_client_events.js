@@ -9,6 +9,7 @@ const { randomUUID } = require('node:crypto');
 const forumPresence = require('../module/html/messageBoard/presence');
 const audioClips = require('../module/tools/audioClips');
 const audioLibrary = require('../module/tools/audioLibrary');
+const liveActivity = require('../module/tools/liveActivity');
 
 let clients = [];
 const personalClients = new Set();
@@ -75,6 +76,7 @@ routerClientEvents.get('/', sessionClassMW(100), function (req, res) {
         SESSION ID: ${clientId} CLOSED SESSION AND DISCONNECTED    
         `);
         clients = clients.filter(client => client !== newClient);
+        liveActivity.changed();
         if (!clients.length) {
             clearInterval(heartbeat);
             heartbeat = null;
@@ -93,6 +95,7 @@ routerClientEvents.get('/', sessionClassMW(100), function (req, res) {
         heartbeat.unref();
     }
     res.write(': connected\n\n');
+    liveActivity.changed();
     forumPresence.register(req, res, true);
 });
 
@@ -135,7 +138,7 @@ routerClientEvents.registerPersonal = function (req, res) {
     const remove = () => {
         clearTimeout(timer);
         clearInterval(heartbeat);
-        personalClients.delete(client);
+        if (personalClients.delete(client)) liveActivity.changed();
     };
     req.on('close', remove);
     res.on('error', error => {
@@ -143,6 +146,7 @@ routerClientEvents.registerPersonal = function (req, res) {
         remove();
     });
     res.write(': connected\n\n');
+    liveActivity.changed();
 };
 
 routerClientEvents.sendPersonalEvent = function (event, clientId = null) {

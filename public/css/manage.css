@@ -605,6 +605,15 @@ body.dragging-products {
     gap: 0.8rem;
     max-width: 900px;
 }
+.themeControls { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.themeControls label { display: flex; align-items: center; gap: 6px; }
+.themeControls input[type="number"] { width: 70px; }
+.themePreview { display: grid; gap: 8px; max-width: 260px; margin: 12px 0; padding: 16px; border: 2px solid; }
+.themePreviewButtons { display: flex; gap: 8px; }
+.themePreviewChips { display: flex; gap: 8px; }
+.themePreviewChips span { padding: 4px 12px; border: 1px solid; border-radius: 999px; }
+.themePreviewInput { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid; border-radius: 10px; }
+.themePreviewButtons span { padding: 6px 12px; border-radius: 8px; color: #17212b; }
 
 .editorSection {
     background-color: #f5f8ff;

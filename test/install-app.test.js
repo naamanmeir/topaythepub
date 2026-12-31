@@ -6,6 +6,11 @@ const path = require('node:path');
 const express = require('express');
 const sideMenu = require('../module/html/main/sideMenu');
 
+test('side menu offers to switch to the other language', () => {
+    assert.match(sideMenu.buildHtml({}, 100), /location\.assign\('\.\/lang\/en'\)">🌐 English</);
+    assert.match(sideMenu.buildHtml({}, 100, 'en'), /location\.assign\('\.\/lang\/he'\)">🌐 עברית</);
+});
+
 function installEnvironment({ userAgent = '', platform = '', maxTouchPoints = 0, standalone = false } = {}) {
     const listeners = {};
     const alerts = [];
@@ -82,6 +87,19 @@ test('both languages expose the install action in the main menu', () => {
     const page = fs.readFileSync(require.resolve('../views/index.ejs'), 'utf8');
     assert.ok(page.includes('href="/install/manifest.webmanifest"'));
     assert.ok(page.indexOf('/js/install-app.js') < page.indexOf('js/script_main.js'));
+});
+
+test('the side menu hides management, reload and style refresh by user class', () => {
+    const messages = require('../ui/he.json').ui[0];
+    const actions = userClass => {
+        const menu = sideMenu.buildHtml(messages, userClass);
+        return ['gotoManagePage()', 'refreshPage()', 'refreshCss()'].map(action => menu.includes(action));
+    };
+    assert.deepEqual(actions(100), [false, false, false]);
+    assert.deepEqual(actions('100'), [false, false, false]);
+    assert.deepEqual(actions(75), [false, true, true]);
+    assert.deepEqual(actions(50), [true, true, true]);
+    assert.deepEqual(actions(0), [true, true, true]);
 });
 
 test('manifest and correctly sized icons are publicly served', async () => {

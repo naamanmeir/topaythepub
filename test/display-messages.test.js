@@ -175,6 +175,44 @@ test('display settings merge with unrelated appearance settings', async () => {
     assert.equal(config.theme, 'default');
     assert.equal(config.scrollDelayMs, 25);
     assert.equal(events.at(-1), 'uiConfig');
+    assert.equal((await post('/manage/ui-config', { qrLoginTitleHe: 'bypass' })).status, 400);
+});
+
+test('theme edits are validated, saved per preset, reset independently and broadcast', async () => {
+    const themes = require('../public/js/theme-presets');
+    const first = { ...themes.defaults('forest-mist'), text: '#123456', fontScale: 1.25,
+        layout: { ...themes.layoutDefaults(), searchHeight: 80, itemLayout: 'full', scrollTextSize: 24 } };
+    const second = { ...themes.defaults('candy'), radius: 32 };
+    const before = events.length;
+    for (const edit of [
+        { theme: '../unsafe', values: first },
+        { theme: 'forest-mist', values: { ...first, text: 'red' } },
+        { theme: 'forest-mist', values: { ...first, fontScale: 2 } },
+        { theme: 'forest-mist', values: { ...first, gap: 3 } },
+        { theme: 'forest-mist', values: { ...first, font: 'url(invalid)' } }
+    ]) {
+        assert.equal((await post('/manage/ui-config', { themeEdit: edit })).status, 400);
+    }
+    assert.equal((await post('/manage/ui-config', { themeOverrides: {} })).status, 400);
+    assert.equal(events.length, before);
+    assert.equal((await post('/manage/ui-config', { theme: 'forest-mist', themeEdit: { theme: 'forest-mist', values: first } })).status, 200);
+    assert.equal((await post('/manage/ui-config', { theme: 'candy', themeEdit: { theme: 'candy', values: second } })).status, 200);
+    assert.deepEqual(config.themeOverrides, { 'forest-mist': first, candy: second });
+    const appearance = await (await fetch(base + '/app/ui-config')).json();
+    assert.deepEqual(appearance.themeOverrides['forest-mist'], first);
+    assert.equal((await post('/manage/ui-config', { themeEdit: { theme: 'candy', values: null } })).status, 200);
+    assert.deepEqual(config.themeOverrides, { 'forest-mist': first });
+    assert.deepEqual(events.slice(before), ['uiConfig', 'uiConfig', 'uiConfig']);
+});
+
+test('shop messages use configured text and keep language defaults when blank', async () => {
+    config.shopText = { placeholderHe: 'בחרו שם', placeholderFocusHe: '', emptyOrderHe: 'בחרו פריטים' };
+    const messages = await (await fetch(base + '/app/messages')).json();
+    assert.equal(messages.client[0].inputPlaceholder, 'בחרו שם');
+    assert.equal(messages.client[0].inputPlaceholderFocus, require('../ui/he.json').client[0].inputPlaceholderFocus);
+    assert.equal(messages.error[0].orderNoOrderData, 'בחרו פריטים');
+    assert.equal(require('../ui/he.json').error[0].orderNoOrderData, 'נא לבחור מוצרים');
+    assert.equal((await post('/manage/ui-config', { shopText: {} })).status, 400);
 });
 
 test('removing an image preserves its message and notifies the boards', async () => {

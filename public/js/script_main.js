@@ -17,6 +17,7 @@ const timerClearLoggedUSerTIme = 999999;
 let currentUserLogged;
 let messageUi;
 let messageClient;
+let messageError;
 let regexBlock;
 
 var fs = false;
@@ -61,6 +62,7 @@ function loadTheme() {
     req.send();
     req.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
+            if (window.latestUiConfig) return;
             try {
                 const response = JSON.parse(this.response);
                 applyTheme(response.theme || 'default');
@@ -135,6 +137,18 @@ function buildMessage(content) {
     return populateMainDivs();
 };
 
+async function refreshShopMessages() {
+    try {
+        const response = await fetch('./app/messages', { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const messages = await response.json();
+        messageClient = messages.client[0];
+        messageError = messages.error[0];
+        if (typeof updateSearchPlaceholder === 'function') updateSearchPlaceholder();
+    } catch (error) {
+        console.error('Unable to refresh shop text:', error);
+    }
+}
 function displayHeader(content) {
     divHeader.innerHTML = (content);
 
@@ -147,6 +161,7 @@ function displaySideMenu(content) {
     divSideMenu.innerHTML = (content);
     divSideMenu.className = "sideMenu";
     divSideMenu.inert = true;
+    window.viewPrefs?.mount();
     openSideMenu.addEventListener("click",openSideMenuFunc);
 };
 
@@ -277,7 +292,7 @@ async function postRequest(url, callback, data) {
             if(isJson(this.response)){
                 let parsedReponse = JSON.parse(this.response);
                 // console.log(parsedReponse);            
-                if (parsedReponse.errorClient){
+                if (parsedReponse.errorClient && url !== './client/searchName/'){ // the name field shows its own bubble
                     window.parent.openMessageWindow(parsedReponse.errorClient)
                 };
                 if (callback != null) { callback(parsedReponse); }
@@ -393,7 +408,8 @@ function openWindows(openWindow){
 
 function fullScreenOn() {
     if (!fs) {
-        document.body.requestFullscreen();
+        // Fullscreen the whole page: a fullscreen <body> is painted over black.
+        document.documentElement.requestFullscreen();
         setTimeout(function () {
             // document.getElementById("fs_mark").style.backgroundImage = "url(img/ui/fs1.png)";
             // document.getElementById("fs_mark").innerText = ("חלון");
@@ -417,7 +433,7 @@ function fullScreenOn() {
 function fullScreenOff() {
     window.addEventListener("click", function () {
         setTimeout(function () {
-            document.body.requestFullscreen();
+            document.documentElement.requestFullscreen();
             window.scrollTo(0, 200);
         }, 100);
         setTimeout(function () {
@@ -540,6 +556,7 @@ function eventHandler(event) {
     };
     if (JSON.parse(data) == "uiConfig") {
         loadUiConfig();
+        refreshShopMessages();
     };
     if (JSON.parse(data) == "soundConfig") {
         window.pubSound?.refresh();

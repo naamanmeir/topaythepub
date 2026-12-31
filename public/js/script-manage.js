@@ -1644,6 +1644,7 @@ function loadThemeSelection() {
         try {
             const data = JSON.parse(response);
             select.value = data.theme || 'default';
+            window.themeEditor.load(data);
             if (backgroundSelect) {
                 backgroundSelect.value = data.backgroundMode || 'none';
             }
@@ -2653,7 +2654,7 @@ async function saveScrollSelection() {
     }
 }
 
-function saveThemeSelection() {
+async function saveThemeSelection() {
     const select = document.getElementById("themeSelect");
     const backgroundSelect = document.getElementById("backgroundSelect");
     const backgroundRandomEnabled = document.getElementById("backgroundRandomEnabled");
@@ -2680,8 +2681,16 @@ function saveThemeSelection() {
     if (backgroundFoldersAllToggle && backgroundFoldersAllToggle.checked) {
         backgroundFolderAllowList = new Set(backgroundFolders);
     }
+    let themeEdit;
+    try {
+        themeEdit = window.themeEditor.edit();
+    } catch (error) {
+        log.textContent = 'ערכי העיצוב אינם תקינים. בדקו את הטווחים.';
+        return;
+    }
     const payload = JSON.stringify({
         theme: select.value,
+        themeEdit,
         backgroundMode: backgroundSelect ? backgroundSelect.value : 'none',
         backgroundImage: backgroundSelected || '',
         backgroundRandomEnabled: backgroundRandomEnabled ? backgroundRandomEnabled.checked : false,
@@ -2693,12 +2702,19 @@ function saveThemeSelection() {
         backgroundOverlayColor: backgroundOverlayColor ? backgroundOverlayColor.value : '',
         backgroundPattern: backgroundPattern ? backgroundPattern.value : 'none'
     });
-    postRequest("/manage/ui-config", function (response) {
-        if (log) {
-            const mode = response.backgroundMode || (backgroundSelect ? backgroundSelect.value : 'none');
-            log.innerText = "נשמר: " + (response.theme || select.value) + " | רקע: " + mode;
-        }
-    }, payload);
+    try {
+        const result = await fetch('/manage/ui-config', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload
+        });
+        if (!result.ok) throw new Error('HTTP ' + result.status);
+        const response = await result.json();
+        window.themeEditor.saved(response);
+        const mode = response.backgroundMode || (backgroundSelect ? backgroundSelect.value : 'none');
+        log.innerText = "נשמר: " + (response.theme || select.value) + " | רקע: " + mode;
+    } catch (error) {
+        console.error('Unable to save theme:', error);
+        log.textContent = 'שמירת העיצוב נכשלה.';
+    }
 }
 
 function refreshAllClients() {

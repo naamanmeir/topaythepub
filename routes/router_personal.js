@@ -25,7 +25,7 @@ const registrationLimit = rateLimit({ windowMs: 60 * 1000, max: 120, standardHea
 router.use(express.static(assets, { index: false }));
 router.get('/', (req, res) => res.sendFile(path.join(assets, 'index.html')));
 router.get('/shared/:script', (req, res) => {
-    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js', 'rgb-picker.js'].includes(req.params.script)) {
+    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'theme-presets.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js', 'rgb-picker.js', 'view-prefs.js'].includes(req.params.script)) {
         return res.sendStatus(404);
     }
     return res.sendFile(path.join(__dirname, '../public/js', req.params.script));
@@ -158,6 +158,7 @@ router.get('/api/config', (req, res) => {
         scrollTextWeight, scrollTextSpacing, scrollLocation, scrollDelayMs, scrollOrderMode } = config;
     const appearance = {
         theme: typeof config.theme === 'string' && /^[a-z0-9-]+$/.test(config.theme) ? config.theme : 'default',
+        themeOverrides: { [config.theme]: config.themeOverrides?.[config.theme] },
         backgroundMode: config.backgroundMode,
         backgroundImage: personalBackground(config.backgroundImage, 'current'),
         backgroundImageOpacity: config.backgroundImageOpacity,
