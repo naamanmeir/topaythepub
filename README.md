@@ -390,6 +390,18 @@ orders and its actions from the audit log (login, orders with items and customer
 order deletion, logout). The customer history and the orders table mark each QR
 order with its login number, code, device and IP.
 
+While the QR tab is visible, a live connection automatically updates code usage,
+login and order lists, and the open visit's action timeline. It reconnects after
+network interruptions and pauses when the tab or browser page is hidden.
+The main **מי הזמין ומאיפה** section also shows a live actions table, without
+opening visit details: login, customer selection/logout, changes, orders and
+other recorded actions. It shows the latest 200 audited actions across up to
+100 matching visits, with the login number, code, device and IP. Date filters
+apply to action time; code/device/IP filters select visits. Read-only requests
+excluded from the audit log are not listed.
+Updates preserve the open editor, unsaved settings/poster edits and loaded
+history. A ten-second heartbeat also refreshes time-dependent status.
+
 Recorded per phone: IP address, user agent, a random device ID kept in that
 browser, and what the browser reveals (operating system, language, time zone,
 screen, connection type and similar; the model and exact versions only on some
@@ -397,6 +409,16 @@ browsers over HTTPS). The scan page does not mention this, so tell customers
 another way. Browser values can be faked, clearing browser storage or private browsing changes the device ID,
 and no phone number, MAC address or location is collected. Nothing is deleted
 automatically.
+
+The IP is captured when the QR login is attempted. Behind a reverse proxy, it
+depends on the proxy configuration: the app trusts one proxy hop. Configure the
+proxy to overwrite client-supplied forwarding headers with the actual client
+address, and restrict direct access to the app to trusted peers. For a local
+nginx proxy, set `proxy_set_header X-Real-IP $remote_addr;` and
+`proxy_set_header X-Forwarded-For $remote_addr;` on the application location.
+If another proxy is in front of nginx, configure nginx's real-IP handling for
+that trusted proxy first. NAT or a VPN may make multiple devices share an IP;
+old recorded addresses cannot be corrected automatically.
 
 Set **site address** on that page to the address phones can reach (not
 `localhost`). Sharing and copying need HTTPS. After upgrading, run `npm install`

@@ -1,65 +1,23 @@
-/**
- * Maintenance Controller
- * Handles backup, reset, and maintenance operations
- */
+'use strict';
 
 const db = require('../../module/database/db');
 
-/**
- * Remove old backup files
- * GET /accountant/removeOldBackups/
- * GET /manage/removeOldBackups/
- */
-async function removeOldBackups(req, res, next) {
+async function createBackup(req, res) {
     try {
-        const time = Date.now();
-        
-        const result = await db.dbDeleteOldBackups(time);
-        res.send("ניקוי גיבויים ישנים הצליח"); // "Old backups cleanup succeeded"
+        const report = await db.accounting.backup();
+        res.type('text/plain').send('גיבוי לקוחות והזמנות אומת ונשמר: ' + report.id);
     } catch (error) {
-        next(error);
+        console.error('Accounting backup failed; status:', error.status || 500);
+        res.status(error.status || 500).send(error.status ? error.message : 'הגיבוי נכשל. לא אופסו יתרות.');
     }
 }
 
-/**
- * Reset client data and create backup
- * GET /accountant/resetClientsDataAfterRead/
- * GET /manage/resetClientsDataAfterRead/
- */
-async function resetClientsData(req, res, next) {
-    try {
-        
-        // Create backup before reset
-        const time = Date.now();
-        await db.dbBackupTable(time);
-        
-        // Reset client sums to zero
-        await db.dbResetClientOrders();
-        
-        res.send("איפוס סכומי לקוחות הצליח"); // "Client sums reset succeeded"
-    } catch (error) {
-        next(error);
-    }
+function resetClientsData(req, res) {
+    res.set('Allow', 'POST').status(405).send('סגירת תקופה זמינה רק במסך הדוחות, לאחר תצוגה מקדימה ואישור.');
 }
 
-/**
- * Create manual backup
- * POST /accountant/backupTable/
- * POST /manage/backupTable/
- */
-async function createBackup(req, res, next) {
-    try {
-        const time = Date.now();
-        
-        await db.dbBackupTable(time);
-        res.send("גיבוי הצליח"); // "Backup succeeded"
-    } catch (error) {
-        next(error);
-    }
+function removeOldBackups(req, res) {
+    res.status(405).send('גיבויים נשמרים. מחיקת גיבויים אינה זמינה דרך קישור.');
 }
 
-module.exports = {
-    removeOldBackups,
-    resetClientsData,
-    createBackup
-};
+module.exports = { createBackup, resetClientsData, removeOldBackups };

@@ -228,7 +228,7 @@ app.use('/qrCode', sessionClassMW(100), express.static(__dirname + '/public/img/
 app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
 app.use('/fonts', sessionClassMW(100), express.static(__dirname + '/public/fonts'));
 // Accounting exports are not part of the kiosk, so QR visitors cannot read them.
-app.use('/report', sessionClassMW(100), (req, res, next) => req.session.qrLoginId ? res.sendStatus(403) : next(),
+app.use('/report', require('./routes/accountingReports').reportAccess,
     express.static(__dirname + '/public/report'));
 app.use('/items', sessionClassMW(100), express.static(__dirname + '/public/img/items'));
 app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
@@ -355,7 +355,7 @@ app.use('/personal', routerPersonal);
 app.use('/q', require('./routes/router_qr_login').createPublicRouter());
 app.use('/secretadminpanel', sessionClassMW(0), routerAdmin);
 app.use('/manage', sessionClassMW(50), routerManage);
-app.use('/accountant', sessionClassMW(75), routerAccountant);
+app.use('/accountant', require('./routes/accountingReports').reportAccess, routerAccountant);
 app.use('/app', sessionClassMW(100), routerApp);
 app.use('/client', sessionClassMW(100), validatorClient(), routerClient);
 app.use('/events', sessionClassMW(100), routerClientEvents);

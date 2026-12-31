@@ -8,6 +8,8 @@ const sessionClass = require('../module/session/sessionClass');
 const localizationService = require('../module/localization/LocalizationService');
 const auditLog = require('../module/tools/auditLog');
 const uiConfigStore = require('../module/tools/uiConfigStore');
+const staffSession = require('../module/session/staffSession');
+const liveActivity = require('../module/tools/liveActivity');
 
 function sameOriginJson(req) {
     let origin;
@@ -67,8 +69,8 @@ function logFilter(query) {
 }
 
 // What a visitor did, taken from the action audit log, with names instead of numbers.
-async function activity(visitId) {
-    const entries = await auditLog.forVisit(visitId);
+async function activity(visitId, entries = null) {
+    if (!entries) entries = await auditLog.forVisit(visitId);
     const names = new Map();
     const lookup = async (key, find) => {
         if (!names.has(key)) names.set(key, (await find())[0] || null);
@@ -160,6 +162,48 @@ function createManageRouter() {
         return next();
     });
     const notFound = res => res.status(404).json({ error: 'Link not found' });
+    router.get('/live', (req, res) => {
+        res.writeHead(200, {
+            'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform',
+            'Connection': 'keep-alive', 'X-Accel-Buffering': 'no'
+        });
+        const write = staffSession.streamWriter(req, res);
+        let timer = null;
+        let sending = false;
+        let dirty = false;
+        const schedule = () => {
+            if (res.destroyed || res.writableEnded) return;
+            dirty = true;
+            if (!timer && !sending) timer = setTimeout(send, 100);
+        };
+        async function send() {
+            timer = null;
+            dirty = false;
+            sending = true;
+            try {
+                await write(`data: ${JSON.stringify({ capturedAt: new Date().toISOString() })}\n\n`);
+            } catch (error) {
+                console.error('Unable to send live QR usage:', error);
+                res.end();
+            } finally {
+                sending = false;
+                if (dirty) schedule();
+            }
+        }
+        const unsubscribeAudit = auditLog.onChange(entry => {
+            if (entry.visitId || entry.action.startsWith('/manage/qr-login/') || entry.action === '/q/login') schedule();
+        });
+        const unsubscribeActivity = liveActivity.onChange(schedule);
+        const heartbeat = setInterval(schedule, 10000);
+        res.once('close', () => {
+            unsubscribeAudit();
+            unsubscribeActivity();
+            clearInterval(heartbeat);
+            clearTimeout(timer);
+        });
+        res.write('retry: 3000\n\n');
+        send();
+    });
     router.get('/page-title', (req, res) => {
         const config = uiConfigStore.getConfig();
         return res.json({ he: config.qrLoginTitleHe || '', en: config.qrLoginTitleEn || '' });
@@ -224,6 +268,19 @@ function createManageRouter() {
         res.json((await db.dbListQrVisitLog(logFilter(req.query))).map(visitSummary))));
     router.get('/orders', wrap(async (req, res) =>
         res.json((await db.dbListQrOrders(logFilter(req.query))).map(orderSummary))));
+    router.get('/actions', wrap(async (req, res) => {
+        const filter = logFilter(req.query);
+        // Match devices/codes independently of when their login started.
+        const rows = await db.dbListQrVisitLog({ ...filter, from: null, to: null, before: null });
+        const visits = new Map(rows.map(row => [Number(row.id), row]));
+        const entries = await auditLog.forVisits([...visits.keys()], 200, filter);
+        const actions = await activity(null, entries);
+        return res.json(actions.map((action, index) => {
+            const visitId = entries[index].visitId;
+            const visit = visits.get(visitId);
+            return { ...action, visitId, label: visit.label, device: visit.device, ip: visit.ip };
+        }).reverse());
+    }));
     router.get('/visits/:id', wrap(async (req, res) => {
         const id = Number(req.params.id);
         const row = validId(id) ? await db.dbGetQrVisitDetails(id) : null;

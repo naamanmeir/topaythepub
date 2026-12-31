@@ -1,122 +1,32 @@
-html,
-body,
-.grid {
-    width: 95%;
-    height: fit-content;
-    left: 1%;
-    right: 1%;
-    background-color: rgb(221, 233, 251);
-    direction: rtl;
-    user-select: none;
-    scroll-behavior: smooth;
-    /* float: center; */
-}
-
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-    }
-
-    to {
-        opacity: 1;
-    }
-}
-
-.fade-in {
-    animation: fadeIn 0.8s ease-in-out;
-}
-
-.header {
-    grid-area: header;
-    text-align: center;
-    right: 0px;
-    margin: 0px;
-    padding: 0px;
-    padding-top: 1%;
-}
-
-.header p {
-    color: blue;
-    font-size: 2rem;
-    line-height: 0.5rem;
-    margin: 0px;
-    padding: 0px;
-    padding-top: 3%;
-    padding-bottom: 3%;
-}
-
-.content {
-    height: fit-content;
-    max-width: 1200px;
-    /* float: center; */
-    left: 50%;
-    right: 50%;
-    display: flex;
-    margin: auto;
-    /* gap: 10px 10px; */
-}
-
-.column {
-    flex-direction: column;
-}
-
-.row {
-    padding-top: 1%;
-    flex-direction: row;
-}
-
-.tableStyle {
-    width: 100%;
-    font-size: 3rem;
-    color: aqua;
-    background-color: rgb(223, 14, 14);
-    color: lightblue;
-}
-
-.logText {
-    direction: ltr;
-}
-
-button {
-    margin: 0.8rem;
-    height: 4rem;
-    width: fit-content;
-    height: fit-content;
-    min-height: 3rem;
-}
-
-.buttonBig {
-    background-color: green;
-    font-size: larger;
-    color: whitesmoke;
-}
-
-.buttonSmall {
-    width: fit-content;
-}
-
-.red {
-    background-color: red;
-}
-
-.footer {
-    color: black;
-    position: sticky;
-    text-align: center;
-    font-size: x-small;
-    /* line-height: 50px; */
-    height: 1px;
-    bottom: 0px;
-    padding: 0px 0px 0px 0px;
-    padding-bottom: 0px;
-    padding-top: 10px;
-    margin: 0px 0px 0px 0px;
-    margin-bottom: 3%;
-}
-
-.linebreak {
-    background-color: green;
-    width: 100%;
-    margin-top: 1rem;
-    margin-bottom: 1rem;
+.report-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.report-heading h1, .report-heading h2 { margin: 0; }
+.staff-panel h2 { font-size: 1.12rem; margin: 0 0 12px; }
+.staff-panel h3 { font-size: 1rem; margin: 18px 0 8px; }
+.report-toolbar, .report-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 10px; }
+.report-toolbar label, .report-search { display: flex; flex-direction: column; gap: 4px; }
+.report-toolbar label:first-child { flex: 1 1 260px; }
+.report-toolbar input, .report-toolbar select, .report-search input { min-height: 40px; padding: 6px 10px; border: 1px solid #cfdcd2; background: #fff; color: inherit; font: inherit; }
+.report-search { max-width: 360px; margin-top: 14px; }
+.report-hint { font-size: .9rem; color: #52665a; }
+.report-link { display: inline-flex; align-items: center; min-height: 40px; padding: 7px 12px; border: 1px solid #cfdcd2; color: #216f5c; text-decoration: none; background: #fff; }
+.report-scroll { max-height: 48vh; overflow: auto; border: 1px solid #dfe8e1; }
+.report-scroll table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.report-scroll th, .report-scroll td { padding: 8px 10px; text-align: start; border-bottom: 1px solid #e4ece6; overflow-wrap: anywhere; }
+.report-scroll th { position: sticky; top: 0; background: #e8f2eb; }
+.report-scroll tr:nth-child(even) { background: #f9fbf9; }
+.report-warnings { color: #8b4b12; }
+.report-history { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-height: 40vh; overflow: auto; }
+.report-history li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; border-bottom: 1px solid #e4ece6; }
+.report-history li span { flex: 1 1 220px; }
+.staff-panel .report-danger { border-color: #e9c4bd; background: #fffaf9; }
+#reportStatus { min-height: 24px; }
+#reportStatus[data-error="true"] { color: #a52d24; }
+[hidden] { display: none !important; }
+@media print {
+    .no-print, #reportPreview[hidden] { display: none !important; }
+    body.staff-panel { padding: 0; background: #fff; font-size: 11px; }
+    .staff-panel .staff-section { border: 0; box-shadow: none; padding: 0; }
+    .report-scroll { max-height: none; overflow: visible; border: 0; }
+    .report-scroll th { position: static; }
+    .report-scroll tr { break-inside: avoid; }
 }

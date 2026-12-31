@@ -8,6 +8,25 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const { createAuditLog } = require('../module/tools/auditLog');
 
+test('QR action feed reads multiple visits once, limits results and filters action time', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-qr-actions-'));
+    const file = path.join(directory, 'audit.jsonl');
+    const audit = createAuditLog(file);
+    try {
+        for (const [visitId, time] of [[1, '2026-01-01T10:00:00Z'], [2, '2026-01-02T10:00:00Z'],
+            [3, '2026-01-02T11:00:00Z'], [1, '2026-01-03T10:00:00Z']]) {
+            await fs.appendFile(file, JSON.stringify({ visitId, time, action: '/client/userLogin' }) + '\n');
+        }
+        assert.deepEqual((await audit.forVisits([1, 2], 2)).map(entry => entry.visitId), [2, 1]);
+        assert.deepEqual((await audit.forVisits([1, 2], 200, {
+            from: new Date('2026-01-02T00:00:00Z'), to: new Date('2026-01-03T00:00:00Z')
+        })).map(entry => entry.visitId), [2]);
+        assert.deepEqual(await audit.forVisits([]), []);
+    } finally {
+        await fs.rm(directory, { recursive: true, force: true });
+    }
+});
+
 test('bulk forum deletion is audited without request contents', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audit-'));
     const file = path.join(dir, 'audit.jsonl');
@@ -194,14 +213,22 @@ test('shared action API reports write failures and accepts later writes', async 
     const parent = path.join(dir, 'blocked');
     const file = path.join(parent, 'audit.jsonl');
     const audit = createAuditLog(file);
+    const notifications = [];
+    const unsubscribe = audit.onChange(entry => notifications.push(entry.action));
     try {
         await fs.writeFile(parent, 'not a directory');
         await assert.rejects(audit.recordAction({ action: '/jobs/cleanup' }));
+        assert.equal(notifications.length, 0);
         await assert.rejects(audit.list());
         await fs.unlink(parent);
         await audit.recordAction({ action: '/jobs/cleanup', outcome: 'succeeded' });
         assert.equal((await audit.list()).entries.length, 1);
+        assert.deepEqual(notifications, ['/jobs/cleanup']);
+        unsubscribe();
+        await audit.recordAction({ action: '/jobs/cleanup' });
+        assert.equal(notifications.length, 1);
     } finally {
+        unsubscribe();
         await fs.rm(file, { force: true });
         const stat = await fs.stat(parent);
         if (stat.isDirectory()) await fs.rmdir(parent);

@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const readline = require('node:readline');
+const { EventEmitter } = require('node:events');
 const systemTime = require('./systemTime');
 
 const pageSize = 50;
@@ -25,6 +26,11 @@ const presenceActions = new Set(['/mboard/presence', '/personal/api/board/presen
 function actionPath(url) {
     const parts = url.split('?')[0].split('/').filter(Boolean);
     if (!parts.length) return '/';
+    if (parts[0] === 'accountant' && parts[1] === 'reports') {
+        const action = parts[2];
+        return '/accountant/reports/' + (['preview', 'history', 'save', 'backup', 'close'].includes(action) ? action :
+            ['export', 'download', 'backup'].includes(parts[3]) ? parts[3] : ':value');
+    }
     let count = 2;
     if (parts[0] === 'personal' && parts[1] === 'api') {
         count = parts[2] === 'board' ? 4 : 3;
@@ -84,12 +90,14 @@ function validateEntry(entry) {
 
 function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
     let pending = Promise.resolve();
+    const events = new EventEmitter().setMaxListeners(0);
 
     async function recordAction(entry) {
         const line = JSON.stringify(validateEntry(entry)) + '\n';
         const append = async () => {
             await fs.mkdir(path.dirname(file), { recursive: true });
             await fs.appendFile(file, line, { mode: 0o600 });
+            events.emit('change', entry);
         };
         pending = pending.then(append, append);
         return pending;
@@ -182,7 +190,12 @@ function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
 
     // The actions of one QR login visit, oldest first (the newest `limit`).
     async function forVisit(visitId, limit = 200) {
-        if (!positiveId(visitId)) return [];
+        return forVisits([visitId], limit);
+    }
+
+    async function forVisits(visitIds, limit = 200, { from, to } = {}) {
+        const ids = new Set(visitIds.map(positiveId).filter(Boolean));
+        if (!ids.size) return [];
         await pending;
         let handle;
         try {
@@ -192,12 +205,14 @@ function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
             throw error;
         }
         const entries = [];
-        const marker = new RegExp(`"visitId":${positiveId(visitId)}[,}]`);
         try {
             for await (const line of readline.createInterface({ input: handle.createReadStream(), crlfDelay: Infinity })) {
-                if (!marker.test(line)) continue;
+                const marker = /"visitId":(\d+)[,}]/.exec(line);
+                if (!marker || !ids.has(Number(marker[1]))) continue;
                 const entry = JSON.parse(line);
-                if (entry.visitId !== positiveId(visitId)) continue;
+                if (!ids.has(entry.visitId)) continue;
+                const time = new Date(entry.time);
+                if ((from && time < from) || (to && time >= to)) continue;
                 entries.push(entry);
                 if (entries.length > limit) entries.shift();
             }
@@ -207,7 +222,10 @@ function createAuditLog(file = path.join(__dirname, '../../log/audit.jsonl')) {
         return entries;
     }
 
-    return { middleware, list, recordAction, forVisit };
+    return { middleware, list, recordAction, forVisit, forVisits, onChange(listener) {
+        events.on('change', listener);
+        return () => events.off('change', listener);
+    } };
 }
 
 module.exports = createAuditLog();

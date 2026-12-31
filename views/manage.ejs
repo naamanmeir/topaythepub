@@ -559,6 +559,9 @@
             <p2>ניהול</p2>
             <details class="staff-section">
                 <summary>נתונים</summary>
+                <div class="staff-actions">
+                    <a class="manageNavBtn manageNavLink" href="/accountant">יצירה, גיבוי וסגירת דוחות</a>
+                </div>
                 <div class="content row">
                     <div class="function" id="getAccounData">
                         <button onclick="getAllData(4)">נתונים לדו"ח</button>
@@ -580,10 +583,10 @@
                     <button class="green" onclick="requestReportArchive()">הצג נתוני ארכיון</button>
                 </details>
                 <div class="function" id="backupTable">
-                    <button class="orange" onclick="backupTable()">יצירת גיבוי חדש</button>
+                    <button class="orange" onclick="backupTable()">גיבוי מאומת של לקוחות והזמנות</button>
                 </div>
                 <div class="function" id="resetDbData">
-                    <button class="red" onclick="resetAfterReport()">איפוס נתונים לאחר קריאה</button>
+                    <button onclick="resetAfterReport()">מעבר לסגירת תקופה בטוחה</button>
                 </div>
             </details>
             <details class="staff-section" open data-default-tab>
@@ -765,8 +768,8 @@
                         <label>צבע טקסט מוקלד בשדה השם <input type="color" id="theme-layout-inputColor"></label>
                         <label><input type="checkbox" id="theme-layout-placeholderColorEnabled"> צבע טקסט ברירת מחדל מותאם</label>
                         <label>צבע טקסט ברירת המחדל בשדה השם <input type="color" id="theme-layout-placeholderColor"></label>
-                        <% [['userButtonColor', 'רקע כפתור דף משתמש'], ['userButtonTextColor', 'טקסט וסמל כפתור דף משתמש'],
-                            ['loginBadgeColor', 'רקע תג מחובר'], ['loginBadgeTextColor', 'טקסט וסמל תג מחובר']].forEach(([key, label]) => { %>
+                        <% [['userButtonColor', 'רקע כפתור דף משתמש'], ['userButtonTextColor', 'טקסט כפתור דף משתמש'],
+                            ['loginBadgeColor', 'רקע תג מחובר'], ['loginBadgeTextColor', 'טקסט תג מחובר']].forEach(([key, label]) => { %>
                         <label><input type="checkbox" id="theme-layout-<%= key %>Enabled"> <%= label %>: צבע מותאם</label>
                         <label><%= label %> <input type="color" id="theme-layout-<%= key %>"></label>
                         <% }); %>
@@ -1494,6 +1497,7 @@
 
         <div class="content column page" id="qrLogin" data-no-subnav style="display: none;">
             <p2>כניסה בקוד QR</p2>
+            <p id="qrLiveStatus" role="status" aria-live="polite">עדכון חי מושהה</p>
             <details class="staff-section" id="qrPageTitleSection">
                 <summary>כותרת דף הכניסה</summary>
                 <p class="hintText">הכותרת מופיעה לכל מי שפותח קישור QR. השאירו ריק כדי להשתמש בברירת המחדל של השפה.</p>
@@ -1535,6 +1539,15 @@
                     <button type="submit" class="green">הצגה</button>
                 </form>
                 <p class="hintText">כל כניסה מקבלת מספר (#). אותו מספר מופיע ליד ההזמנות בהיסטוריית הלקוח ובטבלת ההזמנות. "פרטים" מציג את המכשיר ואת כל הפעולות.</p>
+                <h3>פעולות בזמן אמת</h3>
+                <p class="hintText">200 הפעולות האחרונות שנרשמו ביומן עבור עד 100 הכניסות האחרונות התואמות לחיפוש, כולל כניסה, בחירת לקוח, יציאה ושינויים — לא רק הזמנות.</p>
+                <div class="qrTableWrap">
+                    <table class="qrVisits">
+                        <thead><tr><th>זמן</th><th>כניסה</th><th>פעולה</th><th>לקוח</th><th>פריטים</th><th>הזמנה</th><th>תשובת שרת</th><th>קוד</th><th>מכשיר</th><th>כתובת IP</th><th></th></tr></thead>
+                        <tbody id="qrActionList"></tbody>
+                    </table>
+                </div>
+                <p id="qrActionsNone" class="hintText" hidden>אין פעולות התואמות לחיפוש.</p>
                 <h3>הזמנות</h3>
                 <div class="qrTableWrap">
                     <table class="qrVisits">

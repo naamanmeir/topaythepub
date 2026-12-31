@@ -37,6 +37,13 @@ require.cache[dbPath] = {
         },
         dbAddQrVisit: async (linkId, result, ip, device) =>
             visits.push({ id: visits.length + 1, link_id: linkId, result, ip, device, ended: 0 }),
+        dbListQrVisitLog: async () => visits,
+        dbGetQrVisitDetails: async id => visits.find(visit => visit.id === id) || null,
+        dbGetClientDetailsById: async () => [],
+        dbGetQrVisitStats: async () => ({}),
+        dbListQrOrders: async () => visits.map(visit => ({
+            id: visit.id, visit_id: visit.id, order_id: visit.id, ip: visit.ip
+        })),
         dbGetQrVisit: async id => ({ ...links.get(visits[id - 1].link_id), ...visits[id - 1], within_time: 1 }),
         dbEndQrVisits: async (linkId, visitId) => {
             visits.filter(visit => visit.link_id === linkId && (!visitId || visit.id === visitId))
@@ -167,7 +174,8 @@ test('QR title editor loads before allowing edits and reports save failures', as
             if (body) { posted = body; return body; }
             return { he: 'שלום', en: 'Hello' };
         },
-        run: task => task(), loadList: async () => {}, loadOrders: async () => {}, loadLog: async () => {}
+        run: task => task(), loadList: async () => {}, loadOrders: async () => {}, loadLog: async () => {},
+        loadActions: async () => {}
     };
     vm.runInNewContext(source.slice(source.indexOf("    const pageTitleForm ="), source.lastIndexOf('}());')), context);
     await window.loadQrLogins();
@@ -187,9 +195,213 @@ test('QR title editor loads before allowing edits and reports save failures', as
     assert.equal(form.button.disabled, false);
 });
 
+test('QR usage tables isolate IPv4 and IPv6 addresses in left-to-right text', async () => {
+    const source = await fs.readFile(path.join(__dirname, '../public/js/manage-qr-login.js'), 'utf8');
+    class Element {
+        constructor(tag) { this.tag = tag; this.children = []; }
+        append(...children) { this.children.push(...children); }
+    }
+    const context = {
+        document: { createElement: tag => new Element(tag) }, Node: Element,
+        orderStates: {}, visitState: () => '', detailsButton: () => new Element('button')
+    };
+    const helpers = source.slice(source.indexOf('    function cell('), source.indexOf('    const visitState'));
+    const rows = source.slice(source.indexOf('    const orderRow'), source.indexOf('    const loadLog'));
+    vm.runInNewContext(`${helpers}\n${rows}\nthis.orderRow = orderRow; this.visitRow = visitRow;`, context);
+    for (const ip of ['203.0.113.7', '2001:db8::42']) {
+        for (const [row, index] of [
+            [context.orderRow({ ip }), 8],
+            [context.visitRow({ ip }), 4]
+        ]) {
+            const element = row.children[index].children[0];
+            assert.equal(element.tag, 'bdi');
+            assert.equal(element.dir, 'ltr');
+            assert.equal(element.textContent, ip);
+        }
+    }
+});
+
+test('QR live stream is manager-only and notifies after an audit action is persisted', async t => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'qr-live-test-'));
+    const auditModule = require('../module/tools/auditLog');
+    const audit = auditModule.createAuditLog(path.join(directory, 'audit.jsonl'));
+    t.mock.method(auditModule, 'onChange', audit.onChange);
+    t.mock.method(auditModule, 'forVisits', audit.forVisits);
+    const db = require('../module/database/db');
+    t.mock.method(db, 'dbListQrVisitLog', async filter => [
+        { id: 7, link_id: 1, label: 'Wall', ip: '203.0.113.7', device: 'Phone' },
+        { id: 8, link_id: 2, label: 'Garden', ip: '203.0.113.8', device: 'Tablet' }
+    ].filter(row => !filter.linkId || row.link_id === filter.linkId));
+    t.mock.method(db, 'dbGetClientDetailsById', async () => [{ name: 'Alice' }]);
+    t.mock.method(staffSession, 'streamWriter', (req, res) => async payload => {
+        res.write(payload);
+        return true;
+    });
+    const app = express();
+    app.use((req, res, next) => {
+        req.session = req.get('x-class') ? { userid: 'boss', userclass: Number(req.get('x-class')) } : {};
+        next();
+    });
+    app.use('/manage/qr-login', createManageRouter());
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const abort = new AbortController();
+    t.after(async () => {
+        abort.abort();
+        await new Promise(resolve => server.close(resolve));
+        await fs.rm(directory, { recursive: true, force: true });
+    });
+    const base = `http://127.0.0.1:${server.address().port}/manage/qr-login/live`;
+    assert.equal((await fetch(base)).status, 403);
+    assert.equal((await fetch(base, { headers: { 'x-class': '100' } })).status, 403);
+    const response = await fetch(base, { headers: { 'x-class': '50' }, signal: abort.signal });
+    assert.equal(response.headers.get('x-accel-buffering'), 'no');
+    const reader = response.body.getReader();
+    let buffer = '';
+    async function next() {
+        for (;;) {
+            const match = /data: (.*)\n\n/.exec(buffer);
+            if (match) {
+                buffer = buffer.slice(match.index + match[0].length);
+                return JSON.parse(match[1]);
+            }
+            const { value, done } = await reader.read();
+            assert.equal(done, false);
+            buffer += Buffer.from(value).toString();
+        }
+    }
+    assert.ok((await next()).capturedAt);
+    const start = Date.now();
+    await audit.recordAction({ action: '/client/placeOrder', visitId: 7, orderId: 4 });
+    assert.ok((await next()).capturedAt);
+    assert.ok(Date.now() - start < 2000, 'action must update before the heartbeat');
+    assert.equal((await audit.forVisit(7))[0].orderId, 4);
+    await audit.recordAction({ action: '/client/userLogin', visitId: 7, subjectId: 3, status: 200 });
+    await audit.recordAction({ action: '/client/changeNick', visitId: 8, subjectId: 3, status: 200 });
+    assert.ok((await next()).capturedAt);
+    const actionsUrl = base.replace('/live', '/actions');
+    assert.equal((await fetch(actionsUrl, { headers: { 'x-class': '100' } })).status, 403);
+    const actions = await (await fetch(actionsUrl + '?link=1', { headers: { 'x-class': '50' } })).json();
+    assert.deepEqual(actions.map(row => row.action), ['/client/userLogin', '/client/placeOrder']);
+    assert.equal(actions[0].customer, 'Alice');
+    assert.equal(actions[0].visitId, 7);
+    assert.equal(actions[0].ip, '203.0.113.7');
+    assert.equal(actions[0].label, 'Wall');
+});
+
+test('the main QR log renders non-order actions without opening visit details', async () => {
+    const source = await fs.readFile(path.join(__dirname, '../public/js/manage-qr-login.js'), 'utf8');
+    const template = await fs.readFile(path.join(__dirname, '../views/manage.ejs'), 'utf8');
+    const section = template.slice(template.indexOf('id="qrLogSection"'), template.indexOf('id="qrEditor"'));
+    assert.match(section, /id="qrActionList"/);
+    const list = { replaceChildren(...rows) { this.rows = rows; } };
+    const none = {};
+    let query = 'link=1';
+    const context = {
+        logQuery: () => query,
+        api: async url => {
+            assert.equal(url, '/actions?link=1');
+            return [{ time: '12:00', visitId: 7, action: '/client/userLogin', customer: 'Alice',
+                status: 200, label: 'Wall', device: 'Phone', ip: '203.0.113.7' }];
+        },
+        byId: id => id === 'qrActionList' ? list : none,
+        tableRow: row => row, ipAddress: ip => ip, detailsButton: id => `details ${id}`
+    };
+    vm.runInNewContext(source.slice(source.indexOf('    const actionNames ='), source.indexOf('    const detailNames =')), context);
+    await context.loadActions();
+    assert.equal(list.rows[0][1], '#7');
+    assert.equal(list.rows[0][2], 'בחירת לקוח');
+    assert.equal(list.rows[0][3], 'Alice');
+    assert.equal(list.rows[0][9], '203.0.113.7');
+    assert.equal(none.hidden, true);
+    context.api = async () => { query = 'link=2'; return []; };
+    await context.loadActions();
+    assert.equal(list.rows.length, 1, 'ignore a response for a filter that changed');
+    context.api = async () => [];
+    await context.loadActions();
+    assert.equal(list.rows.length, 0);
+    assert.equal(none.hidden, false);
+});
+
+test('QR live refresh coalesces events, preserves edits and closes hidden streams', async () => {
+    const source = await fs.readFile(path.join(__dirname, '../public/js/manage-qr-login.js'), 'utf8');
+    let updates = 0;
+    let actionUpdates = 0;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const status = { textContent: '' };
+    const listeners = {};
+    class Stream {
+        constructor(url) { this.url = url; }
+        close() { this.closed = true; }
+    }
+    const context = {
+        window: { addEventListener() {} },
+        document: { hidden: false, addEventListener: (name, handler) => { listeners[name] = handler; } },
+        page: { style: { display: 'block' } }, EventSource: Stream, console,
+        byId: id => id === 'qrLiveStatus' ? status : { open: false },
+        link: { id: 1, design: { title: 'unsaved' } }, detailId: null,
+        loadList: async () => { updates++; if (updates === 1) await gate; },
+        api: async () => ({ id: 1, orders: 2, design: { title: 'saved' } }),
+        baseInput: { value: 'https://pub.example' }, showLink() {}, loadVisits: async () => {},
+        loadOrders: async () => {}, loadLog: async () => {},
+        loadActions: async () => { actionUpdates++; }
+    };
+    vm.runInNewContext(source.slice(source.indexOf('    let liveStream ='), source.indexOf('    const pageTitleForm =')), context);
+    context.window.setQrLiveActive(true);
+    const stream = vm.runInNewContext('liveStream', context);
+    const first = stream.onmessage();
+    await stream.onmessage();
+    assert.equal(updates, 1);
+    release();
+    await first;
+    assert.equal(updates, 2);
+    assert.equal(actionUpdates, 2);
+    assert.equal(context.link.design.title, 'unsaved');
+    assert.equal(context.link.orders, 2);
+    context.document.hidden = true;
+    listeners.visibilitychange();
+    assert.equal(stream.closed, true);
+    context.document.hidden = false;
+    listeners.visibilitychange();
+    assert.notEqual(vm.runInNewContext('liveStream', context), stream);
+});
+
+test('live QR log updates keep older loaded history and its pagination cursor', async () => {
+    const source = await fs.readFile(path.join(__dirname, '../public/js/manage-qr-login.js'), 'utf8');
+    const list = {
+        children: [],
+        append(row) { this.children.push(row); },
+        replaceChildren(...rows) { this.children = rows; },
+        get lastElementChild() { return this.children.at(-1); }
+    };
+    const more = { hidden: false, dataset: { before: '2' } };
+    const row = item => ({
+        dataset: { id: String(item.id) }, total: item.total,
+        replaceWith(next) { list.children[list.children.indexOf(this)] = next; }
+    });
+    list.children = [row({ id: 3, total: 0 }), row({ id: 2, total: 0 })];
+    const context = {
+        logQuery: () => 'link=1', byId: id => id === 'list' ? list : more,
+        api: async () => [{ id: 4, total: 10 }, { id: 3, total: 20 }]
+    };
+    vm.runInNewContext(source.slice(source.indexOf('    async function loadPage('), source.indexOf('    const orderRow')), context);
+    await context.loadPage('/visits', 'list', 'more', row, undefined, true);
+    assert.deepEqual(list.children.map(item => Number(item.dataset.id)), [4, 3, 2]);
+    assert.equal(list.children[1].total, 20);
+    assert.equal(more.dataset.before, '2');
+    assert.equal(more.hidden, false);
+});
+
 test('new phones become client users only, under the manager\'s control', async t => {
     const app = express();
     const sessions = [];
+    const audit = require('../module/tools/auditLog');
+    const originalForVisit = audit.forVisit;
+    audit.forVisit = async () => [];
+    t.after(() => { audit.forVisit = originalForVisit; });
+    app.set('trust proxy', 1);
+    app.use(require('../module/middleware/realIp'));
     app.use(express.json());
     app.use((req, res, next) => {
         const signedIn = req.get('x-class');
@@ -208,15 +420,15 @@ test('new phones become client users only, under the manager\'s control', async 
     await once(server, 'listening');
     t.after(() => server.close());
     const base = `http://127.0.0.1:${server.address().port}`;
-    const post = (url, body, userclass, origin = base) => fetch(base + url, {
+    const post = (url, body, userclass, origin = base, headers = {}) => fetch(base + url, {
         method: 'POST', body: JSON.stringify(body),
-        headers: { 'content-type': 'application/json', origin, ...(userclass !== undefined && { 'x-class': userclass }) }
+        headers: { 'content-type': 'application/json', origin, ...(userclass !== undefined && { 'x-class': userclass }), ...headers }
     });
     const manage = async (action, body) => (await post(`/manage/qr-login/${action}`, body, 50)).status;
     const codeNow = async () => (await (await fetch(`${base}/manage/qr-login/links/1?base=https://pub.example/x`,
         { headers: { 'x-class': '50' } })).json()).url?.split('#')[1];
-    const scan = async code => {
-        const response = await post('/q/login', { code });
+    const scan = async (code, headers) => {
+        const response = await post('/q/login', { code }, undefined, base, headers);
         return [response.status, await response.json()];
     };
 
@@ -236,8 +448,16 @@ test('new phones become client users only, under the manager\'s control', async 
     assert.equal(stored.length, 0);
     assert.equal(visits.length, 0);
 
-    assert.deepEqual(await scan(code), [200, { redirect: '/app' }]);
+    assert.deepEqual(await scan(code, { 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.8' }),
+        [200, { redirect: '/app' }]);
     const visitor = sessions.at(-1);
+    assert.equal(visits.at(-1).ip, '203.0.113.7');
+    const managerGet = async route => (await fetch(`${base}/manage/qr-login${route}`,
+        { headers: { 'x-class': '50' } })).json();
+    assert.equal((await managerGet('/visits'))[0].ip, '203.0.113.7');
+    assert.equal((await managerGet('/links/1/visits')).visits[0].ip, '203.0.113.7');
+    assert.equal((await managerGet('/visits/1')).ip, '203.0.113.7');
+    assert.equal((await managerGet('/orders'))[0].ip, '203.0.113.7');
     assert.deepEqual(stored, [{ name: 'public', userclass: 100 }]);
     assert.equal(visitor.userid, 'public');
     assert.equal(await staffSession.isCurrent(visitor), true);
@@ -245,7 +465,8 @@ test('new phones become client users only, under the manager\'s control', async 
 
     assert.equal(await manage('pause', { id: 1 }), 200);
     assert.equal(await staffSession.isCurrent(visitor), false);
-    assert.deepEqual(await scan(code), [403, { error: 'paused' }]);
+    assert.deepEqual(await scan(code, { 'x-real-ip': '2001:db8::42' }), [403, { error: 'paused' }]);
+    assert.equal((await managerGet('/visits')).at(-1).ip, '2001:db8::42');
     assert.equal(await manage('resume', { id: 1 }), 200);
     assert.equal(await staffSession.isCurrent(visitor), false);
 

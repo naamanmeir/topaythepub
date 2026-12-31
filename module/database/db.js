@@ -43,6 +43,13 @@ const tableSpotifyRequests = tableOrders ? tableOrders + '_spotify_requests' : n
 const tableQrLogins = tableOrders ? tableOrders + '_qr_logins' : null;
 const tableQrVisits = tableOrders ? tableOrders + '_qr_visits' : null;
 const tableQrOrders = tableOrders ? tableOrders + '_qr_orders' : null;
+let accountingStore;
+Object.defineProperty(exports, 'accounting', { get() {
+    if (!accountingStore) accountingStore = require('./accounting').createAccountingStore(pool, {
+        clients: tableClients, orders: tableOrders
+    }, systemTime);
+    return accountingStore;
+} });
 const personalSettings = require('../tools/personalSettings');
 const personalAutomations = require('../tools/personalAutomations');
 
@@ -1528,34 +1535,46 @@ exports.dbConfirmDeleteLastOrderById = async function(clientId) {
 
 //--------------------DELETE LAST ORDER BY CLIEND ID----------------//
 exports.dbDeleteLastOrderById = async function(clientId, { unpaidOnly = false, onDeleted } = {}) {
+    const connection = await pool.getConnection();
+    let started = false;
+    let deletedOrder;
     try {
-        let lastOrderDetails = await pool.query("SELECT orderid,sum,info,sign FROM " + tableOrders +
-                " WHERE clientid = ? ORDER BY orderid DESC LIMIT 1;", [clientId]);
-        
-        if (lastOrderDetails[0] == null) {  return ("no such order"); };
-        if (unpaidOnly && lastOrderDetails[0].sign != 0) { return ("order already paid"); };
-
-        let clientDetail = await pool.query("SELECT sum FROM " + tableClients +
-            " WHERE id = ?;", [clientId]);
-        
-        if (lastOrderDetails[0].sum > clientDetail[0].sum) { 
-            return ("ERROR WITH THE NUMBERS");
+        const engines = await connection.query(`SELECT ENGINE AS engine FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?)`, [tableClients, tableOrders]);
+        if (engines.length !== 2 || engines.some(row => row.engine !== 'InnoDB')) {
+            throw new Error('Order deletion requires InnoDB customer and order tables');
         }
-
-        // The sign condition also covers a payment recorded after the SELECT above.
-        const deleted = await pool.query("DELETE FROM " + tableOrders + " WHERE orderid = ?" +
-                (unpaidOnly ? " AND sign = 0;" : ";"), [lastOrderDetails[0].orderid]);
+        await connection.beginTransaction();
+        started = true;
+        // Serialize balance changes with order placement and period closing.
+        const clientDetail = await connection.query(`SELECT \`sum\` FROM ${quoteTable(tableClients)}
+            WHERE id = ? FOR UPDATE`, [clientId]);
+        const lastOrderDetails = await connection.query(`SELECT orderid, \`sum\`, info, sign FROM ${quoteTable(tableOrders)}
+            WHERE clientid = ? ORDER BY orderid DESC LIMIT 1 FOR UPDATE`, [clientId]);
+        if (!lastOrderDetails.length) return 'no such order';
+        if (!clientDetail.length) return 'CLIENT NOT FOUND IN DATABASE';
+        if (unpaidOnly && lastOrderDetails[0].sign != 0) return 'order already paid';
+        if (lastOrderDetails[0].sum > clientDetail[0].sum) return 'ERROR WITH THE NUMBERS';
+        const deleted = await connection.query(`DELETE FROM ${quoteTable(tableOrders)} WHERE orderid = ?`,
+            [lastOrderDetails[0].orderid]);
         if (!deleted.affectedRows) { return ("order not deleted"); };
-
-        await pool.query("UPDATE " + tableClients +
-                " SET sum = (sum - ?) WHERE id = ?;", [lastOrderDetails[0].sum, clientId]);
-        onDeleted?.(lastOrderDetails[0]);
-        
-        return ("DELETE LAST ORDER FROM: " + clientId + " SUM OF: " + lastOrderDetails[0].sum);
+        await connection.query(`UPDATE ${quoteTable(tableClients)}
+            SET \`sum\` = \`sum\` - ? WHERE id = ?`, [lastOrderDetails[0].sum, clientId]);
+        await connection.commit();
+        started = false;
+        deletedOrder = lastOrderDetails[0];
     } catch (err) {
-        console.error("Error deleting last order:", err);
+        console.error("Error deleting last order");
         throw err;
+    } finally {
+        try {
+            if (started) await connection.rollback();
+        } finally {
+            connection.release();
+        }
     }
+    onDeleted?.(deletedOrder);
+    return ("DELETE LAST ORDER FROM: " + clientId + " SUM OF: " + deletedOrder.sum);
 };
 
 //--------------------INSERT NEW NAME TO DB----------------//
@@ -1815,9 +1834,13 @@ exports.dbGetDataByScope = async function(scope) {
 
 //-----------------------GET ARCHIVE REPORT BY DATE----------------------//
 exports.dbGetDataFromArchiveByDate = async function(archiveTableName) {
+    const archives = await exports.dbGetListOfArchiveReport();
+    if (typeof archiveTableName !== 'string' || !archives.some(row => Object.values(row).includes(archiveTableName))) {
+        throw Object.assign(new Error('Unknown customer archive'), { status: 400 });
+    }
     return localized(await pool.query("SELECT sum," +
         utcColumn('`last_action`') + " AS `formatted_date`" +
-        ",name,account FROM " + archiveTableName +
+        ",name,account FROM " + quoteTable(archiveTableName) +
         " WHERE account >= 50 AND sum > 0 " +
         " ORDER BY last_action DESC ;"), 'formatted_date', 'DD/MM/YY');
 };
@@ -1852,7 +1875,8 @@ exports.dbBackupTable = async function(time) {
 
 //-----------------------GET LIST OF ARCHIVE REPORT-----------------------//
 exports.dbGetListOfArchiveReport = async function() {
-    return await pool.query("SHOW TABLES LIKE 'clients_%';");
+    const escaped = tableClients.replace(/[\\%_]/g, value => '\\' + value);
+    return await pool.query("SHOW TABLES LIKE ?;", [escaped + '\\_%']);
 };
 //-----------------------DELETE OLD BACKUP TABLES INTERNALLY-----------------------//
 exports.dbDeleteOldBackups = async function(time) {

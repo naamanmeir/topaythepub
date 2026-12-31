@@ -111,7 +111,10 @@ a same-origin JSON request and limits failed attempts, including blocked scans,
 to 30 per address per 15 minutes. Each entry and blocked scan of a known code is
 stored with its time, IP address, device summary, user agent and the browser's
 device report (a fixed list of fields, length-limited and unverified); entries
-also keep last activity and order count and total.
+also keep last activity and order count and total. The IP is Express's request
+address at login time, not the device's identity; it depends on the trusted
+proxy configuration and may be shared or change. IP addresses in the manager
+QR tables and details are isolated left-to-right, including in the Hebrew UI.
 
 The manager can edit the QR entry page title in Hebrew and English on the QR
 management page. It applies to all links; an empty value uses the corresponding
@@ -125,6 +128,19 @@ log shows it as open, paid or removed. Audit entries made in a QR session carry
 `visitId`, which the visit details use as its activity timeline (last 200). The
 customer history and orders table mark QR orders (matched by order ID, customer
 and total). Deleting a code keeps its visits and orders.
+
+`GET /manage/qr-login/live` is a manager-only SSE invalidation stream, revalidating
+the staff session before each write. Persisted audit actions and live activity
+trigger updates (coalesced for 100 ms); a ten-second heartbeat updates timed
+status. The visible QR tab refreshes usage, orders, entries and an open visit
+timeline without resetting unsaved editor fields or previously loaded history.
+Hidden tabs close the stream; reconnects reload current data.
+The main QR log section includes an actions table backed by
+`GET /manage/qr-login/actions`: the newest 200 persisted audit entries across up
+to 100 matching visits, joined with code, device and IP. It reuses the detail
+timeline's action formatting and refreshes on live notifications. Action dates
+are filtered separately from login dates; read-only requests excluded from the
+audit log remain excluded.
 
 The 64-bit code is the first 8 bytes of an HMAC-SHA256 of a random nonce, keyed
 with `ACCESS_TOKEN_SECRET`; the database keeps the nonce and a SHA-256 of the
@@ -190,9 +206,11 @@ with the shekel symbol.
 
 Staff can add, edit and delete customers and products; upload product images;
 inspect customer orders; manage displayed board messages and shop appearance;
-create customer-table backups; generate CSV reports; and reset balances after
-accounting. The reset process archives customer data, clears customer sums, and
-marks currently unreported orders as reported.
+create verified customer-and-order backups; generate and save CSV reports; and
+close reporting periods after reviewing the open-charge preview. Closing saves
+and verifies a full snapshot, clears all customer sums, and marks currently
+unreported orders as reported in one InnoDB transaction. It is not proof of payment.
+See [accounting reports and external Drive delivery](ACCOUNTING_REPORTS.md).
 
 The management, accounting and admin screens use responsive layouts and
 collapsible sections. The management menu stays visible while scrolling, and
@@ -478,7 +496,7 @@ prefix. `:data` is a path parameter.
 | `/app` | `GET /header`, `/topMenu`, `/sideMenu`, `/floatMenu`, `/content`, `/contentScript`, `/about`, `/footer` | App interface fragments |
 | `/app` | `GET /getProducts/`, `/getProductsJson/` | Product list for the ordering UI |
 | `/q` | `GET /`, `POST /login` | Public QR link landing page and [QR code login](#qr-code-login) |
-| `/manage/qr-login` | `GET /links`, `GET /links/:id?base=<site address>`, `GET /links/:id/visits`, `GET /visits`, `GET /visits/:id`, `GET /orders`, `POST /links`, `/settings`, `/design`, `/pause`, `/resume`, `/revoke`, `/delete`, `/disconnect`, `/new-code` | Manager-only QR link control, usage and poster design |
+| `/manage/qr-login` | `GET /links`, `GET /links/:id?base=<site address>`, `GET /links/:id/visits`, `GET /visits`, `GET /visits/:id`, `GET /orders`, `GET /actions`, `GET /live`, `POST /links`, `/settings`, `/design`, `/pause`, `/resume`, `/revoke`, `/delete`, `/disconnect`, `/new-code` | Manager-only QR link control, live usage, action timeline and poster design |
 | `/personal` | Personal registration, session, products, ordering, account, forum and image endpoints | Personal app with a separate session |
 | `/manage/personal` | Settings, registered users, customer details and policies, product restrictions, messages, invitations and session revocation | Manager-only personal app configuration |
 
@@ -509,7 +527,7 @@ prefix. `:data` is a path parameter.
 | `POST /getAllData/:data`, `/requestReportArchive/:data`, `/getUserOrders/:data`; `GET /getItemsBought/`, `/getListOfArchiveReport/` | Query current and archived records |
 | `POST /insertProduct/:data`, `/editProduct/:data`, `/deleteProduct/:data`, `/uploadItemImg`, `/uploadItemImgOld` | Maintain products and images |
 | `POST /product-image/:id` | Update a product's image from the existing image pool |
-| `POST /backupTable/`; `GET /removeOldBackups/`, `/resetClientsDataAfterRead/` | Backup and accounting maintenance |
+| `POST /backupTable/`; legacy `GET /removeOldBackups/`, `/resetClientsDataAfterRead/` | Verified customer/order backup; legacy mutation GETs return 405 |
 | `GET /infotables`, `/retable/` | Information tables and table recreation |
 | `GET /status/audit?before=<offset>` | Manager-only action-log page; newest first, `no-store` |
 
@@ -521,7 +539,24 @@ prefix. `:data` is a path parameter.
 - `GET /getListOfArchiveReport/`
 - `GET /createFileReportOrders/`, `GET /createFileReportClients/`
 - `POST /backupTable/`
-- `GET /removeOldBackups/`, `GET /resetClientsDataAfterRead/`
+- Legacy `GET /removeOldBackups/` and `GET /resetClientsDataAfterRead/` return
+  405 without changing data.
+
+The page, all accounting APIs and `/report` files require class 75 or lower
+(accounting, managers and admins), with QR sessions explicitly excluded.
+The compact reporting workspace supports current open charges, inclusive
+system-zone date ranges, customer search, totals, warnings, CSV and print,
+immutable saved history, verified backups and explicit closing.
+
+New `/accountant/reports` routes:
+
+- `GET /preview`, `/history`, `/:id`
+- `POST /save`, `/backup`, `/close` (preview fingerprint and explicit confirmation)
+- `GET /:id/download?type=clients|orders`, `/:id/backup`
+- `POST /:id/export` writes the saved CSV to a private local outbox, not Google Drive.
+
+Google Drive authorization and synchronization are configured externally;
+local export success is never reported as upload success.
 
 `getAllData` accepts scope numbers: 1 = orders, 2 = customer accounts above 50,
 3 = all customers, 4 = positive customer balances, 5 = grouped unreported orders.
@@ -570,7 +605,9 @@ these tables at startup if they do not exist.
 | Facts | `factid`, `date`, `level` (chatbot priority 0–100), `fact`, `sort_order` | Ordered text facts used by the app |
 
 Customer records are linked to orders by customer ID. Reports can be saved as
-CSV files. Customer-table snapshots are created as additional MariaDB tables.
+CSV files. New immutable reports and full customer/order snapshots are stored in
+`<orders table>_accounting_reports`; JSON backup downloads support independent
+retention. Legacy customer-table snapshots remain readable.
 Board uploads are stored under `public/img/posts/`.
 
 ### Media library

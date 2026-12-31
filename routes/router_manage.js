@@ -812,30 +812,8 @@ routerManage.post('/deleteLastOrder/:data', async (req, res) => {
 
 //--------------------- UTILS -------------------------------------------------//
 
-routerManage.get('/removeOldBackups/', async function (req, res) {
-    let removedOldBackups;
-    removedOldBackups = await db.dbDeleteOldBackups();
-
-
-    res.send(removedOldBackups);
-});
-
-routerManage.get('/resetClientsDataAfterRead/', async function (req, res) {
-    if (!dbRateLimit) {
-        dbRateLimit = true;
-        let dbBackup;
-        let dateObj = systemTime.format(new Date(), 'YYYY-MM-DDTHH:mm:ss');
-        dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
-        dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
-        const limiter = setTimeout(releaseLimit, 5000);
-        // res.send("dbBackup ok at: "+dbBackup);
-    } else {
-        res.send("dbBackup limit rate wait a few seconds ha");
-    }
-    let resetClientsData;
-    resetClientsData = await db.dbResetClientOrders();
-    res.send(resetClientsData);
-});
+routerManage.get('/removeOldBackups/', require('../controllers/accounting/maintenanceController').removeOldBackups);
+routerManage.get('/resetClientsDataAfterRead/', require('../controllers/accounting/maintenanceController').resetClientsData);
 
 routerManage.get('/infotables', async function (req, res) {
     res.render('infotables', {})
@@ -869,23 +847,6 @@ routerManage.post('/updateNameList/', async (req, res) => {
     }
 });
 
-let dbRateLimit = false;
-routerManage.post('/backupTable/', async (req, res) => {
-    if (!dbRateLimit) {
-        dbRateLimit = true;
-        let dbBackup;
-        let dateObj = systemTime.format(new Date(), 'YYYY-MM-DDTHH:mm:ss');
-        dateFormat = dateObj.replace(/-/g, '_').replace(/:/g, '_').replace(/T/g, '_');
-        dbBackup = await db.dbBackupTable(dateFormat).then((dbBackup) => { return (dbBackup) });
-        const limiter = setTimeout(releaseLimit, 5000);
-        res.send("dbBackup ok at: " + dbBackup);
-    } else {
-        res.send("dbBackup limit rate wait a few seconds ha");
-    }
-});
-
-function releaseLimit() {
-    (dbRateLimit = false);
-};
+routerManage.post('/backupTable/', require('../controllers/accounting/maintenanceController').createBackup);
 
 module.exports = routerManage;

@@ -74,7 +74,7 @@
         };
         const over = item.status === 'revoked' || item.status === 'expired';
         const row = element('li', 'qrCode');
-        row.dataset.id = item.id;
+        row.dataset.id = String(item.id);
         const toggle = button('', () => run(async () => {
             if (link && link.id === item.id) closeEditor();
             else await open(item.id);
@@ -138,6 +138,13 @@
         return row;
     }
 
+    function ipAddress(value) {
+        const element = document.createElement('bdi');
+        element.dir = 'ltr';
+        element.textContent = value || '';
+        return element;
+    }
+
     const visitState = visit => visit.result !== 'entered' ? `נחסם: ${states[visit.result] || visit.result}` :
         visit.endedAt ? 'נותק' : visit.online ? 'מחובר' : 'לא פעיל';
     const orderStates = { open: 'טרם שולם', paid: 'שולם', removed: 'נמחקה או הועברה לארכיון' };
@@ -150,26 +157,53 @@
     }
 
     // Both logs are newest first and load older rows on request.
-    async function loadPage(path, listId, moreId, toRow, before) {
-        const items = await api(`${path}?${logQuery(before)}`);
+    async function loadPage(path, listId, moreId, toRow, before, live = false) {
+        const query = String(logQuery(before));
+        const items = await api(`${path}?${query}`);
+        if (!before && query !== String(logQuery())) return;
         const list = byId(listId);
-        if (!before) list.replaceChildren();
-        list.append(...items.map(toRow));
+        if (!before && !live) list.replaceChildren();
+        for (const item of items) {
+            const row = toRow(item);
+            row.dataset.id = item.id;
+            const old = Array.from(list.children).find(child => child.dataset.id === String(item.id));
+            if (old) old.replaceWith(row);
+            else list.append(row);
+        }
+        if (live) {
+            list.replaceChildren(...Array.from(list.children).sort((a, b) => Number(b.dataset.id) - Number(a.dataset.id)));
+            const more = byId(moreId);
+            if (items.length === 100) more.hidden = false;
+            if (!more.hidden && list.lastElementChild) more.dataset.before = list.lastElementChild.dataset.id;
+            return;
+        }
         const more = byId(moreId);
         more.hidden = items.length < 100;
         more.dataset.before = items.length ? items[items.length - 1].id : '';
     }
 
     const orderRow = order => tableRow([order.time, `#${order.visitId}`, order.client, order.info,
-        order.total, orderStates[order.state], order.label, order.device, order.ip, detailsButton(order.visitId)]);
-    const loadOrders = before => loadPage('/orders', 'qrOrderList', 'qrOrdersMore', orderRow, before);
-    const visitRow = visit => tableRow([`#${visit.id}`, visit.enteredAt, visit.label, visit.device, visit.ip,
+        order.total, orderStates[order.state], order.label, order.device, ipAddress(order.ip), detailsButton(order.visitId)]);
+    const loadOrders = (before, live) => loadPage('/orders', 'qrOrderList', 'qrOrdersMore', orderRow, before, live);
+    const visitRow = visit => tableRow([`#${visit.id}`, visit.enteredAt, visit.label, visit.device, ipAddress(visit.ip),
         visit.orders, visit.total, visitState(visit), detailsButton(visit.id)]);
-    const loadLog = before => loadPage('/visits', 'qrLogList', 'qrVisitsMore', visitRow, before);
+    const loadLog = (before, live) => loadPage('/visits', 'qrLogList', 'qrVisitsMore', visitRow, before, live);
 
     const actionNames = { '/q/login': 'כניסה בקוד', '/client/placeOrder': 'הזמנה',
         '/client/deleteLastOrder': 'מחיקת הזמנה אחרונה', '/client/searchName': 'חיפוש',
+        '/client/userLogin': 'בחירת לקוח', '/client/userLogout': 'יציאה מהלקוח',
+        '/client/userAutoLogout': 'יציאה אוטומטית מהלקוח', '/client/changeNick': 'שינוי כינוי',
         '/logout': 'יציאה', '/lang': 'החלפת שפה' };
+    async function loadActions() {
+        const query = String(logQuery());
+        const actions = await api(`/actions?${query}`);
+        if (query !== String(logQuery())) return;
+        byId('qrActionList').replaceChildren(...actions.map(action =>
+            tableRow([action.time, `#${action.visitId}`, actionNames[action.action] || action.action,
+                action.customer || action.customerId, action.items, action.orderId, action.status,
+                action.label, action.device, ipAddress(action.ip), detailsButton(action.visitId)])));
+        byId('qrActionsNone').hidden = actions.length > 0;
+    }
     const detailNames = { model: 'דגם', platform: 'מערכת', platformVersion: 'גרסת מערכת', browsers: 'דפדפנים',
         vendor: 'יצרן הדפדפן', mobile: 'נייד', language: 'שפה', languages: 'שפות', timeZone: 'אזור זמן במכשיר',
         screen: 'מסך', viewport: 'גודל חלון', pixelRatio: 'צפיפות מסך', orientation: 'כיוון', touchPoints: 'נקודות מגע',
@@ -196,8 +230,11 @@
         return element;
     }
 
-    async function showVisit(id) {
+    let detailId = null;
+    async function showVisit(id, live = false) {
+        if (!live) detailId = id;
         const visit = await api(`/visits/${id}`);
+        if (detailId !== id || (live && !byId('qrDetail').open)) return;
         const list = document.createElement('dl');
         const facts = [['קוד', visit.label], ['כניסה', visit.enteredAt], ['פעילות אחרונה', visit.lastSeenAt],
             ['ניתוק', visit.endedAt], ['מצב', visitState(visit)], ['כתובת IP', visit.ip], ['מכשיר', visit.device],
@@ -210,6 +247,7 @@
             const description = document.createElement('dd');
             term.textContent = name;
             const isolated = document.createElement('bdi');
+            if (name === 'כתובת IP') isolated.dir = 'ltr';
             isolated.textContent = value;
             description.append(isolated);
             list.append(term, description);
@@ -219,7 +257,7 @@
             byId('qrLogForm').reset();
             byId('qrLogForm').elements.q.value = visit.deviceId;
             byId('qrLogSection').open = true;
-            await Promise.all([loadOrders(), loadLog()]);
+            await Promise.all([loadOrders(), loadLog(), loadActions()]);
         })) : '';
         byId('qrDetailBody').replaceChildren(heading(`כניסה #${visit.id}`, 'h2'), list, sameDevice,
             heading('הזמנות'), table(['זמן', 'לקוח', 'פרטים', 'סכום', 'מצב'], visit.orderList.map(order =>
@@ -227,13 +265,14 @@
             heading('כל הפעולות'), table(['זמן', 'פעולה', 'לקוח', 'פריטים', 'הזמנה', 'תשובת שרת'],
                 visit.activity.map(entry => [entry.time, actionNames[entry.action] || entry.action,
                     entry.customer || entry.customerId, entry.items, entry.orderId, entry.status])));
-        byId('qrDetail').showModal();
+        if (!byId('qrDetail').open) byId('qrDetail').showModal();
     }
 
     byId('qrDetailClose').addEventListener('click', () => byId('qrDetail').close());
+    byId('qrDetail').addEventListener('close', () => { detailId = null; });
     byId('qrLogForm').addEventListener('submit', event => {
         event.preventDefault();
-        run(() => Promise.all([loadOrders(), loadLog()]));
+        run(() => Promise.all([loadOrders(), loadLog(), loadActions()]));
     });
     byId('qrOrdersMore').addEventListener('click', event => run(() => loadOrders(event.target.dataset.before)));
     byId('qrVisitsMore').addEventListener('click', event => run(() => loadLog(event.target.dataset.before)));
@@ -248,8 +287,9 @@
         byId('qrVisitList').replaceChildren(...visits.map(visit => {
             const row = document.createElement('tr');
             const entered = visit.result === 'entered';
-            [visit.enteredAt, entered ? visit.lastSeenAt : '', visit.device, visit.ip || '',
-                visit.orders, visit.total, visitState(visit)].forEach(value => cell(row, String(value)));
+            [visit.enteredAt, entered ? visit.lastSeenAt : '', visit.device, ipAddress(visit.ip),
+                visit.orders, visit.total, visitState(visit)].forEach(value =>
+                cell(row, value instanceof Node ? value : String(value)));
             cell(row, detailsButton(visit.id));
             if (entered && !visit.endedAt) row.lastChild.append(button('ניתוק', () => run(() =>
                 change('disconnect', { visitId: visit.id }))));
@@ -768,6 +808,55 @@
     }
     byId('qrPrint').addEventListener('click', () => run(printPoster));
 
+    let liveStream = null;
+    let updatingLive = false;
+    let liveDirty = false;
+    const liveStatus = byId('qrLiveStatus');
+    async function updateLive() {
+        liveDirty = true;
+        if (updatingLive) return;
+        updatingLive = true;
+        try {
+            while (liveDirty && liveStream) {
+                liveDirty = false;
+                const id = link?.id;
+                await loadList();
+                if (id && link?.id === id) {
+                    const updated = await api(`/links/${id}?base=${encodeURIComponent(baseInput.value.trim())}`);
+                    if (link?.id === id) {
+                        link = { ...updated, design: link.design };
+                        showLink();
+                        await loadVisits();
+                    }
+                }
+                await Promise.all([loadOrders(undefined, true), loadLog(undefined, true), loadActions(),
+                    detailId && byId('qrDetail').open ? showVisit(detailId, true) : Promise.resolve()]);
+                liveStatus.textContent = 'עדכון חי פעיל';
+            }
+        } catch (error) {
+            console.error('Unable to refresh live QR usage:', error);
+            liveStatus.textContent = `עדכון הנתונים נכשל: ${error.message}`;
+        } finally {
+            updatingLive = false;
+        }
+    }
+    window.setQrLiveActive = active => {
+        if (!active || document.hidden) {
+            if (liveStream) liveStream.close();
+            liveStream = null;
+            liveStatus.textContent = 'עדכון חי מושהה';
+            return;
+        }
+        if (liveStream) return;
+        liveStatus.textContent = 'מתחבר לעדכון חי...';
+        liveStream = new EventSource('/manage/qr-login/live');
+        liveStream.onmessage = updateLive;
+        liveStream.onerror = () => { liveStatus.textContent = 'החיבור לעדכון חי נותק. מתחבר מחדש...'; };
+    };
+    document.addEventListener('visibilitychange', () =>
+        window.setQrLiveActive(page.style.display === 'block'));
+    window.addEventListener('pagehide', () => window.setQrLiveActive(false));
+
     const pageTitleForm = byId('qrPageTitleForm');
     const pageTitleStatus = byId('qrPageTitleStatus');
     let pageTitleLoaded = false;
@@ -803,6 +892,6 @@
             }
         }
         await loadList();
-        await Promise.all([loadOrders(), loadLog()]);
+        await Promise.all([loadOrders(), loadLog(), loadActions()]);
     });
 }());

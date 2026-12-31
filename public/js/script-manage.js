@@ -98,6 +98,7 @@ function navtab(select, buttonEl) {
     if (select === 'hardware' && window.loadSpotify) window.loadSpotify();
     if (select === 'interactions' && window.loadInteractions) window.loadInteractions();
     if (select === 'qrLogin' && window.loadQrLogins) window.loadQrLogins();
+    if (window.setQrLiveActive) window.setQrLiveActive(select === 'qrLogin');
     if (select === 'media' && window.loadMediaLibrary) window.loadMediaLibrary();
     if (select === 'products' && typeof getItemImagesAsHtml === 'function') getItemImagesAsHtml();
     if (select === 'shopTheme' && typeof loadBackgroundImages === 'function') {
@@ -1435,17 +1436,16 @@ function showAccountTable(data, itemsBought) {
     openStaffTable(table, "טבלת חיובים");
 };
 
-function backupTable() {
-    if (window.confirm("לייצר גיבוי חדש לטבלת המשתמשים?")) {
-        xhttp.open("POST", "/manage/backupTable/", true);
-        xhttp.send();
-    };
-    xhttp.onreadystatechange = function () {
-        if (this.readyState == 4 && this.status == 200) {
-            getReportArchiveList();
-            return;
-        }
-    };
+async function backupTable() {
+    if (!window.confirm("לשמור גיבוי מאומת של כל הלקוחות וההזמנות?")) return;
+    try {
+        const response = await fetch('/manage/backupTable/', { method: 'POST' });
+        if (!response.ok) throw new Error(`יצירת הגיבוי נכשלה (${response.status}). לא אופסו יתרות.`);
+        window.alert(await response.text());
+        window.location.assign('/accountant');
+    } catch (error) {
+        window.alert(error.message);
+    }
 };
 
 function requestReportArchive() {
@@ -1483,16 +1483,7 @@ function getReportArchiveList() {
 };
 
 function resetAfterReport() {
-    if (window.confirm("פעולה זו תנקה נתונים לאחר הפקת דוח דו חודשי")) {
-        xhttp.open("GET", "/manage/resetClientsDataAfterRead/", true);
-        xhttp.send();
-    };
-    xhttp.onreadystatechange = function () {
-        if (this.readyState == 4 && this.status == 200) {
-            // console.log(this.response);
-            return;
-        }
-    };
+    window.location.assign('/accountant');
 };
 
 function removeOldBackups() {

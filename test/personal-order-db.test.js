@@ -15,6 +15,8 @@ let blocked = false;
 let lastOrderId = 42;
 let balance = 20;
 let orderRule = false;
+let legacyOrderSign = 0;
+let failDeleteBalance = false;
 const connection = {
     beginTransaction: async () => calls.push('begin'),
     commit: async () => calls.push('commit'),
@@ -26,6 +28,7 @@ const connection = {
         if (sql.includes('SELECT settings, session_version')) return [{ settings: JSON.stringify(require('../module/tools/personalSettings').defaults), session_version: 0 }];
         if (sql.includes('SELECT session_version FROM `orders_test_personal_profiles`')) return [];
         if (sql.includes('SELECT `sum` FROM `clients_test`')) return [{ sum: balance }];
+        if (sql.includes('SELECT orderid, `sum`, info, sign')) return [{ orderid: 42, sum: 14, info: 'Tea', sign: legacyOrderSign }];
         if (sql.includes('SELECT orderid, `sum` FROM `orders_test`')) return [{ orderid: lastOrderId, sum: 14 }];
         if (sql.includes('SELECT settings FROM `orders_test_personal_settings`')) return [{ settings: JSON.stringify({ ...require('../module/tools/personalSettings').defaults, orderingEnabled }) }];
         if (sql.includes('SELECT blocked FROM `orders_test_personal_directory`')) return [{ blocked: blocked ? 1 : 0 }];
@@ -41,6 +44,7 @@ const connection = {
         if (sql.includes('SELECT itemname, price')) return [{ itemname: 'Tea', price: productPrice }];
         if (sql.includes('INSERT INTO `orders_test`')) return { insertId: 42n };
         if (failBalance && sql.includes('SET last_action')) throw new Error('balance update failed');
+        if (failDeleteBalance && sql.includes('SET `sum` = `sum` -')) throw new Error('delete balance failed');
         return { affectedRows: 1 };
     }
 };
@@ -71,6 +75,8 @@ test.beforeEach(() => {
     lastOrderId = 42;
     balance = 20;
     orderRule = false;
+    legacyOrderSign = 0;
+    failDeleteBalance = false;
 });
 
 test('order and balance are committed together with server-side prices', async () => {
@@ -85,6 +91,31 @@ test('orders do not enqueue Spotify requests outside interactions', async () => 
     await order();
     assert.equal(calls.some(call => call.sql && call.sql.includes('spotify_requests')), false);
     assert.ok(calls.includes('commit'));
+});
+
+test('legacy deletion locks the customer before the order and notifies only after commit', async () => {
+    const observed = [];
+    const result = await db.dbDeleteLastOrderById(1, { unpaidOnly: true,
+        onDeleted: row => observed.push([row.orderid, calls.includes('commit')]) });
+    assert.match(result, /DELETE LAST ORDER/);
+    const locked = calls.filter(call => call.sql?.includes('FOR UPDATE'));
+    assert.match(locked[0].sql, /clients_test/);
+    assert.match(locked[1].sql, /orders_test/);
+    assert.deepEqual(observed, [[42, true]]);
+    assert.deepEqual(calls.slice(-2), ['commit', 'release']);
+});
+
+test('legacy deletion rejects closed orders and rolls back failed balance updates', async () => {
+    legacyOrderSign = 1;
+    assert.equal(await db.dbDeleteLastOrderById(1, { unpaidOnly: true }), 'order already paid');
+    assert.equal(calls.some(call => call.sql?.startsWith('DELETE')), false);
+    assert.deepEqual(calls.slice(-2), ['rollback', 'release']);
+    calls.length = 0;
+    legacyOrderSign = 0;
+    failDeleteBalance = true;
+    await assert.rejects(db.dbDeleteLastOrderById(1), /delete balance failed/);
+    assert.deepEqual(calls.slice(-2), ['rollback', 'release']);
+    assert.equal(calls.includes('commit'), false);
 });
 
 test('retries return the original order without inserting another', async () => {

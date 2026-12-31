@@ -28,7 +28,7 @@ The theme editor also controls search-field height and font, autocomplete name
 size, product width,
 minimum height, image and text sizes, bottom buttons, header typography, and
 scrolling-message font, size and color. The user page button and the
-logged-in badge have optional background and text/icon colors; by default they
+logged-in badge have optional background and text colors; by default they
 follow the theme's surface and text colors. The name field has its own optional
 colors for typed text and for the default (placeholder) text. Zero sizes use the existing layout;
 full-width products remain responsive and show the image on the left with the
