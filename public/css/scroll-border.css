@@ -1,0 +1,48 @@
+/* The configurable border of the scrolling-messages bar (shopThemes.applyBorder) */
+@property --sb-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+:is(#display, #scrollBorderPreview).customBorder {
+    box-sizing: border-box;
+    width: calc(100% - 2 * var(--sb-margin));
+    height: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 12px + var(--sb-top) + var(--sb-bottom));
+    margin-inline: auto;
+    border-style: var(--sb-style);
+    border-color: var(--sb-color);
+    border-width: var(--sb-top) var(--sb-side) var(--sb-bottom);
+    border-radius: var(--sb-radius);
+    box-shadow: 0 0 var(--sb-glow) var(--sb-color);
+}
+/* Gradients are painted under a transparent border, so that the corners stay round. */
+:is(#display, #scrollBorderPreview).customBorder:is([data-border-style="gradient"], [data-border-animation="run"]) {
+    border-style: solid;
+    border-color: transparent;
+    background: linear-gradient(var(--bg02, #fff), var(--bg02, #fff)) padding-box,
+        linear-gradient(90deg, var(--sb-color), var(--sb-color2), var(--sb-color)) border-box;
+}
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="run"] {
+    background: linear-gradient(var(--bg02, #fff), var(--bg02, #fff)) padding-box,
+        conic-gradient(from var(--sb-angle), var(--sb-color), var(--sb-color2), var(--sb-color)) border-box;
+    animation: sbRun var(--sb-speed) linear infinite;
+}
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="pulse"] { animation: sbPulse var(--sb-speed) ease-in-out infinite; }
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="blink"] { animation: sbBlink var(--sb-speed) steps(1) infinite; }
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="colors"] { animation: sbColors var(--sb-speed) ease-in-out infinite; }
+@keyframes sbRun { to { --sb-angle: 360deg; } }
+@keyframes sbPulse { 50% { box-shadow: 0 0 calc(var(--sb-glow) + 14px) 2px var(--sb-color); } }
+@keyframes sbBlink { 50% { border-color: transparent; box-shadow: none; } }
+@keyframes sbColors { 50% { border-color: var(--sb-color2); box-shadow: 0 0 var(--sb-glow) var(--sb-color2); } }
+@media (prefers-reduced-motion: reduce) {
+    :is(#display, #scrollBorderPreview).customBorder { height: auto; animation: none !important; }
+}
+#scrollBorderPreview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 46px;
+    margin: 20px auto;
+    overflow: hidden;
+    border: 1px solid #8886;
+    border-radius: 12px;
+    background: #fff;
+    color: #222;
+    white-space: nowrap;
+}

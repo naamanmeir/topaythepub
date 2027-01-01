@@ -62,6 +62,7 @@ const routerApp = require('./routes/router_app');
 const routerMessageBoard = require('./routes/router_messageBoard');
 const imageShare = require('./routes/router_imageShare');
 const routerPersonal = require('./routes/router_personal');
+const imageDelivery = require('./module/tools/imageDelivery');
 const appPackage = require('./package.json');
 
 
@@ -222,15 +223,16 @@ app.get('/js/system-time.js', sessionClassMW(100), (req, res) => {
 app.use('/install', express.static(__dirname + '/public/install'));
 app.use('/css', express.static(__dirname + '/public/css'));
 app.use('/js', sessionClassMW(100), express.static(__dirname + '/public/js'));
-app.use('/img', sessionClassMW(100), express.static(__dirname + '/public/img'));
-app.use('/photobot', express.static(__dirname + '/public/img/photobot'));
+app.use('/image-delivery', require('./routes/router_image_delivery').publicRouter);
+app.use('/img', sessionClassMW(100), imageDelivery.middleware(), express.static(__dirname + '/public/img'));
+app.use('/photobot', imageDelivery.middleware('photobot'), express.static(__dirname + '/public/img/photobot'));
 app.use('/qrCode', sessionClassMW(100), express.static(__dirname + '/public/img/qrCode'));
-app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
+app.use('/posts', sessionClassMW(100), imageDelivery.middleware('posts'), express.static(__dirname + '/public/img/posts'));
 app.use('/fonts', sessionClassMW(100), express.static(__dirname + '/public/fonts'));
 // Accounting exports are not part of the kiosk, so QR visitors cannot read them.
 app.use('/report', require('./routes/accountingReports').reportAccess,
     express.static(__dirname + '/public/report'));
-app.use('/items', sessionClassMW(100), express.static(__dirname + '/public/img/items'));
+app.use('/items', sessionClassMW(100), imageDelivery.middleware('items'), express.static(__dirname + '/public/img/items'));
 app.use('/posts', sessionClassMW(100), express.static(__dirname + '/public/img/posts'));
 app.set('views', './views');
 app.set('view engine', 'ejs');

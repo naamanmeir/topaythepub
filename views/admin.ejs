@@ -57,7 +57,6 @@
         <section class="admin-page" id="tab-classes" hidden>
         <details class="staff-section" open>
             <summary>User Classes</summary>
-            <p>Lower number = more access. A user can open any area whose limit is at or above their class number.</p>
             <div class="report-table-scroll">
                 <table>
                     <thead><tr><th>Class</th><th>Role</th><th>Access</th></tr></thead>
@@ -75,7 +74,6 @@
                 <button type="button" class="green" id="usageRefresh">Refresh store data</button>
                 <span id="usageStatus" role="status" aria-live="polite"></span>
             </div>
-            <p class="hintText">Customer and order statistics include only accounts numbered 50 or higher; orders for deleted customers are excluded.</p>
             <details class="staff-section" open>
                 <summary>Current activity</summary>
                 <div class="row">
@@ -133,7 +131,6 @@
                     <button type="submit">Save forum settings</button>
                     <span id="forumSettingsStatus" role="status" aria-live="polite"></span>
                 </form>
-                <p>Customer logout uses its separate inactivity timer. Remote and personal forums are unaffected.</p>
             </details>
         </section>
         <section class="admin-page" id="tab-ports" hidden>
@@ -148,7 +145,6 @@
                     <button type="submit">Save ports</button>
                     <span id="portSettingsStatus" role="status" aria-live="polite"></span>
                 </form>
-                <p>Changes apply when each application instance restarts. The agent port does not isolate the database or other application data.</p>
             </details>
         </section>
         <section class="admin-page" id="tab-time" hidden>
@@ -161,8 +157,6 @@
                     <button type="submit">Save time zone</button>
                     <span id="systemTimeStatus" role="status" aria-live="polite"></span>
                 </form>
-                <p>Applies to orders, logins, logs, reports and schedules. The clock itself stays synchronized by the server.
-                    Stored records are kept in UTC, so existing history is shown in the new zone. Reload open screens after a change.</p>
             </details>
         </section>
         <script type="application/json" id="classData"><%- JSON.stringify(classes).replace(/</g, '\\u003c') %></script>

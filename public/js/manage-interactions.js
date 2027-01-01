@@ -78,10 +78,7 @@
         document.getElementById('interactionAddHardware').hidden = !hardwareDestination.checked;
         document.getElementById('interactionAddSpotify').hidden = !spotifyDestination.checked;
         document.getElementById('interactionAddMessage').hidden = !messageDestination.checked;
-        document.getElementById('interactionSpotifyHelp').hidden = !spotifyDestination.checked;
-        document.getElementById('interactionMessageHelp').hidden = !messageDestination.checked;
         document.getElementById('interactionAddAudio').hidden = !audioDestination.checked;
-        document.getElementById('interactionAudioHelp').hidden = !audioDestination.checked;
     }
 
     function audioUsers() {
@@ -588,7 +585,7 @@
             return;
         }
         if (values.some(value => value.action.kind === 'message' &&
-            (!value.action.text || value.action.text.length > (value.action.destination === 'board' ? 400 : 2000)))) {
+            (!value.action.text || value.action.text.length > (value.action.destination === 'broadcast' ? 2000 : 400)))) {
             status.textContent = 'יש להזין טקסט הודעה תקין ליעד שנבחר.';
             return;
         }

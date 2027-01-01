@@ -105,8 +105,10 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
         sharePanel.hidden = true;
         shareLink.value = '';
         image.style.width = '';
-        image.src = src;
-        download.href = src;
+        // The board shows smaller copies; the viewer asks for a large one and downloads keep the original.
+        const query = src.includes('?') ? '&' : '?';
+        image.src = src + query + 'w=full';
+        download.href = src + query + 'original=1';
         if (!dialog.open) dialog.showModal();
         window.addEventListener('resize', updateZoom);
         updateZoom();
@@ -200,7 +202,7 @@ function addBoardShareAction(menu, board, postid, src, shareUrl = '/forum-image-
             if (!/^\/shared-image\/[a-f0-9]{64}\.(jpg|png|webp|gif)$/.test(result.path)) {
                 throw new Error('Invalid public image link');
             }
-            if (dialog.isConnected && (!dialog.open || dialog.querySelector('.boardImageViewport img').src !== src)) {
+            if (dialog.isConnected && (!dialog.open || !dialog.querySelector('.boardImageViewport img').src.startsWith(src))) {
                 openBoardImage(board, src);
             }
             dialog.querySelector('.boardShareLink').value = `${window.location.origin}${result.path}`;

@@ -24,6 +24,7 @@
         reloadPosts: () => {
             if (typeof loadDisplayMessages === 'function' && !typingIn('#messages')
                 && canRefreshDisplayMessages()) loadDisplayMessages(true);
+            if (!typingIn('#tickerSection')) window.refreshTickerMessages?.(true);
         },
         audioLibraryChanged: () => window.refreshAudioManager?.(),
         soundConfig: () => window.refreshAudioManager?.(),

@@ -35,6 +35,12 @@ test('message text and settings are persisted with parameterized queries', async
     assert.doesNotMatch(queries.at(-1).sql, /post = \?/);
 });
 
+test('pinned text edits preserve display settings and check the previous text', async () => {
+    await db.dbUpdatePinnedPostText(42, 'old', 'new');
+    assert.match(queries.at(-1).sql, /SET post = \? WHERE postid = \? AND pin = 1 AND BINARY post <=> BINARY \?/);
+    assert.deepEqual(queries.at(-1).values, ['new', 42, 'old']);
+});
+
 test('management lists image-only posts and removes images without deleting text', async () => {
     await db.dbGetManagePosts();
     assert.match(queries.at(-1).sql, /DATE_FORMAT\(date, '%Y-%m-%d'\) AS date/);

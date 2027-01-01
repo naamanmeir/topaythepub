@@ -11,9 +11,11 @@ const boardRouter = require('./router_messageBoard');
 const { shareRouter } = require('./router_imageShare');
 const localizationService = require('../module/localization/LocalizationService');
 const uiConfigStore = require('../module/tools/uiConfigStore');
+const imageDelivery = require('../module/tools/imageDelivery');
 const clientEvents = require('./router_client_events');
 const audioClips = require('../module/tools/audioClips');
 const audioLibrary = require('../module/tools/audioLibrary');
+const audioCompression = require('../module/tools/audioCompression');
 const spotify = require('../module/tools/spotifyService');
 const spotifyPlaylists = require('../module/tools/spotifyPlaylists');
 const rgbPresence = require('../module/hardware/rgbPresence');
@@ -25,7 +27,7 @@ const registrationLimit = rateLimit({ windowMs: 60 * 1000, max: 120, standardHea
 router.use(express.static(assets, { index: false }));
 router.get('/', (req, res) => res.sendFile(path.join(assets, 'index.html')));
 router.get('/shared/:script', (req, res) => {
-    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'theme-presets.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js', 'rgb-picker.js', 'view-prefs.js'].includes(req.params.script)) {
+    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'theme-presets.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js', 'rgb-picker.js', 'view-prefs.js', 'image-delivery.js', 'touch-forest.js'].includes(req.params.script)) {
         return res.sendStatus(404);
     }
     return res.sendFile(path.join(__dirname, '../public/js', req.params.script));
@@ -155,11 +157,14 @@ router.get('/api/config', (req, res) => {
         announcementHe, announcementEn, useCustomColors, primaryColor, backgroundColor } = req.personalSettings;
     const config = uiConfigStore.getConfig();
     const { scrollEnabled, scrollSpeed, scrollTextColor, scrollTextColorCustom, scrollTextSizePx,
-        scrollTextWeight, scrollTextSpacing, scrollLocation, scrollDelayMs, scrollOrderMode } = config;
+        scrollTextWeight, scrollTextSpacing, scrollLocation, scrollDelayMs, scrollOrderMode,
+        scrollEffect, scrollDirection, scrollFadeMs, scrollHoldSec, scrollGapMs, scrollPriorityMode,
+        scrollEventsEnabled, scrollEventEffect, scrollEventSeconds, scrollBorder } = config;
     const appearance = {
         theme: typeof config.theme === 'string' && /^[a-z0-9-]+$/.test(config.theme) ? config.theme : 'default',
         themeOverrides: { [config.theme]: config.themeOverrides?.[config.theme] },
         backgroundMode: config.backgroundMode,
+        touchAnimation: config.touchAnimation,
         backgroundImage: personalBackground(config.backgroundImage, 'current'),
         backgroundImageOpacity: config.backgroundImageOpacity,
         backgroundOverlayColor: config.backgroundOverlayColor,
@@ -174,7 +179,9 @@ router.get('/api/config', (req, res) => {
         announcementHe, announcementEn, useCustomColors, primaryColor, backgroundColor,
         appearance,
         scroll: { scrollEnabled, scrollSpeed, scrollTextColor, scrollTextColorCustom, scrollTextSizePx,
-            scrollTextWeight, scrollTextSpacing, scrollLocation, scrollDelayMs, scrollOrderMode } });
+            scrollTextWeight, scrollTextSpacing, scrollLocation, scrollDelayMs, scrollOrderMode,
+            scrollEffect, scrollDirection, scrollFadeMs, scrollHoldSec, scrollGapMs, scrollPriorityMode,
+            scrollEventsEnabled, scrollEventEffect, scrollEventSeconds, scrollBorder } });
 });
 
 router.get('/api/about', (req, res) => {
@@ -339,14 +346,16 @@ router.get('/api/sound/:id', async (req, res, next) => {
     try {
         const audio = await audioLibrary.read(req.params.id, true);
         if (!audio) return res.sendStatus(404);
-        return res.type('audio/wav').send(audio);
+        return await audioCompression.send(req, res, audio, { cache: true });
     } catch (error) { return next(error); }
 });
 
-router.get('/api/audio/:id', (req, res) => {
-    const audio = audioClips.read(req.params.id, `personal:${req.sessionID}`);
-    if (!audio) return res.sendStatus(404);
-    return res.type('audio/wav').send(audio);
+router.get('/api/audio/:id', async (req, res, next) => {
+    try {
+        const audio = audioClips.read(req.params.id, `personal:${req.sessionID}`);
+        if (!audio) return res.sendStatus(404);
+        return await audioCompression.send(req, res, audio);
+    } catch (error) { return next(error); }
 });
 
 router.get('/api/messages/unread', async (req, res, next) => {
@@ -366,7 +375,7 @@ router.get('/api/messages/:id/audio', async (req, res, next) => {
         if (!audioId) return res.sendStatus(404);
         const audio = await audioLibrary.readSaved(audioId);
         if (!audio) return res.sendStatus(404);
-        return res.type('audio/wav').send(audio);
+        return await audioCompression.send(req, res, audio);
     } catch (error) { return next(error); }
 });
 
@@ -455,7 +464,7 @@ router.use('/api/board', async (req, res, next) => {
 }, boardRouter);
 router.use('/api/board-share', shareRouter);
 for (const folder of ['posts', 'photobot']) {
-    router.use(`/api/board-images/${folder}`, express.static(path.join(__dirname, '../public/img', folder), {
+    router.use(`/api/board-images/${folder}`, imageDelivery.middleware(folder), express.static(path.join(__dirname, '../public/img', folder), {
         fallthrough: false, dotfiles: 'deny'
     }));
 }
@@ -485,7 +494,10 @@ router.get('/api/product-image/:id', async (req, res, next) => {
         const product = products.find(item => String(item.itemid) === req.params.id);
         const image = product && productImage(product.itemimgpath);
         if (!image) return res.sendStatus(404);
-        return res.sendFile(path.join(__dirname, '../public/img/items', decodeURIComponent(image.split('/').pop())));
+        const name = decodeURIComponent(image.split('/').pop());
+        // The address stays the same when a product's picture changes, so it is cached briefly.
+        if (await imageDelivery.send(req, res, `items/${name}`, { maxAgeLimit: 300 })) return undefined;
+        return res.sendFile(path.join(__dirname, '../public/img/items', name));
     } catch (error) {
         return next(error);
     }

@@ -483,3 +483,55 @@
     color: #a12121;
     text-align: start;
 }
+
+/* Header bar: icon, title and a single round close button */
+.messageBoardWindow {
+    padding-top: 0;
+}
+
+.messageBoardWindow .mBoardHeader {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 66px;
+    padding: 10px 60px;
+    border: 0;
+    border-radius: 13px 13px 0 0;
+    background: linear-gradient(135deg,
+        color-mix(in srgb, var(--text04, #f5a623) 32%, var(--bg01, #fff)),
+        color-mix(in srgb, var(--text04, #f5a623) 8%, var(--bg01, #fff)));
+    box-shadow: inset 0 -3px 0 var(--text04, #f5a623), 0 4px 12px rgb(0 0 0 / 14%);
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.messageBoardWindow .mBoardHeader::before {
+    content: "💬";
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--bg01, #fff);
+    box-shadow: 0 0 0 2px var(--text04, #f5a623), 0 3px 8px rgb(0 0 0 / 20%);
+    font-size: 1.25rem;
+}
+
+.messageBoardWindow .closeButton.right {
+    display: none;
+}
+
+.messageBoardWindow .closeButton.left {
+    top: 11px;
+    left: 10px;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 1.2rem;
+}

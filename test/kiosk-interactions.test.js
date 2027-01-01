@@ -45,9 +45,11 @@ test('deleting the last order replies with the configured message and the delete
     const remove = async id => (await fetch(`http://127.0.0.1:${server.address().port}/client/deleteLastOrder`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })).json();
     const message = await remove(3);
-    for (const part of ['Removed', '&#60;Beer&#62; - 2', '10', 'Customer (3)']) assert.ok(message.includes(part), part);
-    assert.equal(await remove(4), 'Nothing to remove');
-    assert.equal(await remove(5), 'Already paid');
+    for (const part of ['orderRemoved', 'Removed', '<span>&lt;Beer&gt;</span><strong>× 2</strong>', '₪10', 'Customer (3)']) {
+        assert.ok(message.includes(part), part);
+    }
+    assert.deepEqual(await remove(4), { notice: 'Nothing to remove' });
+    assert.deepEqual(await remove(5), { notice: 'Already paid' });
     assert.deepEqual(deletions, [{ type: 'order_delete', customerId: 3, orderId: 41, sessionId: 'kiosk-session' }]);
 });
 

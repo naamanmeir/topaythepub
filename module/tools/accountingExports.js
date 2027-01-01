@@ -12,11 +12,53 @@ function text(value) {
     return /^[\s]*[=+\-@\t\r\n]/.test(string) ? "'" + string : string;
 }
 
+function reportFilename(report, type = 'clients') {
+    const dates = report.orders.map(row => row.date);
+    if (!dates.length && ['clients', 'buyers'].includes(type)) {
+        dates.push(...report.clients.map(row => row.lastAction).filter(Boolean));
+    }
+    const days = dates.map(value => {
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:[ T]|$)/.test(value)) {
+            throw new Error('Invalid export date');
+        }
+        const day = value.slice(0, 10);
+        const parsed = new Date(day);
+        if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day) {
+            throw new Error('Invalid export date');
+        }
+        return day;
+    }).sort();
+    const short = day => day.slice(2).replace(/-/g, '');
+    const range = days.length ? `${short(days[0])}-${short(days[days.length - 1])}` : 'empty';
+    return `pub_${type}_${range}.csv`;
+}
+
 function reportCsv(report, type = 'clients') {
-    if (!['clients', 'orders'].includes(type)) throw Object.assign(new Error('Invalid CSV type'), { status: 400 });
+    if (!['clients', 'orders', 'simple', 'order-list', 'order-details', 'buyers'].includes(type)) throw Object.assign(new Error('Invalid CSV type'), { status: 400 });
+    const orders = [...report.orders].sort((a, b) => b.date.localeCompare(a.date) || b.orderid - a.orderid);
+    if (type === 'order-list') return stringify(orders.map(row => [
+        row.date.slice(0, 16), text(row.accountName ?? row.client), row.sum.toFixed(2), row.account
+    ]), { bom: true, header: true, columns: ['תאריך ושעה', 'שם מלא', 'סכום', 'מספר משתמש'] });
+    if (type === 'order-details') return stringify(orders.map(row => [
+        row.date.slice(0, 16), text(row.accountName ?? row.client), row.sum.toFixed(2), row.account,
+        row.orderid, text(row.info), row.sign === 0 ? 'פתוחה' : 'מדווחת',
+        row.source === 'archive' ? 'ארכיון בלבד' : report.snapshotView ? 'גיבוי' : 'נוכחי'
+    ]), { bom: true, header: true, columns: ['תאריך ושעה', 'שם מלא', 'סכום', 'מספר משתמש', 'מזהה עסקה', 'פרטים', 'מצב דיווח', 'מקור'] });
+    if (type === 'buyers') {
+        if (report.clients.some(row => !row.lastAction)) throw Object.assign(new Error('This old report does not contain precise last activity; open its full backup if available'), { status: 409 });
+        const buyers = [...report.clients].sort((a, b) => b.lastAction.localeCompare(a.lastAction) || a.id - b.id);
+        return stringify(buyers.map(row => [text(row.name), row.lastAction.slice(0, 16), row.sum.toFixed(2), row.account]),
+            { bom: true, header: true, columns: ['שם מלא', 'פעילות אחרונה', 'סך החוב', 'מספר משתמש'] });
+    }
+    if (type === 'simple') {
+        const names = new Map(report.clients.map(row => [row.id, row.name]));
+        return stringify(orders.map(row => [row.sum.toFixed(2), row.date.slice(0, 16),
+            text(row.accountName ?? names.get(row.clientid) ?? row.client)]),
+        { bom: true, header: true, columns: ['סכום', 'תאריך', 'שם מלא'] });
+    }
     const rows = type === 'clients'
         ? report.clients.map(row => ['', row.account, text(row.name), text('פאב ' + row.date), '₪ ' + row.sum.toFixed(2)])
-        : report.orders.map(row => [row.orderid, row.account, text(row.client), text(row.info), row.date, row.sum]);
+        : orders.map(row => [row.orderid, row.account, text(row.client), text(row.info), row.date, row.sum]);
     return stringify(rows, { bom: true, header: true, columns: type === 'clients'
         ? ['', 'מס. לקוח', 'שם לקוח', 'פרטים', 'סכום']
         : ['תג עסקה', 'מס. לקוח', 'שם לקוח', 'פרטים', 'תאריך', 'סכום'] });
@@ -34,7 +76,7 @@ function createOutbox(directory = process.env.ACCOUNTING_OUTBOX_DIR ||
         if (real === publicRoot || real.startsWith(publicRoot + path.sep)) throw configurationError('Accounting outbox cannot be inside public');
         const stat = await fs.stat(real);
         if ((stat.mode & 0o077) !== 0) throw configurationError('Accounting outbox permissions must be 0700');
-        const filename = `pub_${type}_${report.id}.csv`;
+        const filename = reportFilename(report, type);
         const destination = path.join(real, filename);
         const temporary = path.join(real, '.' + randomUUID() + '.tmp');
         try {
@@ -54,4 +96,4 @@ function createOutbox(directory = process.env.ACCOUNTING_OUTBOX_DIR ||
     return { exportReport };
 }
 
-module.exports = { reportCsv, createOutbox };
+module.exports = { reportCsv, reportFilename, createOutbox };

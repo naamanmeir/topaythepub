@@ -11,32 +11,45 @@
     <link rel="manifest" href="/install/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/install/icon-192.png">
     <link rel="stylesheet" href="./css/style.css?version=#">
-    <link rel="stylesheet" id="themeStylesheet" href="">
+    <link rel="stylesheet" id="themeStylesheet" href="<%= locals.themeCss || '' %>">
     <link rel="stylesheet" href="./css/shop.css">
     <link rel="stylesheet" href="./css/board-composer.css">
     <link rel="stylesheet" href="/css/sound.css">
+    <link rel="stylesheet" href="/css/loader.css">
+    <link rel="stylesheet" href="/css/scroll-border.css">
+    <link rel="preload" as="style" href="./css/content.css">
+    <script src="/js/page-loader.js"></script>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title>לרשום בפאב</title>
     <script src="/js/install-app.js"></script>
 </head>
 
-<body class="fade-in shop-page">
+<body class="shop-page">
+
+    <!-- The theme is applied before anything is drawn, so the default light page never flashes. -->
+    <script type="application/json" id="initialUiConfig"><%- uiConfigJson %></script>
+    <script src="js/theme-presets.js"></script>
+    <script src="js/shop-appearance.js"></script>
+    <script src="js/touch-forest.js" defer></script>
+    <script src="js/initial-appearance.js"></script>
+
+    <%- include('partials/page-loader') %>
 
     <div class="divFullPage" id="divFullPage">
 
-        <div class="header" id="divHeader"></div>
+        <div class="header" id="divHeader"><%- headerHtml %></div>
 
         <div class="display" id="display" hidden>
             <div class="displayMessage" id="displayMessage"></div>
         </div>
 
-        <div class="topmenu" id="divTopMenu"></div>
+        <div class="topmenu" id="divTopMenu"><%- topMenuHtml %></div>
 
         <div class="sidemenu" id="divSideMenu"></div>  
 
         <button type="button" class="openSideMenu" id="openSideMenu" aria-label="<%= lang === 'he' ? 'תפריט' : 'Menu' %>" aria-controls="divSideMenu" aria-expanded="false"><span aria-hidden="true">&#9776;</span></button>
 
-        <div class="content" id="divContent"></div>
+        <div class="content" id="divContent"><%- include('content', { serverLabels: labels }) %></div>
 
         <div class="floatmenu" id="divFloatMenu"></div>
 
@@ -44,16 +57,15 @@
 
         <div class="divAboutClose" id="divAbout"></div>
 
-        <div class="footerDiv" id="divFooter"></div>
+        <div class="footerDiv" id="divFooter"><%- footerHtml %></div>
 
         <script src="/js/display-messages.js"></script>
         <script src="/js/audio-tone.js"></script>
         <script src="/js/sound.js"></script>
         <script src="/js/rgb-picker.js"></script>
         <script src="js/board-presence.js"></script>
-        <script src="js/theme-presets.js"></script>
-        <script src="js/shop-appearance.js"></script>
         <script src="js/view-prefs.js"></script>
+        <script src="js/image-delivery.js" defer></script>
         <script src="js/message-window.js"></script>
         <script src="js/script_main.js"></script>
         <script src="js/board-composer.js"></script>

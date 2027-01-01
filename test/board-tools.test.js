@@ -84,7 +84,7 @@ test('image click opens viewer, zooms and closes without intercepting the post m
     const event = { target: { closest: () => imageButton } };
     ui.posts.fire('click', event);
     assert.equal(ui.dialog.open, true);
-    assert.equal(ui.actions.download.href, 'http://example.test/img/photo.png');
+    assert.equal(ui.actions.download.href, 'http://example.test/img/photo.png?original=1');
     assert.equal(ui.image.style.width, '400px');
     ui.actions['zoom-in'].fire('click');
     assert.equal(ui.image.style.width, '600px');

@@ -20,8 +20,14 @@ body.staff-panel {
     background: #f5f7f3;
     color: #25352e;
     font: 16px/1.5 "Segoe UI", Arial, sans-serif;
-    user-select: auto;
     overflow: visible;
+}
+
+/* Text can be selected on computers, but not on phones and other small or touch screens. */
+html, body.staff-panel { -webkit-user-select: text; user-select: text; }
+@media (max-width: 900px), (pointer: coarse) {
+    html, body.staff-panel { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .staff-panel :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 }
 
 .staff-panel *, .staff-panel *::before, .staff-panel *::after { box-sizing: border-box; }
@@ -65,7 +71,41 @@ body.staff-panel {
     border: 0;
     background: #f5f7f3;
 }
-.staff-panel .manageNavInner { width: 100%; display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.staff-panel .manageNavInner { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.staff-panel .manageNavGroup { display: contents; }
+.staff-panel .manageNavCategory {
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 4px;
+    border: 1px solid #d5e0d9;
+    border-radius: 2px;
+    background: #fff;
+    color: #344a3f;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+.staff-panel .manageNavCategory:hover { background: #e8f2eb; border-color: #216f5c; }
+.staff-panel .manageNavGroup.is-current .manageNavCategory { background: #216f5c; border-color: #216f5c; color: #fff; }
+.staff-panel .manageNavItems {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    display: none;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+.staff-panel .manageNavGroup.is-current .manageNavItems { display: flex; }
+.staff-panel .manageNavItems .manageNavBtn { flex: 1 0 auto; padding: 8px 12px; }
 .staff-panel .manageNavBtn {
     display: inline-flex;
     align-items: center;
@@ -112,10 +152,22 @@ body.staff-panel {
 .staff-panel #productsTable { max-height: 70vh; overflow: auto; }
 .staff-panel .instructionsFrame { display: block; width: 100%; height: 75vh; min-height: 400px; border: 1px solid #dfe8e1; }
 .staff-panel .personalRegisteredScroll { max-height: 50vh; margin-top: 12px; }
-.staff-panel .personalSubnav, .staff-panel .pageSubnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 5px; border: 1px solid #dfe8e1; border-radius: 2px; background: #f4f8f5; position: sticky; top: 0; z-index: 20; }
-.staff-panel .personalSubnav button, .staff-panel .pageSubnav button { flex: 1 1 0; min-width: 0; padding: 10px 12px; border: 0; border-radius: 2px; background: transparent; color: #25352e; font-weight: 700; cursor: pointer; }
-.staff-panel .personalSubnav button:hover, .staff-panel .pageSubnav button:hover { background: #e8f2eb; }
-.staff-panel .personalSubnav button.is-active, .staff-panel .pageSubnav button.is-active { background: #216f5c; color: #fff; }
+.staff-panel .personalSubnav, .staff-panel .pageSubnav { display: flex; align-items: stretch; gap: 4px; margin: 0 0 14px; padding: 4px 0; background: #f5f7f3; position: sticky; top: var(--manage-nav-height, 110px); z-index: 20; overflow-x: auto; scrollbar-width: thin; }
+.staff-panel .personalSubnav > .manageNavBtn, .staff-panel .pageSubnav > .manageNavBtn, .staff-panel .pageSubnavItems > .manageNavBtn { flex: 0 0 auto; min-height: 42px; padding: 8px 10px; font-weight: 700; }
+.staff-panel .pageSubnavGroup { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; padding-inline-end: 8px; border-inline-end: 1px solid #d5e0d9; }
+.staff-panel .pageSubnavItems { display: flex; gap: 4px; }
+.staff-panel .pageSubnavLabel { color: #52665a; font-size: .75rem; white-space: nowrap; }
+.staff-panel .supply-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0 12px; }
+.staff-panel .supply-form label { display: flex; flex-direction: column; min-width: 120px; flex: 1 1 140px; }
+.staff-panel .supply-table { min-width: 620px; }
+.staff-panel .supply-table th, .staff-panel .supply-table td { white-space: nowrap; overflow-wrap: normal; }
+.staff-panel .supply-table input { width: 110px; }
+.staff-panel .supply-low { background: #fff2df !important; color: #8b4b12; }
+.staff-panel #supplyStatus[data-error="true"] { color: #a52d24; }
+.staff-panel .page > p2, .staff-panel #accounting > #accountingWorkspace > .report-heading h1 {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 .staff-panel .personalPanels { display: flex; flex-direction: column; }
 .staff-panel .personalPanels > #personalRegisteredSection { order: -1; }
 .staff-panel .is-tab-hidden { display: none !important; }
@@ -146,10 +198,28 @@ body.staff-panel {
 .staff-panel .personalMessageList li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #e4ece6; border-radius: 2px; background: #fff; }
 .staff-panel .personalSaveBar { position: sticky; bottom: 0; z-index: 10; padding: 10px 12px; margin-bottom: 12px; border: 1px solid #dfe8e1; border-radius: 2px; background: #fff; box-shadow: 0 -4px 16px rgba(34, 66, 45, 0.08); }
 @media (max-width: 600px) {
-    .staff-panel .personalSubnav button, .staff-panel .pageSubnav button { padding: 9px 6px; font-size: 0.9rem; }
+    .staff-panel .personalSubnav > .manageNavBtn, .staff-panel .pageSubnav > .manageNavBtn { padding: 9px 4px; font-size: 0.9rem; }
     .staff-panel .personalCard { padding: 10px; }
 }
 .staff-panel .themeEditor { width: 100%; max-width: none; gap: 0; }
+.staff-panel .backgroundDesigner { display: grid; gap: 10px; }
+.staff-panel .backgroundPreview { position: relative; overflow: hidden; min-height: 135px; border: 1px solid #d5e0d9; border-radius: 6px; background: #dce5df; }
+.staff-panel .backgroundPreview img, .staff-panel .backgroundPreviewOverlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.staff-panel .backgroundPreviewOverlay { opacity: .18; background-size: 20px 20px; }
+.staff-panel .backgroundPreviewOverlay[data-pattern="dots"] { background-image: radial-gradient(rgba(255,255,255,.25) 1px, transparent 1px); background-size: 14px 14px; }
+.staff-panel .backgroundPreviewOverlay[data-pattern="grid"] { background-image: linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px); background-size: 18px 18px; }
+.staff-panel .backgroundPreviewOverlay[data-pattern="diagonal"] { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.2) 0 2px, transparent 2px 8px); background-size: auto; }
+.staff-panel .backgroundPreviewOverlay[data-pattern="waves"] { background-image: repeating-radial-gradient(circle at 0 0, rgba(255,255,255,.18) 0 2px, transparent 2px 10px); }
+.staff-panel .backgroundPreviewSample { position: absolute; inset-inline-start: 12px; bottom: 12px; padding: 5px 9px; border-radius: 4px; background: #fff; color: #25352e; font-weight: 600; }
+.staff-panel .backgroundPanel { padding: 12px; border: 1px solid #dfe8e1; border-radius: 6px; background: #f9fbf9; }
+.staff-panel .backgroundPanel > summary { cursor: pointer; font-weight: 700; }
+.staff-panel .backgroundPanel[open] > summary { margin-bottom: 12px; }
+.staff-panel .backgroundFields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.staff-panel .backgroundField { display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px; }
+.staff-panel .backgroundField .textboxNumber { width: 100%; }
+.staff-panel .backgroundSave { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.staff-panel .backgroundThumbSelect { display: block; width: 100%; min-height: 0; padding: 0; border: 0; }
+.staff-panel .backgroundThumbSelect:focus-visible { outline-offset: -3px; }
 .staff-panel .editorSection:not(details) { padding: 0; border: 0; background: transparent; }
 .staff-panel .productToolbar { display: flex; flex-wrap: wrap; margin: 0; padding: 0; border: 0; }
 .staff-panel .toolbarActions { flex-wrap: wrap; }
@@ -198,7 +268,15 @@ body.staff-panel {
 .staff-panel #chatbot .botConfigCheck input { order: -1; flex: 0 0 auto; align-self: auto; margin-top: 4px; }
 .staff-panel #botFactNew { flex: 1 1 240px; }
 .staff-panel .botSaveBar { position: sticky; bottom: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 12px; border: 1px solid #dfe8e1; border-radius: 2px; background: #fff; box-shadow: 0 -4px 16px rgba(34, 66, 45, 0.08); }
+@media (max-width: 600px) {
+    /* One compact row that leaves the corner free for the back-to-top button. */
+    .staff-panel .botSaveBar { flex-wrap: nowrap; gap: 8px; padding: 6px 52px 6px 6px; }
+    .staff-panel .botSaveBar button { flex: none; margin: 0; }
+    .staff-panel .botSaveBar #botSaveState { min-width: 0; font-size: 0.8rem; line-height: 1.25; }
+}
 .staff-panel .botSaveBar.is-dirty { border-color: #c77d00; background: #fff8e8; }
+/* Facts, test and error views save on their own, so the bar only stays there with unsaved changes. */
+.staff-panel #botConfigForm:not(:has(details.staff-section:not(.is-tab-hidden))) .botSaveBar:not(.is-dirty) { display: none; }
 .staff-panel .botSaveBar.is-dirty #botSaveState { color: #8a5300; font-weight: 700; }
 .staff-panel .botPairs { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
 .staff-panel .botPairRow { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) auto auto auto; gap: 8px; margin-bottom: 8px; align-items: start; }
@@ -265,6 +343,26 @@ body.staff-panel {
 .staff-panel .function.column { align-items: flex-start; }
 .staff-panel .textbox, .staff-panel .textboxShort, .staff-panel .searchBoxNoLogged { width: min(100%, 360px); }
 .staff-panel .textboxNumber { width: 100px; }
+.staff-panel #qrPageTitleFields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; width: 100%; margin: 0; padding: 0; border: 0; }
+@media (max-width: 600px) {
+    .staff-panel .function.column { align-items: stretch; }
+    .staff-panel .function.column p { margin: 10px 0 4px; }
+    .staff-panel :is(.editUser, .addUser, .addProduct) :is(.textbox, .textboxNumber, .searchBoxNoLogged) { width: 100%; margin: 0; }
+    .staff-panel .function.column > button { margin: 12px 0 0; }
+    .staff-panel .addProduct > .outline { margin: 0; }
+    /* Each field sits beside its button; other actions take a full line. */
+    .staff-panel .editUser .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }
+    .staff-panel .editUser .row > * { margin: 0; }
+    .staff-panel .editUser .row > input { width: 100%; }
+    .staff-panel .editUser .row > :is(.row, .logText, .center, .red) { grid-column: 1 / -1; }
+    .staff-panel .editUser .row > .row { display: none; }
+    .staff-panel #manage .content.row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; margin-top: 8px; }
+    .staff-panel #manage .content.row > * { margin: 0; }
+    .staff-panel #manage :is(.function, .staff-actions) > button { width: 100%; margin: 0; }
+    .staff-panel #manage .content.row > .function > button { height: 100%; }
+    .staff-panel #manage :is(#backupTable, #resetDbData) { margin-top: 8px; }
+    .staff-panel .qrForm label:has(input[name]) { width: 100%; }
+}
 .staff-panel .select { width: auto; }
 .staff-panel .logText { margin: 8px 0 0; color: #50665a; overflow-wrap: anywhere; }
 .staff-panel .productsTable {
@@ -306,7 +404,7 @@ body.staff-panel {
 .staff-panel .imgDiv .imgSelector, .staff-panel .product-image-options button { min-width: 54px; min-height: 54px; padding: 2px; line-height: 0; }
 .staff-panel .imgSelector img, .staff-panel .product-image-options img { width: 48px; height: 48px; object-fit: cover; border-radius: 2px; }
 .staff-panel .imgDiv .imgSelector.selected, .staff-panel .product-image-options button.selected { border: 2px solid #216f5c; }
-.staff-panel .imgDiv .imgSelector[hidden] { display: none; }
+.staff-panel .imgDiv .imgSelector[hidden], .staff-panel .imgDiv[hidden] { display: none; }
 .staff-panel .product-image-dialog { width: min(520px, calc(100% - 28px)); max-height: min(80vh, 640px); padding: 16px; border: 1px solid #dfe8e1; border-radius: 2px; color: #25352e; background: #fff; }
 .staff-panel .product-image-dialog::backdrop { background: rgba(25, 39, 31, 0.55); }
 .staff-panel .product-image-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -344,8 +442,8 @@ body.staff-panel {
 
 @media (max-width: 600px) {
     body.staff-panel { padding: 14px; }
-    .staff-panel .manageNavInner { gap: 6px; }
-    .staff-panel .manageNavBtn { font-size: 0.9rem; }
+    .staff-panel .manageNavCategory { font-size: 0.8rem; }
+    .staff-panel .manageNavBtn { font-size: 0.82rem; }
     .staff-panel .staff-section, .staff-panel .productManager { padding: 12px; }
     .staff-panel .staff-actions > button, .staff-panel .staff-actions > select { flex: 1 1 100%; }
     .staff-panel #chatbot .botPairRow { grid-template-columns: 1fr; }
@@ -447,6 +545,7 @@ body.staff-panel {
 .staff-panel .qrActions input { flex-basis: 100%; }
 .staff-panel .qrLinkList { margin: 0; padding: 0; list-style: none; }
 .staff-panel .qrCodes { padding: 4px 12px; }
+.staff-panel #qrLogin:has(#qrCodesSection.is-tab-hidden) #qrEditor { display: none; }
 .staff-panel .qrCode { border-bottom: 1px solid #dfe8e1; }
 .staff-panel .qrCode:last-child { border-bottom: 0; }
 .staff-panel .qrCodeHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0; }
@@ -483,6 +582,30 @@ body.staff-panel {
 .staff-panel .qrDetail .qrVisits { white-space: normal; }
 .staff-panel .qrVisits { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .staff-panel .qrVisits th, .staff-panel .qrVisits td { padding: 6px 8px; border-bottom: 1px solid #dfe8e1; text-align: start; }
+
+.staff-panel .themeFilters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.staff-panel .themeFilters button { min-height: 40px; margin: 0; padding: 6px 12px; font-size: 0.9rem; }
+.staff-panel .themeFilters button.is-active { background: #216f5c; border-color: #216f5c; color: #fff; }
+.staff-panel .themeGallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 10px; align-items: start; }
+.staff-panel .themeCard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid #dfe8e1; border-radius: 6px; background: #fff; }
+.staff-panel .themeCard.is-active { border: 2px solid #216f5c; }
+.staff-panel .themeCard h4 { margin: 0; font-size: 1rem; }
+.staff-panel .themeCardPreview { padding: 10px; border-radius: 4px; }
+.staff-panel .themeCardSample { display: flex; align-items: center; gap: 4px; padding: 6px; border: 1px solid; font-size: 0.85rem; }
+.staff-panel .themeCardSample b { margin-inline-end: auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.staff-panel .themeCardChip { flex: none; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; font-size: 0.8rem; }
+.staff-panel .themeCardBadges { display: flex; flex-wrap: wrap; gap: 4px; min-height: 22px; margin: 0; }
+.staff-panel .themeCardBadges span { padding: 2px 8px; border-radius: 10px; background: #e8f2eb; font-size: 0.8rem; }
+.staff-panel .themeCardActions { display: flex; gap: 6px; }
+.staff-panel .themeCardActions button { flex: 1; min-height: 44px; margin: 0; padding: 6px; }
+.staff-panel .themeCardOptions summary { min-height: 36px; line-height: 36px; cursor: pointer; font-size: 0.9rem; font-weight: 700; }
+.staff-panel .themeCardOptions .hintText { margin: 0 0 4px; }
+.staff-panel .themeCardPart { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0; }
+.staff-panel .themeCardOptions button { width: 100%; margin: 6px 0 0; }
+@media (max-width: 600px) {
+    .staff-panel .themeGallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .staff-panel .themeCardActions { flex-direction: column; }
+}
 
 #qrPrintRoot { display: none; }
 @media print {

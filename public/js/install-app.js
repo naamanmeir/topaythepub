@@ -11,7 +11,7 @@ window.addEventListener('appinstalled', () => {
 
 async function installApp() {
     if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
-        window.alert(messageUi.installAppInstalled);
+        showOrderNotice(messageUi.installAppInstalled, 'info');
         return;
     }
 
@@ -22,12 +22,13 @@ async function installApp() {
             await prompt.prompt();
         } catch (error) {
             console.error('Unable to open install prompt:', error);
-            window.alert(messageUi.installAppError);
+            showOrderNotice(messageUi.installAppError);
         }
         return;
     }
 
     const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    window.alert(isIos ? messageUi.installAppIos : messageUi.installAppBrowser);
+    // Long instructions; tapping the card closes it sooner.
+    showOrderNotice(isIos ? messageUi.installAppIos : messageUi.installAppBrowser, 'info', 12000);
 }

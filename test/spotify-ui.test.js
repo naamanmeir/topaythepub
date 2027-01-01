@@ -10,7 +10,7 @@ test('Spotify settings and manual playback tests are on external devices', () =>
     assert.doesNotMatch(template, /data-target="spotify"/);
     const hardware = template.split('id="hardware">')[1].split('id="interactions">')[0];
     const interactions = template.split('id="interactions">')[1].split('id="instructions">')[0];
-    assert.match(hardware, /<summary>בקרים \(ESP32\)<\/summary>/);
+    assert.match(hardware, /<summary>יחידות חומרה<\/summary>/);
     assert.match(hardware, /id="spotifyConnect"/);
     for (const id of ['spotifyTestPlay', 'spotifyTestPause', 'spotifyTestPrevious', 'spotifyTestNext']) {
         assert.match(hardware, new RegExp(`id="${id}" disabled`));
@@ -243,10 +243,14 @@ test('kiosk playlist loads automatically and saves the entered link', async () =
         querySelector: () => button,
         addEventListener(name, handler) { this[name] = handler; }
     };
-    const elements = { userSpotifyForm: form, userSpotifyInput: input, userSpotifyPreference: preference, userSpotifyStatus: status };
+    const elements = { userSpotifyForm: form, userSpotifyInput: input, userSpotifyPreference: preference, userSpotifyStatus: status,
+        userRgbPicker: { dataset: {} } };
     let resolveLoad;
     const calls = [];
+    const notices = [];
     const context = {
+        window: { createRgbPicker() {} },
+        showOrderNotice: (...args) => notices.push(args),
         document: { getElementById: id => elements[id], contains: element => element === form },
         currentUserLogged: { id: 1 },
         fetch: (url, options) => {
@@ -266,5 +270,5 @@ test('kiosk playlist loads automatically and saves the entered link', async () =
     input.value = '';
     await form.submit({ preventDefault() {} });
     assert.deepEqual(JSON.parse(calls[1][1].body), { playlist: '', preference: 'takeover' });
-    assert.equal(status.textContent, 'saved');
+    assert.deepEqual(notices, [['saved', 'success']]);
 });

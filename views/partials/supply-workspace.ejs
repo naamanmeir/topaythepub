@@ -1,0 +1,45 @@
+<div id="supplyWorkspace">
+    <p id="supplyStatus" role="status" aria-live="polite"></p>
+    <details class="staff-section" open>
+        <summary>מלאי</summary>
+        <form id="supplyItemForm" class="supply-form">
+            <input type="hidden" name="id">
+            <label>שם<input name="name" maxlength="100" required></label>
+            <label>יחידה<input name="unit" maxlength="30" required></label>
+            <label>מינימום<input name="minimum" type="number" min="0" max="999999999" step="0.001" value="0" required></label>
+            <button type="submit" class="green">שמירה</button><button type="reset">ניקוי</button>
+        </form>
+        <div class="report-scroll"><table class="supply-table"><thead><tr><th>פריט</th><th>מלאי</th><th>מינימום</th><th>שינוי כמות</th><th></th></tr></thead><tbody id="supplyItems"></tbody></table></div>
+    </details>
+    <details class="staff-section" open>
+        <summary>ספקים ומשלוחים</summary>
+        <form id="supplySupplierForm" class="supply-form">
+            <input type="hidden" name="id">
+            <label>ספק<input name="name" maxlength="100" required></label>
+            <label>טלפון<input name="phone" maxlength="50" type="tel"></label>
+            <label>דוא״ל<input name="email" maxlength="150" type="email"></label>
+            <button type="submit" class="green">שמירה</button><button type="reset">ניקוי</button>
+        </form>
+        <div class="report-scroll"><table class="supply-table"><thead><tr><th>ספק</th><th>טלפון</th><th>דוא״ל</th><th></th></tr></thead><tbody id="supplySuppliers"></tbody></table></div>
+        <h3>משלוח שהתקבל</h3>
+        <form id="supplyDeliveryForm" class="supply-form">
+            <label>פריט<select name="itemId" required></select></label>
+            <label>ספק<select name="supplierId" required></select></label>
+            <label>כמות<input name="quantity" type="number" min="0.001" max="999999999" step="0.001" required></label>
+            <label>עלות ₪<input name="cost" type="number" min="0" max="999999999" step="0.01" value="0" required></label>
+            <button type="submit" class="green">רישום משלוח</button>
+        </form>
+        <div class="report-scroll"><table class="supply-table"><thead><tr><th>תאריך</th><th>פריט</th><th>ספק</th><th>כמות</th><th>עלות ₪</th></tr></thead><tbody id="supplyDeliveries"></tbody></table></div>
+    </details>
+    <details class="staff-section" open>
+        <summary>קישור מוצרים</summary>
+        <label><input id="supplyCounting" type="checkbox"> ספירת מלאי לפי הזמנות</label>
+        <form id="supplyRecipeForm" class="supply-form">
+            <label>מוצר<select name="productId" required></select></label>
+            <label>פריט<select name="itemId" required></select></label>
+            <label>כמות למוצר<input name="quantity" type="number" min="0" max="999999999" step="0.001" required></label>
+            <button type="submit" class="green">שמירה</button>
+        </form>
+        <div class="report-scroll"><table class="supply-table"><thead><tr><th>מוצר</th><th>פריט</th><th>כמות</th><th></th></tr></thead><tbody id="supplyRecipes"></tbody></table></div>
+    </details>
+</div>

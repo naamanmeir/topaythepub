@@ -450,6 +450,8 @@ function connectPersonalEvents() {
             window.pubSound?.play('messageReceived');
             broadcastMessages.push({ message: message.text });
             showNextPersonalMessage();
+        } else if (message && typeof message === 'object' && message.type === 'ticker') {
+            window.showDisplayAnnouncement?.(message.text);
         } else if (message && typeof message === 'object' && message.type === 'sound') {
             window.pubSound?.handleEvent(message);
         } else if (message === 'messagesChanged') {

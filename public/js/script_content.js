@@ -96,6 +96,35 @@ searchBox1.addEventListener('input', function () {
     if (searchBox1.value == '') { userIndicMessage('') };
     sendNameSearchQuery(input);
 });
+const searchClear = document.getElementById('searchClear');
+// The button reads "clear" while typing, "disconnect" once logged in and "exit" once items are picked.
+function updateClearLabel() {
+    if (!searchClear) return;
+    const state = !currentUserLogged ? 'clear' : Object.keys(orderData).length ? 'exit' : 'disconnect';
+    const [text, label] = (document.documentElement.lang !== 'en'
+        ? { clear: ['נקה', 'ניקוי השם'], disconnect: ['נתק', 'ניתוק המשתמש'], exit: ['צא', 'יציאה וביטול ההזמנה'] }
+        : { clear: ['Clear', 'Clear name'], disconnect: ['Log out', 'Log out'], exit: ['Exit', 'Exit and discard the order'] })[state];
+    searchClear.textContent = text;
+    searchClear.setAttribute('aria-label', label);
+}
+if (searchClear) {
+    updateClearLabel();
+    // Keeps the on-screen keyboard open while pressing the button.
+    searchClear.addEventListener('pointerdown', event => event.preventDefault());
+    searchClear.addEventListener('click', clearName);
+}
+function clearName() {
+    clearFieldHint();
+    // Removing a logged-in customer's name also ends their session and order.
+    if (currentUserLogged) {
+        userLogout();
+    } else {
+        searchBox1.value = '';
+        clearAutoComplete(autoCompleteDiv);
+        userIndicMessage(messageClient.notUsed);
+    }
+    searchBox1.focus();
+};
 buttonOrder.addEventListener('click', function () {
     buttonOrderClick();
 });
@@ -116,22 +145,10 @@ function loadUtiliti() {
     buttonsMain.className = ("buttons");
     buttonOrder.className = ("placeOrder");
     buttonCancel.className = ("cancel");
-    monitorSwitch(0);
-    interactSearchbox1();
+    // The tip starts hidden without a fade, and shows once the name field is used.
+    userIndic.style.opacity = '0';
 };
 loadUtiliti();
-
-function interactSearchbox1(){
-    setTimeout(()=>{
-        let clickEvent = new Event('click');
-        searchBox1.focus();
-        searchBox1.dispatchEvent(clickEvent);        
-        setTimeout(()=>{            
-            searchBox1.blur();            
-        },500);
-    },500);
-};
-
 
 //-------------------------NAME SEARCH FUNCTIONS-------------------------//
 
@@ -164,9 +181,11 @@ function searchBoxClear() {
     if (searchBox1.value.length == 0) { userIndicState(0); };
 };
 function autoComplete(names) {
+    const wasOpen = autoCompleteDiv.className.startsWith('autoCompleteSuggestions');
     clearAutoComplete(autoCompleteDiv);
     if (names.length == 0) { userIndicState(1); return; };
-    autoCompleteDiv.className = "autoCompleteSuggestions";
+    // The list animates only when it opens, not on every typed letter.
+    autoCompleteDiv.className = wasOpen ? "autoCompleteSuggestions" : "autoCompleteSuggestions fresh";
     for (i = 0; i < names.length && i < maxAutoCompleteResults; i++) {
         const row = document.createElement("button");
         row.type = "button";
@@ -230,6 +249,7 @@ function userLogin(id) {
 function userLogged(data) {
     if (data == null || data == '') {  return; }
     currentUserLogged = data;
+    updateClearLabel();
     // console.log(`CURRENT USER LOGGED: 
     // ${currentUserLogged.nick} , 
     // ${currentUserLogged.name} , 
@@ -326,6 +346,7 @@ function addItem(item) {
     window.pubSound?.play('interaction');
     if (document.getElementById('itemsHint')) clearFieldHint();
     orderData[item] = (orderData[item] || 0) + 1;
+    if (typeof updateClearLabel === 'function') updateClearLabel();
     const count = document.getElementById(`itemCount${item}`)
     if (count.innerText < (parseInt(1) )) {
         count.innerText = 1;
@@ -369,8 +390,8 @@ async function requestOrderPage(order) {
     }
 }
 // A centered overlay, so order warnings never sit on top of the name field.
-function showOrderNotice(message, icon = 'warning') {
-    openMessageWindow(message, 'orderNotice ' + icon, { text: true, card: true, duration: 3500 });
+function showOrderNotice(message, icon = 'warning', duration = 3500) {
+    openMessageWindow(message, 'orderNotice ' + icon, { text: true, card: true, duration });
 }
 function finishOrderReview() {
     if (orderConfirmWindow) {
@@ -440,6 +461,8 @@ function orderClear() {
     orderData = null;
     orderData = {};
     // console.log("clear orderData");
+    // Every logout path ends here, after the user is cleared.
+    if (typeof updateClearLabel === 'function') updateClearLabel();
 };
 function clearCounts() {
     let counts = document.getElementsByClassName("itemCount");
@@ -462,7 +485,27 @@ function displayUserPageButton() {
     if (currentUserLogged != null);
     userPageButton.className = "userPageShow";
     enableUserPageButton();
+    applyUserColor();
     return;
+};
+// Borders in the top row take the logged-in customer's colour.
+async function applyUserColor() {
+    const page = document.body;
+    const id = currentUserLogged?.id;
+    let color = null;
+    if (id != null) {
+        try {
+            const response = await fetch('./client/rgb-color', { cache: 'no-store' });
+            if (response.ok) color = (await response.json()).color;
+        } catch (error) {
+            console.error(error);
+        }
+        // A different customer may have logged in while the colour was loading.
+        if (currentUserLogged?.id !== id) return;
+    }
+    page.classList.toggle('userColored', Boolean(color));
+    if (color) page.style.setProperty('--user-color', color);
+    else page.style.removeProperty('--user-color');
 };
 function enableUserPageButton(){
     if(userPageButton.getAttribute('userPageButtonEnableListener')!= 1){
@@ -483,6 +526,7 @@ function hideUserPageButton() {
     if(userPageButton.getAttribute('userPageButtonEnableListener')== 1){
         userPageButton.removeEventListener('click', callRequestUserPage)
     };    
+    applyUserColor();
 };
 function requestUserPage(id) {
     userPageButton.style.pointerEvents = "none";
@@ -518,7 +562,11 @@ function openUserPage(content) {
     const spotifyPageActive = () => document.contains(spotifyForm) && currentUserLogged?.id === spotifyCustomerId;
     const colorPicker = document.getElementById('userRgbPicker');
     window.createRgbPicker({ container: colorPicker, endpoint: '/client/rgb-color', customerId: spotifyCustomerId,
-        active: spotifyPageActive, text: colorPicker.dataset });
+        active: spotifyPageActive, text: colorPicker.dataset,
+        notify: (message, saved) => {
+            showOrderNotice(message, saved ? 'success' : 'warning');
+            if (saved) applyUserColor();
+        } });
     (async () => {
         try {
             const response = await fetch('/client/spotify-playlist', { cache: 'no-store' });
@@ -546,12 +594,14 @@ function openUserPage(content) {
                 headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playlist: spotifyInput.value, preference: spotifyPreference.value }) });
             const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
             if (!spotifyPageActive()) return;
-            spotifyStatus.textContent = response.ok ? spotifyStatus.dataset.saved :
+            spotifyStatus.textContent = '';
+            showOrderNotice(response.ok ? spotifyStatus.dataset.saved :
                 response.status === 400 && data.error === 'invalid_playlist' ? spotifyStatus.dataset.invalid :
                 response.status === 409 && data.error === 'playlist_owner_mismatch' ? spotifyStatus.dataset.owner :
-                response.status === 409 ? spotifyStatus.dataset.unavailable : spotifyStatus.dataset.error;
+                response.status === 409 ? spotifyStatus.dataset.unavailable : spotifyStatus.dataset.error,
+                response.ok ? 'success' : 'warning');
         } catch (error) {
-            if (spotifyPageActive()) spotifyStatus.textContent = spotifyStatus.dataset.error;
+            if (spotifyPageActive()) showOrderNotice(spotifyStatus.dataset.error);
         } finally {
             if (spotifyPageActive()) {
                 spotifyInput.disabled = false;
@@ -585,7 +635,7 @@ function openUserPage(content) {
         let newNick = userInfoChangeNickText.value;
         newNick = inputSanitize(newNick);
         let data = JSON.stringify({ "newNick": newNick,"id":currentUserLogged.id})        
-        let requestResult = postRequest('./client/changeNick/', null, data);    
+        let requestResult = postRequest('./client/changeNick/', reply => showOrderNotice(reply.notice, reply.icon), data);
         return;
     });
 };
@@ -631,8 +681,8 @@ function deleteLastOrder(id) {
     return;
 };
 function openDeleteOrderResults(content){
-    // console.log(content);
-    openMessageWindow(content,'big');
+    if (typeof content === 'string') openMessageWindow(content, '', { card: true, duration: 6000 });
+    else showOrderNotice(content.notice);
     return requestUserPage(currentUserLogged.id);
 };
 function buttonOrderClick() {

@@ -26,6 +26,9 @@ mock('../module/logger', {
 });
 
 const events = require('../routes/router_client_events');
+// These tests compare exact bytes to check who may download what; compression is tested with image delivery.
+const delivery = require('../module/tools/imageDelivery');
+delivery.getSettings = () => delivery.resolve({ audioEnabled: false });
 const audit = require('../module/tools/auditLog');
 const sessions = new Map([
     ['manager', { userid: 'manager', userclass: 50, staffUserId: 1, staffSessionVersion: 0 }],

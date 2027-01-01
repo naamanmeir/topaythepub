@@ -1,0 +1,167 @@
+<% if (style === 'tree') { %>
+<svg class="loaderScene loaderTree" viewBox="0 0 100 100">
+    <ellipse cx="50" cy="93" rx="34" ry="5" fill="#8bbd5a"/>
+    <path class="loaderRise" d="M44 93C48 80 48 68 46 58L32 45l4-3 12 10-1-18h6l-1 16 13-12 4 4-15 15c-2 12-1 22 4 34z" fill="#8a5a33"/>
+    <g class="loaderFoliage">
+        <circle class="loaderGrow" style="--i:1" cx="31" cy="42" r="16"/>
+        <circle class="loaderGrow light" style="--i:2" cx="69" cy="40" r="17"/>
+        <circle class="loaderGrow" style="--i:3" cx="50" cy="25" r="20"/>
+        <circle class="loaderGrow light" style="--i:4" cx="38" cy="30" r="13"/>
+        <circle class="loaderGrow" style="--i:5" cx="56" cy="43" r="13"/>
+    </g>
+    <circle class="loaderGrow" style="--i:7" cx="33" cy="38" r="4" fill="#e5484d"/>
+    <circle class="loaderGrow" style="--i:8" cx="62" cy="27" r="4" fill="#e5484d"/>
+    <circle class="loaderGrow" style="--i:9" cx="69" cy="47" r="4" fill="#e5484d"/>
+    <path class="loaderFall" d="M72 50q10-2 9 8q-10 2-9-8z" fill="#e8a13a"/>
+</svg>
+<% } else if (style === 'sprout') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <g class="loaderSun" stroke="#f7b32b" stroke-width="3" stroke-linecap="round">
+        <circle cx="80" cy="20" r="8" fill="#ffd54a" stroke="none"/>
+        <path d="M80 5v4M80 31v4M65 20h4M91 20h4M69 9l3 3M88 28l3 3M91 9l-3 3M72 28l-3 3"/>
+    </g>
+    <path d="M18 92q32-24 64 0z" fill="#8a5a33"/>
+    <path class="loaderStem" pathLength="1" d="M50 80Q44 62 51 42" fill="none" stroke="#4b8b32" stroke-width="5" stroke-linecap="round"/>
+    <g class="loaderFoliage">
+        <path class="loaderGrow fromRight" style="--i:3" d="M48 60Q22 62 18 40Q42 34 48 60z"/>
+        <path class="loaderGrow light fromLeft" style="--i:5" d="M51 43Q52 17 80 35Q72 57 51 43z"/>
+    </g>
+</svg>
+<% } else if (style === 'flower') { %>
+<svg class="loaderScene loaderFlower" viewBox="0 0 100 100">
+    <path class="loaderStem" pathLength="1" d="M50 96Q45 74 50 46" fill="none" stroke="#4b8b32" stroke-width="5" stroke-linecap="round"/>
+    <path class="loaderGrow fromLeft" style="--i:2" d="M48 80Q58 62 76 70Q66 88 48 80z" fill="#6fbf4a"/>
+    <g class="loaderPetals">
+        <% for (let petal = 0; petal < 6; petal++) { %>
+        <g transform="rotate(<%= petal * 60 %> 50 38)"><ellipse class="loaderGrow fromBottom" style="--i:<%= petal + 3 %>" cx="50" cy="21" rx="11" ry="17"/></g>
+        <% } %>
+    </g>
+    <circle class="loaderGrow" style="--i:10" cx="50" cy="38" r="11" fill="#ffd54a"/>
+</svg>
+<% } else if (style === 'leaves') { %>
+<svg class="loaderScene loaderLeaves loaderFoliage" viewBox="0 0 100 100">
+    <% for (let leaf = 0; leaf < 8; leaf++) { %>
+    <g transform="rotate(<%= leaf * 45 %> 50 50)"><path class="loaderLeaf<%= leaf % 2 ? ' light' : '' %>" style="--i:<%= leaf %>" d="M37 14Q50-2 66 14Q52 30 37 14z"/></g>
+    <% } %>
+</svg>
+<% } else if (style === 'beer') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <path d="M68 44h8q12 0 12 13v8q0 13-12 13h-8v-8h7q5 0 5-6v-6q0-6-5-6h-7z" fill="#cfe6ee" stroke="#5a3b22" stroke-width="3"/>
+    <rect x="25" y="29" width="43" height="64" rx="7" fill="#eef8fb"/>
+    <rect class="loaderFill loaderDrink" x="28" y="34" width="37" height="56" rx="4"/>
+    <g fill="#fff3c4">
+        <circle class="loaderBubble" style="--i:0" cx="37" cy="80" r="2.5"/>
+        <circle class="loaderBubble" style="--i:1" cx="55" cy="84" r="2"/>
+        <circle class="loaderBubble" style="--i:2" cx="46" cy="76" r="1.8"/>
+    </g>
+    <rect x="25" y="29" width="43" height="64" rx="7" fill="none" stroke="#5a3b22" stroke-width="3"/>
+    <path class="loaderFoam" d="M24 38q-8-9 2-14q0-12 14-9q7-10 18-2q13-3 13 10q7 9-3 15q-5 4-10-1q-6 6-13 0q-4 4-9 1v9q-5 5-9 0v-8z" fill="#fffaf0" stroke="#5a3b22" stroke-width="2"/>
+</svg>
+<% } else if (style === 'cheers') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <% for (const side of ['Left', 'Right']) { %>
+    <g class="loaderClink<%= side %>">
+        <g<% if (side === 'Right') { %> transform="matrix(-1 0 0 1 100 0)"<% } %> stroke="#5a3b22" stroke-width="3">
+            <path d="M20 52h-5q-9 0-9 10t9 10h5" fill="none"/>
+            <rect class="loaderDrink" x="20" y="42" width="27" height="44" rx="5"/>
+            <path d="M19 46q-6-8 3-11q1-9 11-6q8-6 13 3q7 5 0 13q-6 5-10 0q-4 5-9 1q-4 3-8 0z" fill="#fffaf0"/>
+        </g>
+    </g>
+    <% } %>
+    <path class="loaderSplash" d="M50 22V9M40 25L31 15M60 25l9-10" fill="none" stroke="#f7b32b" stroke-width="4" stroke-linecap="round"/>
+</svg>
+<% } else if (style === 'barrel') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <g stroke="#5a3b22" stroke-width="3">
+        <path d="M12 10h42q12 22 0 44H12Q0 32 12 10z" fill="#a8672f"/>
+        <path d="M9 19h48M9 45h48" fill="none"/>
+        <circle cx="33" cy="32" r="6" fill="#d9a441"/>
+        <path d="M60 36h14v10" fill="none" stroke-width="5"/>
+        <path d="M67 36v-8m-6 0h12" fill="none"/>
+    </g>
+    <path class="loaderPour" pathLength="1" d="M74 49v42"/>
+    <rect x="60" y="64" width="28" height="30" rx="4" fill="#eef8fb" fill-opacity="0.55"/>
+    <rect class="loaderFill loaderDrink" x="62" y="70" width="24" height="22" rx="2"/>
+    <rect x="60" y="64" width="28" height="30" rx="4" fill="none" stroke="#5a3b22" stroke-width="3"/>
+    <path class="loaderFoam" d="M61 72q-3-9 7-8q6-6 12 0q10-2 7 8z" fill="#fffaf0"/>
+</svg>
+<% } else if (style === 'forest') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <ellipse cx="50" cy="92" rx="46" ry="5" fill="#8bbd5a"/>
+    <% for (const [x, y, scale, order, shade] of [[3, 33, 0.6, 3, 'light'], [40, 33, 0.6, 6, 'light'], [13, 8, 0.86, 0, '']]) { %>
+    <g transform="translate(<%= x %> <%= y %>) scale(<%= scale %>)">
+        <g class="loaderGrow fromBottom" style="--i:<%= order %>">
+            <path d="M38 78h10v18H38z" fill="#8a5a33"/>
+            <g class="loaderFoliage"><path class="<%= shade %>" d="M43 6L64 36H54L73 62H59L80 84H6L27 62H13L32 36H22z"/></g>
+        </g>
+    </g>
+    <% } %>
+</svg>
+<% } else if (style === 'mushrooms') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <ellipse cx="50" cy="91" rx="45" ry="5" fill="#8bbd5a"/>
+    <% for (const [x, y, scale, order] of [[-2, 45, 0.5, 4], [52, 37, 0.58, 8], [15, 13, 0.82, 0]]) { %>
+    <g transform="translate(<%= x %> <%= y %>) scale(<%= scale %>)">
+        <g class="loaderGrow fromBottom" style="--i:<%= order %>" stroke="#5a3b22" stroke-width="3">
+            <path d="M32 55q2 22-6 36q16 7 34 0q-8-14-6-36z" fill="#fbeed2"/>
+            <path class="loaderCap" d="M4 56Q6 10 43 10T82 56q-39 12-78 0z"/>
+            <g fill="#fff" stroke="none"><circle cx="26" cy="34" r="7"/><circle cx="50" cy="23" r="5"/><circle cx="62" cy="42" r="8"/></g>
+        </g>
+    </g>
+    <% } %>
+</svg>
+<% } else if (style === 'rain') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <g fill="none" stroke="#4aa3df" stroke-width="4" stroke-linecap="round">
+        <% for (const [x, order] of [[28, 0], [40, 2], [64, 1], [76, 3]]) { %>
+        <path class="loaderDrop" style="--i:<%= order %>" d="M<%= x %> 39l-2 7"/>
+        <% } %>
+    </g>
+    <path d="M26 34q-14 0-12-12q2-10 14-9q4-12 20-10q12 1 15 11q18-2 20 9q1 12-14 11z" fill="#c4d6e4"/>
+    <path d="M22 95q30-18 58 0z" fill="#8a5a33"/>
+    <path class="loaderStem" pathLength="1" d="M50 86Q46 76 51 63" fill="none" stroke="#4b8b32" stroke-width="4" stroke-linecap="round"/>
+    <g class="loaderFoliage">
+        <path class="loaderGrow fromRight" style="--i:4" d="M49 74Q31 76 28 60Q46 57 49 74z"/>
+        <path class="loaderGrow light fromLeft" style="--i:7" d="M51 64Q52 45 73 57Q66 73 51 64z"/>
+    </g>
+</svg>
+<% } else if (style === 'butterfly') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <% for (const [x, y, color] of [[18, 82, '#f48fb1'], [50, 89, '#c9a7eb'], [82, 80, '#f48fb1']]) { %>
+    <path d="M<%= x %> <%= y %>v14" stroke="#4b8b32" stroke-width="3"/>
+    <g fill="<%= color %>">
+        <% for (const [dx, dy] of [[0, -6], [6, -1], [4, 5], [-4, 5], [-6, -1]]) { %><circle cx="<%= x + dx %>" cy="<%= y + dy %>" r="5"/><% } %>
+    </g>
+    <circle cx="<%= x %>" cy="<%= y %>" r="4" fill="#ffd54a"/>
+    <% } %>
+    <g class="loaderFly">
+        <g class="loaderWings" stroke="#5a3b22" stroke-width="2.5">
+            <path class="loaderWing" d="M48 38Q22 8 16 30q-3 16 28 14q-22 6-14 18q10 8 18-12z"/>
+            <path class="loaderWing" d="M52 38Q78 8 84 30q3 16-28 14q22 6 14 18q-10 8-18-12z"/>
+        </g>
+        <path d="M50 35v24M49 35l-7-11M51 35l7-11" stroke="#5a3b22" stroke-width="4" stroke-linecap="round" fill="none"/>
+    </g>
+</svg>
+<% } else if (style === 'campfire') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <g class="loaderFlames">
+        <path class="loaderFlame" style="--i:0" d="M50 10q6 20 20 32q12 18 2 32q-8 10-22 10t-22-10q-10-14 2-32q2 8 9 10q-4-24 11-42z"/>
+        <path class="loaderFlame" style="--i:1" d="M52 36q2 12 11 20q8 12 0 22q-5 6-13 6t-13-6q-7-10 2-22q2 6 6 7q-2-15 7-27z" fill="#ff9800"/>
+        <path class="loaderFlame" style="--i:2" d="M49 55q3 8 8 13q5 8-1 14q-6 4-12 0q-6-6 0-14q4-5 5-13z" fill="#ffd54a"/>
+    </g>
+    <path d="M18 80l64 14M82 80L18 94" stroke="#5a3b22" stroke-width="11" stroke-linecap="round"/>
+    <path d="M19 80l62 14M81 80L19 94" stroke="#a8672f" stroke-width="6" stroke-linecap="round"/>
+</svg>
+<% } else if (style === 'lantern') { %>
+<svg class="loaderScene loaderLantern" viewBox="0 0 100 100">
+    <circle class="loaderGlow" cx="50" cy="59" r="40" fill="#ffd54a"/>
+    <path d="M50 0v24" stroke="#5a3b22" stroke-width="3" stroke-dasharray="5 2"/>
+    <g stroke="#5a3b22" stroke-width="3" stroke-linejoin="round">
+        <path d="M34 36q2-14 16-14t16 14z" fill="#8a5a33"/>
+        <path class="loaderShade" d="M33 36h34l-4 44H37z"/>
+        <path d="M43 36v44M57 36v44" fill="none"/>
+        <path d="M30 80h40v9H30z" fill="#8a5a33"/>
+    </g>
+    <path class="loaderFlame" style="--i:1" d="M50 47q10 12 6 20q-6 8-12 0q-4-8 6-20z" fill="#ff7043"/>
+</svg>
+<% } %>

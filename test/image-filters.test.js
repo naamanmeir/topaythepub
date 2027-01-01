@@ -51,7 +51,7 @@ test('all rendered image pickers provide independent filter and reverse-sort con
 test('product and background filters hide images without changing selected images', async () => {
     const controls = {
         productImagesSearch: { value: 'beer' }, productImagesType: { value: 'jpg' },
-        productImagesSort: { value: 'name-desc' }, productImagesCount: {},
+        productImagesSort: { value: 'name-desc' }, productImagesCount: {}, productImagesFolder: { value: 'items' },
         backgroundImagesSearch: { value: 'art' }, backgroundImagesType: { value: 'png' },
         backgroundImagesSort: { value: 'date-desc' }, backgroundImagesCount: {}
     };
@@ -139,6 +139,41 @@ test('product edit picker can show an image hidden by the separate new-product f
     assert.equal(controls.productImageOptions.children[0].hidden, false);
     assert.equal(sourceImage.hidden, true);
     assert.equal(controls.productImageDialog.open, true);
+});
+
+test('product edit picker copies an image from another folder into items before assigning it', async () => {
+    const steps = [];
+    let failCopy = false;
+    const button = { disabled: false };
+    const controls = {
+        productImageError: { textContent: '' },
+        productImageDialog: { dataset: {}, querySelectorAll: () => [button] }
+    };
+    const context = {
+        document: { getElementById: id => controls[id] },
+        console: { error() {} },
+        copyImageToItems: async path => {
+            steps.push('copy ' + path);
+            if (failCopy) throw new Error('HTTP 500');
+            return 'copied.png';
+        },
+        saveProductImage: async (row, filename) => { steps.push('save ' + filename); },
+        getItemImagesAsHtml() {}
+    };
+    const source = await fs.readFile(require.resolve('../public/js/script-manage.js'), 'utf8');
+    vm.runInNewContext(source.slice(source.indexOf('async function pickDialogImage('), source.indexOf('async function saveProductImage(')), context);
+
+    await context.pickDialogImage({}, 'items/beer.png');
+    await context.pickDialogImage({}, 'library/other.png');
+    assert.deepEqual(steps, ['save beer.png', 'copy library/other.png', 'save copied.png']);
+
+    failCopy = true;
+    steps.length = 0;
+    await context.pickDialogImage({}, 'library/other.png');
+    assert.deepEqual(steps, ['copy library/other.png']);
+    assert.notEqual(controls.productImageError.textContent, '');
+    assert.equal(controls.productImageDialog.dataset.saving, undefined);
+    assert.equal(button.disabled, false);
 });
 
 test('image endpoints return metadata while preserving the original background response', async () => {

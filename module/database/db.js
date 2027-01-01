@@ -43,6 +43,12 @@ const tableSpotifyRequests = tableOrders ? tableOrders + '_spotify_requests' : n
 const tableQrLogins = tableOrders ? tableOrders + '_qr_logins' : null;
 const tableQrVisits = tableOrders ? tableOrders + '_qr_visits' : null;
 const tableQrOrders = tableOrders ? tableOrders + '_qr_orders' : null;
+let supplyStore;
+function getSupplyStore() {
+    if (!supplyStore) supplyStore = require('./supply').createSupplyStore(pool, tableOrders, tableProducts);
+    return supplyStore;
+}
+Object.defineProperty(exports, 'supply', { get: getSupplyStore });
 let accountingStore;
 Object.defineProperty(exports, 'accounting', { get() {
     if (!accountingStore) accountingStore = require('./accounting').createAccountingStore(pool, {
@@ -482,6 +488,9 @@ const schemaSteps = [
     { name: "customer RGB color", run: () => pool.query(`ALTER TABLE ${quoteTable(tableClients)}
         ADD COLUMN IF NOT EXISTS rgb_color CHAR(7) NULL`) }
 ];
+schemaSteps.push({ name: 'supply tables', run: async () => {
+    for (const sql of getSupplyStore().schema) await pool.query(sql);
+} });
 
 async function ensureDefaultAdmin() {
     const rows = await pool.query("SELECT COUNT(*) AS count FROM `" + tableUsers + "`;");
@@ -930,6 +939,7 @@ exports.dbDeletePersonalLastOrder = async function(clientId, expectedOrderId, gl
             throw error;
         }
         await connection.query(`UPDATE ${quoteTable(tableClients)} SET \`sum\` = \`sum\` - ? WHERE id = ?`, [amount, clientId]);
+        await getSupplyStore().restoreOrder(connection, expectedOrderId);
         await connection.query(`DELETE FROM ${quoteTable(tableOrders)} WHERE orderid = ? AND clientid = ?`, [expectedOrderId, clientId]);
         await connection.commit();
     } catch (error) {
@@ -1404,6 +1414,7 @@ exports.dbPlacePersonalOrder = async function(clientId, requestId, fingerprint, 
             SET last_action = NOW(), sum = sum + ? WHERE id = ?`, [total, clientId]);
         await connection.query(`UPDATE ${quoteTable(tablePersonalOrders)}
             SET order_id = ?, total = ? WHERE request_id = ?`, [result.insertId, total, requestId]);
+        await getSupplyStore().countOrder(connection, result.insertId, items);
         const orderCount = await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
             { orderId: String(result.insertId), total });
         await connection.commit();
@@ -1424,7 +1435,7 @@ exports.dbPlacePersonalOrder = async function(clientId, requestId, fingerprint, 
     }
 };
 
-exports.dbPlaceLegacyOrder = async function(clientId, orderInfo, totalPrice) {
+exports.dbPlaceLegacyOrder = async function(clientId, orderInfo, totalPrice, items) {
     if (!Number.isSafeInteger(clientId) || clientId <= 0 ||
         typeof orderInfo !== 'string' || orderInfo.length > 255 ||
         !Number.isSafeInteger(totalPrice) || totalPrice < 0 || totalPrice > 2147483647) {
@@ -1444,6 +1455,7 @@ exports.dbPlaceLegacyOrder = async function(clientId, orderInfo, totalPrice) {
         [orderInfo, totalPrice, clientId, clients[0].name]);
         await connection.query(`UPDATE ${quoteTable(tableClients)} SET last_action = NOW(), sum = sum + ? WHERE id = ?`,
             [totalPrice, clientId]);
+        await getSupplyStore().countOrder(connection, result.insertId, items);
         const orderCount = await recordCustomerEvent(connection, { id: clientId, ...clients[0] }, directory, 'order',
             { orderId: String(result.insertId), total: totalPrice });
         await connection.commit();
@@ -1558,6 +1570,7 @@ exports.dbDeleteLastOrderById = async function(clientId, { unpaidOnly = false, o
         const deleted = await connection.query(`DELETE FROM ${quoteTable(tableOrders)} WHERE orderid = ?`,
             [lastOrderDetails[0].orderid]);
         if (!deleted.affectedRows) { return ("order not deleted"); };
+        await getSupplyStore().restoreOrder(connection, lastOrderDetails[0].orderid);
         await connection.query(`UPDATE ${quoteTable(tableClients)}
             SET \`sum\` = \`sum\` - ? WHERE id = ?`, [lastOrderDetails[0].sum, clientId]);
         await connection.commit();
@@ -2085,6 +2098,11 @@ exports.dbIsPostPindById = async function(postid) {
 exports.dbPinPostById = async function(pin, postid) {
     let sql = (`UPDATE ${tablePosts} SET pin=? WHERE postid=?;`);
     return await pool.query(sql, [pin, postid]);
+};
+
+exports.dbUpdatePinnedPostText = async function(postid, previousText, text) {
+    const sql = `UPDATE ${tablePosts} SET post = ? WHERE postid = ? AND pin = 1 AND BINARY post <=> BINARY ?`;
+    return await pool.query(sql, [text, postid, previousText]);
 };
 
 exports.dbUpdateDisplayPost = async function(postid, displayEnabled, displayTemporary, durationMin, displayOrder, displayPriority, pinValue, post) {

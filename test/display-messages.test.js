@@ -32,6 +32,12 @@ require.cache[dbPath] = {
                 display_expires_at: temporary ? Date.now() + duration * 60000 : null
             });
         },
+        dbUpdatePinnedPostText: async (id, previousText, text) => {
+            const post = posts.find(item => item.postid === id && item.pin === 1 && item.post === previousText);
+            if (!post) return { affectedRows: 0 };
+            post.post = text;
+            return { affectedRows: 1 };
+        },
         dbUpdateDisplayPost: async (id, enabled, temporary, duration, order, priority, pin, text) => {
             const post = posts.find(item => item.postid === id);
             if (!post) return { affectedRows: 0 };
@@ -144,6 +150,26 @@ test('reject invalid messages and report missing rows', async () => {
     assert.equal((await post('/client/getDisplayInfo', {})).status, 400);
 });
 
+test('pinned text updates preserve timing and reject unpinned or changed posts', async () => {
+    const item = { postid: nextId++, post: 'original', pin: 1, display_enabled: 1,
+        display_is_temporary: 1, display_expires_at: 12345, display_order: 4, display_priority: 2 };
+    posts.push(item);
+    const update = (previousText, text) => post('/manage/message-board/pinned-text', {
+        postid: item.postid, previousText, text
+    });
+    assert.equal((await update('original', ' revised ')).status, 200);
+    assert.equal(item.post, 'revised');
+    assert.equal(item.display_expires_at, 12345);
+    assert.equal(item.display_order, 4);
+    assert.equal(item.display_priority, 2);
+    assert.equal((await update('original', 'stale')).status, 409);
+    item.pin = 0;
+    assert.equal((await update('revised', 'not pinned')).status, 409);
+    assert.equal((await update('revised', ' ')).status, 400);
+    assert.equal(item.post, 'revised');
+    posts.splice(posts.indexOf(item), 1);
+});
+
 test('automatic board messages are persisted without generating manager triggers', async () => {
     const before = interactionEvents.length;
     await require('../module/tools/interactionMessages').createMessageSender(null)(
@@ -194,6 +220,9 @@ test('theme edits are validated, saved per preset, reset independently and broad
         assert.equal((await post('/manage/ui-config', { themeEdit: edit })).status, 400);
     }
     assert.equal((await post('/manage/ui-config', { themeOverrides: {} })).status, 400);
+    for (const loader of [null, { style: 'cube' }, { size: 500 }, { image: '../app.js' }, { color: 'red' }, { extra: 1 }]) {
+        assert.equal((await post('/manage/ui-config', { loader })).status, 400, JSON.stringify(loader));
+    }
     assert.equal(events.length, before);
     assert.equal((await post('/manage/ui-config', { theme: 'forest-mist', themeEdit: { theme: 'forest-mist', values: first } })).status, 200);
     assert.equal((await post('/manage/ui-config', { theme: 'candy', themeEdit: { theme: 'candy', values: second } })).status, 200);
@@ -203,6 +232,8 @@ test('theme edits are validated, saved per preset, reset independently and broad
     assert.equal((await post('/manage/ui-config', { themeEdit: { theme: 'candy', values: null } })).status, 200);
     assert.deepEqual(config.themeOverrides, { 'forest-mist': first });
     assert.deepEqual(events.slice(before), ['uiConfig', 'uiConfig', 'uiConfig']);
+    assert.equal((await post('/manage/ui-config', { loader: { style: 'dots', size: 80, color: '#112233' } })).status, 200);
+    assert.deepEqual(config.loader, { style: 'dots', size: 80, color: '#112233' });
 });
 
 test('shop messages use configured text and keep language defaults when blank', async () => {

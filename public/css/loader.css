@@ -1,0 +1,147 @@
+/* Shared by the kiosk page and the management preview. */
+.pageLoader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: max-content;
+    max-width: 80vw;
+    padding: 20px 26px;
+    border-radius: 22px;
+    color: var(--text01, #25352e);
+    background: color-mix(in srgb, var(--bg01, #fff) 88%, transparent);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
+    font-size: 1.05rem;
+    font-weight: 700;
+    text-align: center;
+    --loader-duration: 1.1s;
+}
+.pageLoader[data-speed="slow"] { --loader-duration: 2s; }
+.pageLoader[data-speed="fast"] { --loader-duration: 0.6s; }
+.pageLoaderArt {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--loader-size, 64px);
+    height: var(--loader-size, 64px);
+}
+.pageLoaderArt img { width: 100%; height: 100%; object-fit: contain; }
+/* Animated nature drawings, from views/partials/loader-art.ejs. */
+.loaderScene { width: 100%; height: 100%; overflow: visible; --loader-cycle: calc(var(--loader-duration) * 2.8); }
+.loaderFoliage { fill: var(--loader-color, #4f9d3a); }
+.loaderFoliage .light { fill: color-mix(in srgb, var(--loader-color, #4f9d3a) 74%, #fff); }
+.loaderPetals { fill: var(--loader-color, #f48fb1); }
+.loaderScene :is(.loaderGrow, .loaderRise, .loaderFall, .loaderSun, .loaderLeaf) {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+.loaderGrow {
+    animation: loaderGrow var(--loader-cycle) ease-out infinite both;
+    animation-delay: calc(var(--loader-cycle) * var(--i, 0) * 0.045);
+}
+.loaderScene .fromLeft { transform-origin: left center; }
+.loaderScene .fromRight { transform-origin: right center; }
+.loaderScene .fromBottom { transform-origin: center bottom; }
+.loaderScene .loaderRise { transform-origin: center bottom; animation: loaderRise var(--loader-cycle) ease-out infinite both; }
+.loaderStem { stroke-dasharray: 1; animation: loaderStem var(--loader-cycle) ease-out infinite both; }
+.loaderFall { animation: loaderFall var(--loader-cycle) ease-in infinite both; }
+.loaderSun { animation: loaderSpin calc(var(--loader-cycle) * 3) linear infinite; }
+.loaderTree, .loaderFlower { transform-origin: 50% 100%; animation: loaderSway var(--loader-cycle) ease-in-out infinite; }
+.loaderLeaves { animation: loaderSpin calc(var(--loader-cycle) * 2) linear infinite; }
+.loaderLeaf {
+    animation: loaderLeaf var(--loader-duration) ease-in-out infinite;
+    animation-delay: calc(var(--loader-duration) * (var(--i) / 8 - 1));
+}
+.loaderDrink { fill: var(--loader-color, #f4ac1c); }
+.loaderScene :is(.loaderFill, .loaderFoam, .loaderBubble) { transform-box: fill-box; transform-origin: center bottom; }
+.loaderFill { animation: loaderFill var(--loader-cycle) ease-in-out infinite both; }
+.loaderFoam { animation: loaderFoam var(--loader-cycle) ease-in-out infinite both; }
+.loaderScene .loaderBubble {
+    animation: loaderBubble var(--loader-duration) ease-in infinite both;
+    animation-delay: calc(var(--loader-duration) * var(--i) / 3);
+}
+.loaderPour { fill: none; stroke: var(--loader-color, #f4ac1c); stroke-width: 4; stroke-dasharray: 1;
+    animation: loaderPour var(--loader-cycle) linear infinite both; }
+/* The barrel's small mug is shallower than the big one, so its foam rises less. */
+.loaderPour ~ .loaderFoam { animation-name: loaderSmallFoam; }
+.loaderClinkLeft, .loaderClinkRight { transform-origin: 30px 86px; animation: loaderClinkLeft var(--loader-cycle) ease-in infinite both; }
+.loaderClinkRight { transform-origin: 70px 86px; animation-name: loaderClinkRight; }
+.loaderSplash { animation: loaderSplash var(--loader-cycle) linear infinite both; }
+@keyframes loaderFill { 0% { transform: scaleY(0.05); } 65%, 100% { transform: scaleY(1); } }
+@keyframes loaderFoam { 0% { transform: translateY(52px); } 65% { transform: translateY(0); } 78% { transform: scale(1.1); } 100% { transform: none; } }
+@keyframes loaderSmallFoam { 0% { transform: translateY(21px); } 65%, 100% { transform: none; } }
+@keyframes loaderBubble { 0% { transform: none; opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-34px); opacity: 0; } }
+@keyframes loaderPour { 0% { stroke-dashoffset: 1; } 10%, 65% { stroke-dashoffset: 0; } 75%, 100% { stroke-dashoffset: -1; } }
+@keyframes loaderClinkLeft { 0%, 100% { transform: rotate(-14deg); } 40%, 52% { transform: rotate(8deg); } 46% { transform: rotate(3deg); } }
+@keyframes loaderClinkRight { 0%, 100% { transform: rotate(14deg); } 40%, 52% { transform: rotate(-8deg); } 46% { transform: rotate(-3deg); } }
+@keyframes loaderSplash { 0%, 38%, 72%, 100% { opacity: 0; } 42%, 62% { opacity: 1; } }
+@keyframes loaderGrow {
+    0% { transform: scale(0); opacity: 1; }
+    18% { transform: scale(1.15); }
+    26%, 55% { transform: scale(1); opacity: 1; }
+    64%, 100% { transform: scale(1); opacity: 0; }
+}
+@keyframes loaderRise { 0% { transform: scaleY(0.25); } 18%, 100% { transform: scaleY(1); } }
+@keyframes loaderStem { 0% { stroke-dashoffset: 0.8; } 20%, 100% { stroke-dashoffset: 0; } }
+@keyframes loaderFall {
+    0%, 45% { transform: none; opacity: 0; }
+    52% { opacity: 1; }
+    100% { transform: translate(6px, 40px) rotate(200deg); opacity: 0; }
+}
+@keyframes loaderLeaf { 0%, 100% { transform: scale(1); opacity: 1; } 55% { transform: scale(0.5); opacity: 0.35; } }
+@keyframes loaderSway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+.pageLoader[data-animation="sway"] img { transform-origin: 50% 100%; animation: loaderSwing calc(var(--loader-duration) * 2) ease-in-out infinite; }
+.pageLoader[data-animation="grow"] img { transform-origin: 50% 100%; animation: loaderGrow calc(var(--loader-duration) * 2.8) ease-out infinite; }
+.pageLoader[data-animation="float"] img { animation: loaderFloat calc(var(--loader-duration) * 2) ease-in-out infinite; }
+@keyframes loaderFloat { 0%, 100% { transform: translate(-8%, 6%) rotate(-10deg); } 50% { transform: translate(8%, -12%) rotate(10deg); } }
+@keyframes loaderSpin { to { transform: rotate(360deg); } }
+@keyframes loaderSwing { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
+.loaderCap { fill: var(--loader-color, #e53935); }
+.loaderWings { fill: var(--loader-color, #f29b38); }
+.loaderFlames { fill: var(--loader-color, #f4511e); }
+.loaderShade { fill: var(--loader-color, #ffe8a3); }
+.loaderScene :is(.loaderDrop, .loaderWing, .loaderFlame, .loaderGlow, .loaderFly) { transform-box: fill-box; transform-origin: center; }
+.loaderDrop { animation: loaderDrop var(--loader-duration) linear infinite both; animation-delay: calc(var(--loader-duration) * var(--i) / 4); }
+.loaderFly { animation: loaderFloat calc(var(--loader-duration) * 2.5) ease-in-out infinite; }
+.loaderScene .loaderWing { transform-origin: right center; animation: loaderFlap calc(var(--loader-duration) * 0.45) ease-in-out infinite; }
+.loaderScene .loaderWing + .loaderWing { transform-origin: left center; }
+.loaderScene .loaderFlame {
+    transform-origin: center bottom;
+    animation: loaderFlicker calc(var(--loader-duration) * (0.55 + var(--i) * 0.12)) ease-in-out infinite alternate;
+}
+.loaderLantern { transform-origin: 50% 0; animation: loaderSway calc(var(--loader-duration) * 2.5) ease-in-out infinite; }
+.loaderGlow { opacity: 0.2; animation: loaderGlow var(--loader-duration) ease-in-out infinite alternate; }
+@keyframes loaderDrop { 0% { transform: none; opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(30px); opacity: 0; } }
+@keyframes loaderFlap { 50% { transform: scaleX(0.45); } }
+@keyframes loaderFlicker { from { transform: scale(1, 0.9) skewX(-4deg); } to { transform: scale(0.92, 1.1) skewX(4deg); } }
+@keyframes loaderGlow { from { transform: scale(0.8); opacity: 0.12; } to { transform: scale(1.1); opacity: 0.35; } }
+
+.loaderPreview { display: flex; align-items: center; justify-content: center; min-height: 240px; overflow: hidden; }
+.loaderImages { max-height: 220px; overflow-y: auto; }
+.loaderTexts label { display: flex; flex: 1 1 16rem; flex-direction: column; gap: 4px; }
+.loaderTexts textarea { box-sizing: border-box; width: 100%; font: inherit; resize: vertical; }
+#loaderDesignSection [hidden] { display: none; }
+#loaderRandom[aria-pressed="true"] { outline: 3px solid #f28c18; }
+
+/* On the kiosk only the parts still loading are hidden; the delayed animations are a last resort. */
+.shop-page .pageLoader {
+    position: fixed;
+    z-index: 10000;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    pointer-events: none;
+    transition: opacity 0.35s ease, visibility 0s linear 0.35s;
+    animation: loaderGiveUp 0s linear 10s forwards;
+}
+.page-ready .shop-page .pageLoader { opacity: 0; visibility: hidden; }
+.shop-page :is(#divTopMenu, #divSideMenu, #productsDiv) { transition: opacity 0.35s ease; }
+/* The name field fades in last, after the menus and products. */
+.shop-page #searchBoxDiv { transition: opacity 0.45s ease 0.35s; }
+html:not(.page-ready) .shop-page :is(#divTopMenu, #divSideMenu, #productsDiv, #searchBoxDiv) {
+    opacity: 0;
+    animation: loaderReveal 0s linear 10s forwards;
+}
+html:not(.page-ready) .shop-page :is(#divContent, #divTopMenu, #openSideMenu) { pointer-events: none; }
+@keyframes loaderGiveUp { to { visibility: hidden; } }
+@keyframes loaderReveal { to { opacity: 1; } }

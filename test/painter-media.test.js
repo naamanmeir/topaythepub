@@ -185,6 +185,7 @@ test('copied product image is selected only when it is present in the refreshed 
     const selected = [];
     const context = {
         imgSelect: '',
+        creationImagePath: '',
         pendingProductImage: 'painting.png',
         productImagePickerRow: null,
         productImageSources: [],
@@ -223,6 +224,7 @@ test('copying a painter image opens the product creation section and refreshes t
             getElementById: id => id === 'productImagesSearch' ? search : id === 'productImagesType' ? type : log
         },
         updateSelectedImageLabel: value => calls.push(value),
+        loadCreationImageFolder() {},
         navtab: tab => calls.push(tab)
     };
     vm.runInNewContext(source.slice(source.indexOf('function selectNewProductImage('),
@@ -235,4 +237,33 @@ test('copying a painter image opens the product creation section and refreshes t
     assert.equal(type.value, '');
     assert.deepEqual(calls, ['', productSection, 'products']);
     assert.match(log.textContent, /הועתקה/);
+});
+
+test('an image from another folder is copied to items only when the product is created', async () => {
+    const source = await fs.readFile(require.resolve('../public/js/script-manage.js'), 'utf8');
+    const elements = { insertProduct: { value: 'Beer' }, insertPrice: { value: '12' }, productsLog: {} };
+    const requests = [];
+    let failure = true;
+    const context = {
+        imgSelect: '', creationImagePath: 'photobot/art.png', console: { error() {} },
+        window: { confirm: () => true },
+        document: { getElementById: id => elements[id] },
+        updateSelectedImageLabel() {}, getItemImagesAsHtml() {}, getProducts() {},
+        xhttp: { open: (method, url) => requests.push(url), send() {} },
+        fetch: async (url, options) => {
+            requests.push([url, JSON.parse(options.body)]);
+            return { ok: !failure, json: async () => ({ ok: !failure, image: { path: 'items/art-copy.png' } }) };
+        }
+    };
+    vm.runInNewContext(source.slice(source.indexOf('async function copyImageToItems('),
+        source.indexOf('function showOrdersTable(')), context);
+    const copy = ['/manage/media/duplicate', { path: 'photobot/art.png', folder: 'items' }];
+    await context.insertProduct();
+    assert.equal(elements.insertProduct.value, 'Beer');
+    assert.equal(JSON.stringify(requests), JSON.stringify([copy]));
+    failure = false;
+    requests.length = 0;
+    await context.insertProduct();
+    assert.equal(JSON.stringify(requests),
+        JSON.stringify([copy, '/manage/insertProduct/["Beer","12","art-copy.png",10]']));
 });

@@ -557,9 +557,9 @@ test('opening the media page loads its audio management controls', async () => {
     const ejs = require('ejs');
     const html = await ejs.renderFile(require.resolve('../views/manage.ejs'), { appVersion: '' });
     const media = html.slice(html.indexOf('id="media"'), html.indexOf('<dialog class="mediaViewer"'));
-    assert.equal((media.match(/<details class="staff-section/g) || []).length, 2);
+    assert.equal((media.match(/<details class="staff-section/g) || []).length, 3);
     assert.match(media, /<summary>ספריית תמונות<\/summary>\s*<details class="mediaUpload">[\s\S]*id="mediaFile"/);
-    assert.match(media, /<summary>ספריית צלילים<\/summary>/);
+    assert.match(media, /<summary>ספריית צלילים<\/summary>[\s\S]*<summary>הגדרות מסירה<\/summary>/);
     const section = html.slice(html.indexOf('id="mediaAudioSection"'), html.indexOf('<dialog class="mediaViewer"'));
     assert.match(section, /data-audio-library/);
     assert.match(section, /data-audio-settings/);

@@ -2,6 +2,8 @@ const express = require('express');
 const library = require('../module/tools/audioLibrary');
 const { convertAudio } = require('../module/tools/audioConvert');
 const clientEvents = require('./router_client_events');
+const uiConfigStore = require('../module/tools/uiConfigStore');
+const themeScenes = require('../module/tools/themeScenes');
 
 const router = express.Router();
 
@@ -83,6 +85,8 @@ router.post('/organize', async (req, res) => {
 router.post('/settings', async (req, res) => {
     try {
         const events = await library.saveEvents(req.body?.events);
+        const config = uiConfigStore.getConfig();
+        if (config.themeScenes?.[config.theme]?.sounds) uiConfigStore.setConfig(themeScenes.sync(config, events));
         clientEvents.sendEvents('soundConfig');
         return res.json({ events });
     } catch (error) { return fail(res, error); }

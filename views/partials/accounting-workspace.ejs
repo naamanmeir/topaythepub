@@ -1,0 +1,64 @@
+<div id="accountingWorkspace">
+    <header class="report-heading"><div><h1>הנהלת חשבונות</h1></div></header>
+    <details class="staff-section no-print" open>
+        <summary>נתונים נוכחיים</summary>
+        <div class="accounting-list-buttons">
+            <button id="reportBuyersButton" class="accounting-list-button"><strong>חיובים פתוחים</strong><span>שם מלא, פעילות אחרונה, סך החוב ומספר משתמש</span></button>
+            <button id="reportOrdersButton" class="accounting-list-button"><strong>הזמנות פתוחות לפי זמן</strong><span>תאריך ושעה, שם, סכום ומספר משתמש</span></button>
+        </div>
+        <button id="reportReopen" disabled>פתיחת הרשימה האחרונה</button>
+    </details>
+    <p id="reportStatus" role="status" aria-live="polite" class="no-print"></p>
+    <details class="staff-section no-print" open>
+        <summary>פעילות בין תאריכים</summary>
+        <form id="reportRangeForm" class="report-toolbar">
+            <label>מתאריך<input id="reportFrom" type="date" required></label>
+            <label>עד תאריך<input id="reportTo" type="date" required></label>
+            <button type="submit" class="green">הצגת כל ההזמנות בטווח</button>
+        </form>
+        <div id="reportAnalysis" hidden>
+            <h3>סיכום התקופה ומקורות הנתונים</h3>
+            <p id="reportAnalysisPeriod" class="report-hint"></p>
+            <dl id="reportCoverage" class="statusGrid"></dl>
+            <div class="accounting-analysis-grid">
+                <div><h3>פעילות יומית</h3><div class="report-scroll"><table id="reportDaily"><thead><tr><th>תאריך</th><th>הזמנות</th><th>סכום נוכחי ₪</th><th>סכום ארכיון בלבד ₪</th></tr></thead><tbody></tbody></table></div></div>
+            </div>
+        </div>
+    </details>
+    <details class="staff-section no-print" open>
+        <summary>היסטוריה וגיבויים</summary>
+        <div class="report-actions"><button id="reportBackup" class="green">שמירת גיבוי חדש</button><button id="historyRefresh">רענון היסטוריה</button></div>
+        <ul id="reportHistory" class="report-history"></ul>
+        <details><summary>ארכיון לקוחות ישן</summary><div class="report-actions"><select id="accountingArchive" aria-label="גיבוי לקוחות ישן"></select><button id="legacyOpen">טעינת רשימת חיובים</button></div></details>
+    </details>
+    <details class="staff-section report-danger no-print">
+        <summary>סגירת תקופה — פעולה נפרדת</summary>
+        <p>גיבוי מאומת ואיפוס כל יתרות הלקוחות וסימון ההזמנות הפתוחות כמדווחות, באותה עסקה. זו אינה רישום תשלום.</p>
+        <button id="reportPrepareClose">בדיקת חיובים פתוחים לפני סגירה</button>
+        <p id="closeScope"></p>
+        <label><input type="checkbox" id="closeConfirm"> בדקתי ומאשר/ת את היקף האיפוס.</label>
+        <button id="reportClose" class="red" disabled>גיבוי וסגירת תקופה</button>
+    </details>
+    <dialog id="reportPreview" class="report-dialog" aria-labelledby="reportTitle">
+        <div class="report-dialog-head"><h2 id="reportTitle" tabindex="-1" autofocus></h2><button id="reportDismiss" class="no-print" aria-label="סגירה">✕</button></div>
+        <p id="reportDialogStatus" role="status" aria-live="polite" class="no-print"></p>
+        <p id="reportMeta" class="report-print-only"></p>
+        <dl id="reportTotals" class="report-totals"></dl>
+        <details id="reportWarningsBox" class="report-warnings" hidden><summary id="reportWarningsCount"></summary><ul id="reportWarnings"></ul></details>
+        <div class="report-controls no-print">
+            <div>
+                <button id="reportPdf">PDF</button>
+                <button id="reportCsv">CSV</button>
+                <button id="reportExport">Google</button>
+                <button id="reportPrint">הדפסה</button>
+            </div>
+            <div class="report-filters">
+                <input id="reportSearch" type="search" placeholder="חיפוש" aria-label="חיפוש שם או מספר משתמש">
+                <select id="reportSort" aria-label="סדר זמן"><option value="newest">חדש↓</option><option value="oldest">ישן↓</option></select>
+                <label id="reportDetailsLabel"><input id="reportDetails" type="checkbox"> פירוט</label>
+            </div>
+        </div>
+        <div class="report-scroll"><table id="reportTable"><thead id="reportTableHead"></thead><tbody></tbody></table></div>
+        <p id="reportEmpty"></p>
+    </dialog>
+</div>

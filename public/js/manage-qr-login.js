@@ -256,7 +256,7 @@
             byId('qrDetail').close();
             byId('qrLogForm').reset();
             byId('qrLogForm').elements.q.value = visit.deviceId;
-            byId('qrLogSection').open = true;
+            window.showManageSection?.(byId('qrLogSection'));
             await Promise.all([loadOrders(), loadLog(), loadActions()]);
         })) : '';
         byId('qrDetailBody').replaceChildren(heading(`כניסה #${visit.id}`, 'h2'), list, sameDevice,
@@ -344,7 +344,9 @@
     // Pictures that cannot be read are left out of the poster.
     async function preload(sources) {
         await Promise.all(sources.filter(source => source && !loaded.has(source)).map(async source => {
-            try { loaded.set(source, await loadImage(imageUrl(source))); }
+            // Pictures drawn into the exported page come from the stored files.
+            const url = imageUrl(source) + (source.startsWith('data:') ? '' : '?original=1');
+            try { loaded.set(source, await loadImage(url)); }
             catch (error) { status.textContent = 'אחת התמונות לא נמצאה והושמטה מהדף'; }
         }));
     }
@@ -708,6 +710,7 @@
             byId('qrNewLabel').value = '';
             byId('qrNew').open = false;
             status.textContent = 'הקוד נוצר';
+            window.showManageSection?.(byId('qrCodesSection'));
             await loadList();
             await open(id);
         });

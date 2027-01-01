@@ -28,8 +28,11 @@ function actionPath(url) {
     if (!parts.length) return '/';
     if (parts[0] === 'accountant' && parts[1] === 'reports') {
         const action = parts[2];
-        return '/accountant/reports/' + (['preview', 'history', 'save', 'backup', 'close'].includes(action) ? action :
+        return '/accountant/reports/' + (['preview', 'history', 'save', 'backup', 'close', 'legacy'].includes(action) ? action :
             ['export', 'download', 'backup'].includes(parts[3]) ? parts[3] : ':value');
+    }
+    if (parts[0] === 'manage' && parts[1] === 'supply') {
+        return '/manage/supply/' + (['item', 'adjust', 'supplier', 'delivery', 'recipe', 'counting'].includes(parts[2]) ? parts[2] : ':value');
     }
     let count = 2;
     if (parts[0] === 'personal' && parts[1] === 'api') {

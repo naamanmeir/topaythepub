@@ -31,7 +31,7 @@
     };
     // Added after layouts were already saved, so saved layouts may omit them.
     const optionalLayout = { suggestionTextSize: 0, imageMode: 'standard', imageFit: 'preset', inputColor: '', placeholderColor: '',
-        userButtonColor: '', userButtonTextColor: '', loginBadgeColor: '', loginBadgeTextColor: '' };
+        userButtonColor: '', userButtonTextColor: '', loginBadgeColor: '', loginBadgeTextColor: '', touchEffect: 'forest' };
     // An empty colour keeps the theme's own.
     const layoutColors = ['scrollColor', 'inputColor', 'placeholderColor',
         'userButtonColor', 'userButtonTextColor', 'loginBadgeColor', 'loginBadgeTextColor'];
@@ -52,6 +52,7 @@
             ['grid', 'full'].includes(complete.itemLayout) &&
             ['standard', 'background'].includes(complete.imageMode) &&
             ['preset', 'contain', 'cover'].includes(complete.imageFit) &&
+            ['forest', 'off'].includes(complete.touchEffect) &&
             layoutColors.every(key => typeof complete[key] === 'string' && (complete[key] === '' || /^#[0-9a-f]{6}$/i.test(complete[key])));
     }
     function defaults(name) {
@@ -80,5 +81,45 @@
             Number.isInteger(edit.radius) && edit.radius >= 0 && edit.radius <= 40 &&
             Number.isInteger(edit.gap) && edit.gap >= 4 && edit.gap <= 30;
     }
-    return { presets, fonts, defaults, validEdit, layoutNumbers, layoutFonts, layoutColors, layoutDefaults };
+    // The border of the scrolling-messages bar; the `default` style leaves the theme's own.
+    const borderDefaults = { style: 'default', sides: 'all', animation: 'none', color: '#f09e06', color2: '#2fa36b',
+        width: 3, radius: 12, glow: 0, margin: 0, speed: 3 };
+    const borderChoices = {
+        style: ['default', 'none', 'solid', 'dashed', 'dotted', 'double', 'groove', 'ridge', 'inset', 'outset', 'gradient'],
+        sides: ['all', 'block', 'top', 'bottom', 'inline'],
+        animation: ['none', 'pulse', 'blink', 'colors', 'run']
+    };
+    const borderNumbers = { width: [1, 20], radius: [0, 40], glow: [0, 40], margin: [0, 60], speed: [0.5, 10] };
+    function validBorder(border) {
+        if (!border || typeof border !== 'object' || Array.isArray(border)) return false;
+        return Object.entries(border).every(([key, value]) => {
+            if (Object.hasOwn(borderChoices, key)) return borderChoices[key].includes(value);
+            if (Object.hasOwn(borderNumbers, key)) {
+                return typeof value === 'number' && value >= borderNumbers[key][0] && value <= borderNumbers[key][1];
+            }
+            return ['color', 'color2'].includes(key) && /^#[0-9a-f]{6}$/i.test(value);
+        });
+    }
+    function applyBorder(element, saved) {
+        const border = { ...borderDefaults, ...(saved && validBorder(saved) ? saved : {}) };
+        const custom = border.style !== 'default';
+        element.classList.toggle('customBorder', custom);
+        if (!custom) return;
+        element.dataset.borderStyle = border.style;
+        element.dataset.borderAnimation = border.style === 'none' ? 'none' : border.animation;
+        const width = border.style === 'none' ? 0 : border.width;
+        const px = used => (used ? width : 0) + 'px';
+        const properties = {
+            style: border.style === 'gradient' ? 'solid' : border.style,
+            color: border.color, color2: border.color2,
+            top: px(['all', 'block', 'top'].includes(border.sides)),
+            bottom: px(['all', 'block', 'bottom'].includes(border.sides)),
+            side: px(['all', 'inline'].includes(border.sides)),
+            radius: border.radius + 'px', glow: border.glow + 'px', margin: border.margin + 'px',
+            speed: border.speed + 's'
+        };
+        Object.entries(properties).forEach(([name, value]) => element.style.setProperty('--sb-' + name, value));
+    }
+    return { presets, fonts, defaults, validEdit, layoutNumbers, layoutFonts, layoutColors, layoutDefaults,
+        borderDefaults, validBorder, applyBorder };
 }));

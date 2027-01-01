@@ -64,6 +64,15 @@ function openMessageWindow(message, className, options) {
             if (messageWindow === windowElement) closeMessageWindow();
         };
         windowElement.appendChild(close);
+        // Messages from the managers are a small card over a full-screen backdrop; tapping outside closes it.
+        if (className === 'serverMessage') {
+            windowElement.classList.add('manager');
+            const openedAt = Date.now();
+            windowElement.onclick = event => {
+                // A tap already under way when the message arrives must not dismiss it.
+                if (event.target === windowElement && !close.disabled && Date.now() - openedAt > 500) close.onclick();
+            };
+        }
         document.body.appendChild(windowElement);
         close.focus();
     } else {

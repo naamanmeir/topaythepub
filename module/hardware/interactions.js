@@ -123,8 +123,8 @@ function validate(rule) {
                 }
                 action = { kind: 'spotify', ...(item.name?.trim() ? { name: item.name.trim() } : {}), control };
             } else if (item.kind === 'message') {
-                if (!['board', 'broadcast'].includes(item.destination) || typeof item.text !== 'string' ||
-                    !item.text.trim() || item.text.length > (item.destination === 'board' ? 400 : 2000) ||
+                if (!['board', 'broadcast', 'ticker'].includes(item.destination) || typeof item.text !== 'string' ||
+                    !item.text.trim() || item.text.length > (item.destination === 'broadcast' ? 2000 : 400) ||
                     (item.name !== undefined && (typeof item.name !== 'string' || item.name.length > 80))) {
                     throw new Error('invalid-rule');
                 }

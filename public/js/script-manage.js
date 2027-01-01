@@ -4,9 +4,6 @@ var limit = 0; // throttle limiter for db
 
 let products = [];
 
-let progBarDiv;
-let progBar;
-
 
 // ------------  REQUEST MANAGE FUNCTION -------------------------------------//
 
@@ -93,6 +90,8 @@ function navtab(select, buttonEl) {
         targetBtn.setAttribute('aria-pressed', 'true');
     }
     if (select === 'chatbot') loadBotConfig();
+    if (select === 'accounting' && window.loadAccounting) window.loadAccounting();
+    if (select === 'supply' && window.loadSupply) window.loadSupply();
     if (select === 'hardware' && window.loadHardwareDevices) window.loadHardwareDevices();
     if (select === 'hardware' && window.loadRgbStrips) window.loadRgbStrips();
     if (select === 'hardware' && window.loadSpotify) window.loadSpotify();
@@ -920,7 +919,85 @@ function filterProductImages(prefix) {
     return filtered.map(image => image.element);
 }
 
+// The first entry lists the product images themselves; other folders are read from the media library.
+const productImageFolders = [['items', 'תמונות מוצרים'], ['', 'כל התיקיות'], ['library', 'library'],
+    ['photobot', 'photobot'], ['posts', 'posts'], ['outro', 'outro'], ['bgAnim', 'bgAnim'], ['abirim', 'abirim']];
+let creationFolderImages = [];
+let creationImagePath = '';
+let creationFolderRequest = 0;
+
+async function fetchFolderImages(folder) {
+    const response = await fetch('/manage/media', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(`HTTP ${response.status}`);
+    return data.images.filter(image => !folder || image.path.startsWith(folder + '/'));
+}
+
+function renderFolderImages(prefix, images, container, selectedPath, onPick) {
+    const records = images.map(image => ({ ...image, modified: Date.parse(image.modified), source: image }));
+    const visible = window.filterAndSortImages(records, window.readImageFilters(prefix));
+    document.getElementById(prefix + 'Count').textContent = visible.length + ' מתוך ' + records.length + ' תמונות';
+    document.getElementById(container).replaceChildren(...visible.map(({ source }) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'imgSelector';
+        button.title = source.path;
+        button.setAttribute('aria-label', source.path);
+        const selected = source.path === selectedPath;
+        button.classList.toggle('selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+        const image = document.createElement('img');
+        image.src = source.url;
+        image.alt = '';
+        image.loading = 'lazy';
+        button.append(image);
+        button.addEventListener('click', () => onPick(source.path));
+        return button;
+    }));
+}
+
+async function loadCreationImageFolder() {
+    const sequence = ++creationFolderRequest;
+    const folder = document.getElementById('productImagesFolder').value;
+    const isItems = folder === 'items';
+    document.getElementById('imgDiv').hidden = !isItems;
+    document.getElementById('imgFolderDiv').hidden = isItems;
+    creationFolderImages = [];
+    if (isItems) return updateProductImageView();
+    renderCreationFolder();
+    try {
+        const images = await fetchFolderImages(folder);
+        if (sequence !== creationFolderRequest) return;
+        creationFolderImages = images;
+        renderCreationFolder();
+    } catch (error) {
+        if (sequence !== creationFolderRequest) return;
+        console.error('Unable to load image folder:', error);
+        document.getElementById('productsLog').textContent = 'לא ניתן לטעון את תיקיית התמונות. נסו שוב.';
+    }
+}
+
+function renderCreationFolder() {
+    renderFolderImages('productImages', creationFolderImages, 'imgFolderDiv',
+        creationImagePath || (imgSelect ? 'items/' + imgSelect : ''), selectCreationImage);
+}
+
+// Images outside the items folder are copied there only when the product is created.
+function selectCreationImage(path) {
+    const direct = /^items\/[^/]+$/.test(path);
+    creationImagePath = direct ? '' : path;
+    imgSelect = direct ? path.slice('items/'.length) : '';
+    document.querySelectorAll('#imgDiv .imgSelector').forEach(element => {
+        const selected = element.dataset.filename === imgSelect;
+        element.classList.toggle('selected', selected);
+        element.setAttribute('aria-pressed', String(selected));
+    });
+    updateSelectedImageLabel(direct ? imgSelect : path);
+    renderCreationFolder();
+}
+
 function updateProductImageView() {
+    if (document.getElementById('productImagesFolder').value !== 'items') return renderCreationFolder();
     const visible = filterProductImages('productImages');
     const visibleSet = new Set(visible);
     productImageSources.forEach(image => { image.hidden = !visibleSet.has(image); });
@@ -938,6 +1015,11 @@ function openProductImagePicker(row) {
     const error = document.getElementById("productImageError");
     options.replaceChildren();
     error.textContent = "";
+    if ((document.getElementById('productDialogFolder')?.value || 'items') !== 'items') {
+        renderDialogFolder();
+        if (!dialog.open) dialog.showModal();
+        return;
+    }
     const images = filterProductImages('productDialog');
     if (!images.length) {
         error.textContent = productImageSources.length ? "לא נמצאו תמונות מתאימות" : "אין תמונות זמינות לבחירה";
@@ -952,6 +1034,55 @@ function openProductImagePicker(row) {
         options.appendChild(button);
     });
     if (!dialog.open) dialog.showModal();
+}
+
+let dialogFolderImages = [];
+let dialogFolderRequest = 0;
+
+async function loadDialogImageFolder() {
+    const sequence = ++dialogFolderRequest;
+    const folder = document.getElementById('productDialogFolder').value;
+    dialogFolderImages = [];
+    openProductImagePicker(productImagePickerRow);
+    if (folder === 'items') return;
+    try {
+        const images = await fetchFolderImages(folder);
+        if (sequence !== dialogFolderRequest) return;
+        dialogFolderImages = images;
+        renderDialogFolder();
+    } catch (error) {
+        if (sequence !== dialogFolderRequest) return;
+        console.error('Unable to load image folder:', error);
+        document.getElementById('productImageError').textContent = 'לא ניתן לטעון את תיקיית התמונות. נסו שוב.';
+    }
+}
+
+function renderDialogFolder() {
+    const row = productImagePickerRow;
+    renderFolderImages('productDialog', dialogFolderImages, 'productImageOptions',
+        'items/' + normalizeImageFilename(row.dataset.image), path => pickDialogImage(row, path));
+}
+
+// Products can only use images from the items folder, so others are copied there first.
+async function pickDialogImage(row, path) {
+    if (/^items\/[^/]+$/.test(path)) return saveProductImage(row, path.slice('items/'.length), false);
+    const dialog = document.getElementById('productImageDialog');
+    if (dialog.dataset.saving) return;
+    dialog.dataset.saving = 'true';
+    dialog.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    let filename;
+    try {
+        filename = await copyImageToItems(path);
+    } catch (error) {
+        console.error('Unable to copy product image:', error);
+        document.getElementById('productImageError').textContent = 'לא ניתן להעתיק את התמונה, המוצר לא עודכן.';
+        return;
+    } finally {
+        delete dialog.dataset.saving;
+        dialog.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    }
+    await saveProductImage(row, filename, false);
+    getItemImagesAsHtml();
 }
 
 async function saveProductImage(row, filename, isUndo) {
@@ -1059,12 +1190,20 @@ function scrollToImagePicker() {
     }
 }
 
-function scrollToAddProduct() {
-    const addProduct = document.querySelector('.addProduct');
-    if (addProduct) {
-        addProduct.open = true;
-        addProduct.scrollIntoView({ behavior: "smooth", block: "start" });
+function showProductSection(selector) {
+    const section = document.querySelector(selector);
+    if (section) {
+        window.showManageSection(section);
+        section.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+}
+
+function scrollToAddProduct() {
+    showProductSection('.addProduct');
+}
+
+function showProductList() {
+    showProductSection('.productManager');
 }
 
 function deleteProductById(id, name) {
@@ -1140,7 +1279,8 @@ function displayItemImagesInDiv(content){
         image.addEventListener('click', () => setSelectedImage(image, image.dataset.filename));
     });
     const requested = pendingProductImage || imgSelect;
-    const selected = Array.from(images).find(image => image.dataset.filename === requested) || (pendingProductImage ? null : images[0]);
+    const selected = Array.from(images).find(image => image.dataset.filename === requested) ||
+        (pendingProductImage || creationImagePath ? null : images[0]);
     if (selected) {
         imgDiv.prepend(selected);
         setSelectedImage(selected, selected.dataset.filename);
@@ -1162,9 +1302,12 @@ function displayItemImagesInDiv(content){
 function selectNewProductImage(filename) {
     pendingProductImage = filename;
     imgSelect = '';
+    creationImagePath = '';
     updateSelectedImageLabel('');
     document.getElementById('productImagesSearch').value = '';
     document.getElementById('productImagesType').value = '';
+    document.getElementById('productImagesFolder').value = 'items';
+    loadCreationImageFolder();
     window.showManageSection(document.querySelector('.addProduct'));
     document.querySelector('.addProduct .image-pool').open = true;
     document.getElementById('productsLog').textContent = 'התמונה הועתקה ונבחרה למוצר חדש. אפשר גם לבחור אותה בעריכת מוצר קיים.';
@@ -1222,6 +1365,7 @@ function setSelectedImage(imgEl, filename) {
     imgEl.classList.add("selected");
     imgEl.setAttribute("aria-pressed", "true");
     imgSelect = filename;
+    creationImagePath = '';
     updateSelectedImageLabel(filename);
 }
 
@@ -1233,21 +1377,46 @@ function updateSelectedImageLabel(filename) {
     label.textContent = filename ? ("תמונה נבחרת: " + filename) : "תמונה נבחרת: -";
 }
 
-function insertProduct() {
+async function copyImageToItems(path) {
+    const response = await fetch('/manage/media/duplicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, folder: 'items' })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(`HTTP ${response.status}`);
+    return data.image.path.slice('items/'.length);
+}
+
+async function insertProduct() {
     let newItem = document.getElementById("insertProduct");
     let newPrice = document.getElementById("insertPrice");
     // let newStock = document.getElementById("insertStock");
     let newStock = {value: 10}
     let newImg = imgSelect;
-    if (newItem.value == '' | newPrice.value == '' | newStock.value == '' | newImg == '') { return };
-    let newData = [newItem.value, newPrice.value, newImg, newStock.value];
-    newData = JSON.stringify(newData);
+    const source = creationImagePath;
+    if (newItem.value == '' || newPrice.value == '' || (!newImg && !source)) { return };
+    const newData = [newItem.value, newPrice.value, newImg, newStock.value];
+    if (!window.confirm("להכניס מוצר?")) { return };
     newItem.value = '';
     newPrice.value = '';
-    if (window.confirm("להכניס מוצר?")) {
-        xhttp.open("POST", "/manage/insertProduct/" + newData, true);
-        xhttp.send();
-    };
+    if (source) {
+        try {
+            newData[2] = await copyImageToItems(source);
+        } catch (error) {
+            console.error('Unable to copy product image:', error);
+            newItem.value = newData[0];
+            newPrice.value = newData[1];
+            document.getElementById("productsLog").textContent = 'לא ניתן להעתיק את התמונה, המוצר לא נוצר.';
+            return;
+        }
+        creationImagePath = '';
+        imgSelect = newData[2];
+        updateSelectedImageLabel(imgSelect);
+        getItemImagesAsHtml();
+    }
+    xhttp.open("POST", "/manage/insertProduct/" + JSON.stringify(newData), true);
+    xhttp.send();
     xhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
             document.getElementById("productsLog").innerText = this.response;
@@ -1256,77 +1425,6 @@ function insertProduct() {
         }
     };
 };
-
-
-// ------------------------------UPLOAD PRODUCT IMAGE----------------------------------------------- //
-
-function productImageUploadSend(){
-    const formData = new FormData();    
-    formData.append("img",imageSelector.files[0]);
-    var req = new XMLHttpRequest();       
-    req.upload.addEventListener("progress", updateProgress);
-    req.open("POST", "/manage/uploadItemImg");
-    req.send(formData);
-    imageSelector.value = "";
-    imageCancel();
-    imagePreview();
-    return;
-}
-
-function resetProgressBar(){
-    progBar.style.width = "0px";
-};
-
-function updateProgress(e){
-    progBar.style.width = (((e.loaded/e.total)*100))+ "%";
-    if((e.loaded/e.total)==1){        
-        setTimeout(resetProgressBar,2000);
-        setTimeout(function(){
-            getItemImagesAsHtml();
-        },4000);        
-    };
-};
-
-function createProgressBar(){    
-    progBarDiv = document.getElementById("progBarDiv");
-    progBar = document.getElementById("progBar");
-    progBarDiv.className = "progressBarDiv";
-    progBar.className = "progressBar";
-};
-
-function imagePreview(){
-    var productImgUploadPreview = document.getElementById('productImgUploadPreview');
-    var imageAddButton = document.getElementById('imageAddButton');
-    var imageRemoveButton = document.getElementById('imageRemoveButton');
-    var productImageSendButton = document.getElementById('productImageSendButton');
-    productImgUploadPreview.style.display = "none";
-    productImageSendButton.style.display = "none";
-    imageSelector.addEventListener('change', function() {
-        if (this.files && this.files[0]) {
-            imageAddButton.style.display = "block";
-            imageRemoveButton.style.display = "none";
-            productImageSendButton.style.display = "none";
-            productImgUploadPreview.onload = () => {
-                URL.revokeObjectURL(productImgUploadPreview.src);
-                imageAddButton.style.display = "none";
-                imageRemoveButton.style.display = "block";
-                productImageSendButton.style.display = "block";
-            }
-            productImgUploadPreview.src = URL.createObjectURL(this.files[0]);
-            productImgUploadPreview.style.display = "block";            
-        }
-    });
-};
-
-function imageCancel(){    
-    var productImgUploadPreview = document.getElementById('productImgUploadPreview');
-    productImgUploadPreview.style.display = "none";
-    imageSelector.value = "";
-    imageAddButton.style.display = "block";
-    imageRemoveButton.style.display = "none";
-    productImageSendButton.style.display = "none";
-};
-
 
 
 // ------------------------------------------------------------------------------------- //
@@ -1442,7 +1540,7 @@ async function backupTable() {
         const response = await fetch('/manage/backupTable/', { method: 'POST' });
         if (!response.ok) throw new Error(`יצירת הגיבוי נכשלה (${response.status}). לא אופסו יתרות.`);
         window.alert(await response.text());
-        window.location.assign('/accountant');
+        navtab('accounting');
     } catch (error) {
         window.alert(error.message);
     }
@@ -1483,7 +1581,7 @@ function getReportArchiveList() {
 };
 
 function resetAfterReport() {
-    window.location.assign('/accountant');
+    navtab('accounting');
 };
 
 function removeOldBackups() {
@@ -1554,9 +1652,20 @@ function loadUtiliti() {
         document.getElementById(prefix + 'Search').addEventListener('input', update);
         for (const suffix of ['Type', 'Sort']) document.getElementById(prefix + suffix).addEventListener('change', update);
     }
-    navtab('products');
+    const folderSelect = document.getElementById('productImagesFolder');
+    folderSelect.replaceChildren(...productImageFolders.map(([value, label]) => new Option(label, value)));
+    folderSelect.addEventListener('change', loadCreationImageFolder);
+    const dialogFolderSelect = document.getElementById('productDialogFolder');
+    dialogFolderSelect.replaceChildren(...productImageFolders.map(([value, label]) => new Option(label, value)));
+    dialogFolderSelect.addEventListener('change', loadDialogImageFolder);
+    navtab(window.location.hash === '#accounting' ? 'accounting' : 'products');
     const imageDialog = document.getElementById('productImageDialog');
     document.getElementById('closeProductImageDialog').addEventListener('click', () => imageDialog.close());
+    // Each edit starts from the product images, with a fresh listing for other folders.
+    imageDialog.addEventListener('close', () => {
+        dialogFolderRequest++;
+        dialogFolderSelect.value = 'items';
+    });
     imageDialog.addEventListener('cancel', event => {
         if (imageDialog.dataset.saving) event.preventDefault();
     });
@@ -1566,10 +1675,6 @@ function loadUtiliti() {
     setTimeout(function () {
         getProducts();
     }, 400);    
-    setTimeout(function () {
-        imagePreview();
-        createProgressBar();
-    }, 800);
     loadThemeSelection();
     loadDisplayMessages();
 
@@ -1593,6 +1698,7 @@ function selectMediaBackground(path) {
     if (!backgroundFolders.includes(folder)) backgroundFolders.push(folder);
     if (backgroundFolderAllowList.size) backgroundFolderAllowList.add(folder);
     backgroundSelected = imagePath;
+    window.refreshBackgroundPreview?.(backgroundSelected);
     document.getElementById('backgroundImagesSearch').value = '';
     document.getElementById('backgroundImagesType').value = '';
     backgroundRandomAll = false;
@@ -1636,6 +1742,8 @@ function loadThemeSelection() {
             const data = JSON.parse(response);
             select.value = data.theme || 'default';
             window.themeEditor.load(data);
+            window.themeGallery?.load(data);
+            loadTickerEffectSettings(data);
             if (backgroundSelect) {
                 backgroundSelect.value = data.backgroundMode || 'none';
             }
@@ -1689,6 +1797,7 @@ function loadThemeSelection() {
             }
             updateScrollDelayLabel(scrollDelayMs, scrollDelayValue);
             backgroundSelected = data.backgroundImage || '';
+            window.refreshBackgroundPreview?.(backgroundSelected);
             backgroundRandomPool = new Set(Array.isArray(data.backgroundRandomPool) ? data.backgroundRandomPool : []);
             backgroundRandomAll = Boolean(data.backgroundRandomAll);
             backgroundFolderAllowList = new Set(Array.isArray(data.backgroundFolderAllowList) ? data.backgroundFolderAllowList : []);
@@ -1752,6 +1861,7 @@ function loadThemeSelection() {
             }
             updateScrollDelayLabel(scrollDelayMs, scrollDelayValue);
             backgroundSelected = '';
+            window.refreshBackgroundPreview?.(backgroundSelected);
             backgroundRandomPool = new Set();
             backgroundRandomAll = false;
             backgroundFolderAllowList = new Set();
@@ -1969,7 +2079,10 @@ function renderBackgroundGallery() {
         const imageUrl = '/' + path.split('/').map(encodeURIComponent).join('/');
         return (
             '<div class="backgroundThumb ' + isSelected + '" data-path="' + escapedPath + '">' +
-                '<img src="' + escapeHtml(imageUrl) + '" alt="' + escapeHtml(fileName) + '">' +
+                '<button type="button" class="backgroundThumbSelect" aria-pressed="' + String(Boolean(isSelected)) +
+                    '" aria-label="בחירת ' + escapeHtml(fileName) + '">' +
+                    '<img src="' + escapeHtml(imageUrl) + '" alt="">' +
+                '</button>' +
                 '<div class="thumbFooter">' +
                     '<span class="thumbLabel">' + escapeHtml(fileName) + '</span>' +
                     '<label class="thumbRandom">' +
@@ -2056,6 +2169,7 @@ function attachBackgroundHandlers() {
 }
 
 function updateBackgroundSelection() {
+    window.refreshBackgroundPreview?.(backgroundSelected);
     const gallery = document.getElementById("backgroundGallery");
     if (!gallery) {
         return;
@@ -2063,6 +2177,7 @@ function updateBackgroundSelection() {
     const thumbs = gallery.querySelectorAll('.backgroundThumb');
     thumbs.forEach((thumb) => {
         const path = thumb.getAttribute('data-path');
+        thumb.querySelector('.backgroundThumbSelect')?.setAttribute('aria-pressed', String(path === backgroundSelected));
         if (path === backgroundSelected) {
             thumb.classList.add('selected');
             return;
@@ -2635,17 +2750,78 @@ async function saveScrollSelection() {
         scrollTextWeight: document.getElementById("scrollTextWeight").value,
         scrollTextSpacing: clampScrollTextSpacing(document.getElementById("scrollTextSpacing").value),
         scrollDelayMs: clampDelay(document.getElementById("scrollDelayMs").value),
-        scrollOrderMode: document.getElementById("scrollOrderMode").value
+        scrollOrderMode: document.getElementById("scrollOrderMode").value,
+        scrollEffect: document.getElementById("scrollEffect").value,
+        scrollDirection: document.getElementById("scrollDirection").value,
+        scrollFadeMs: Math.round(Number(document.getElementById("scrollFadeSec").value) * 1000),
+        scrollHoldSec: Number(document.getElementById("scrollHoldSec").value),
+        scrollGapMs: Math.round(Number(document.getElementById("scrollGapSec").value) * 1000),
+        scrollPriorityMode: document.getElementById("scrollPriorityMode").value,
+        scrollEventsEnabled: document.getElementById("scrollEventsEnabled").checked,
+        scrollEventEffect: document.getElementById("scrollEventEffect").value,
+        scrollEventSeconds: Number(document.getElementById("scrollEventSeconds").value),
+        scrollBorder: readScrollBorder()
     };
+    const log = document.getElementById("tickerLog");
     try {
         await displayMessageRequest("/manage/ui-config", payload);
-        document.getElementById("displayMessagesLog").textContent = 'הגדרות התצוגה נשמרו';
+        log.textContent = 'הגדרות התצוגה נשמרו';
     } catch (error) {
-        return;
+        log.textContent = 'לא ניתן לשמור. נסו שוב.';
     }
 }
 
-async function saveThemeSelection() {
+function readScrollBorder() {
+    return Object.fromEntries([...document.querySelectorAll('[data-border]')].map(field =>
+        [field.dataset.border, field.type === 'range' ? Number(field.value) : field.value]));
+}
+
+function showScrollBorder() {
+    document.querySelectorAll('input[type="range"][data-border]').forEach(field => {
+        field.nextElementSibling.textContent = field.value;
+    });
+    window.shopThemes.applyBorder(document.getElementById('scrollBorderPreview'), readScrollBorder());
+}
+
+function loadScrollBorder(saved) {
+    const border = { ...window.shopThemes.borderDefaults, ...saved };
+    document.querySelectorAll('[data-border]').forEach(field => {
+        field.value = border[field.dataset.border];
+        field.oninput = showScrollBorder;
+    });
+    showScrollBorder();
+}
+
+function loadTickerEffectSettings(data) {
+    if (document.getElementById('scrollBorderPreview')) loadScrollBorder(data.scrollBorder);
+    const values = {
+        scrollEffect: data.scrollEffect || 'scroll',
+        scrollDirection: data.scrollDirection || 'right',
+        scrollFadeSec: (data.scrollFadeMs ?? 1000) / 1000,
+        scrollHoldSec: data.scrollHoldSec ?? 6,
+        scrollGapSec: (data.scrollGapMs ?? 300) / 1000,
+        scrollPriorityMode: data.scrollPriorityMode || 'all',
+        scrollEventEffect: data.scrollEventEffect || 'bounce',
+        scrollEventSeconds: data.scrollEventSeconds ?? 8
+    };
+    for (const [id, value] of Object.entries(values)) {
+        const field = document.getElementById(id);
+        if (field) field.value = value;
+    }
+    const events = document.getElementById("scrollEventsEnabled");
+    if (events) events.checked = data.scrollEventsEnabled !== false;
+    const effect = document.getElementById("scrollEffect");
+    if (!effect) return;
+    const showRelevant = () => {
+        const scrolling = effect.value === 'scroll';
+        document.querySelector('[data-ticker-scroll]').hidden = !scrolling;
+        document.querySelector('[data-ticker-single]').hidden = scrolling;
+    };
+    effect.onchange = showRelevant;
+    showRelevant();
+}
+
+async function saveThemeSelection(statusId = 'themeLog') {
     const select = document.getElementById("themeSelect");
     const backgroundSelect = document.getElementById("backgroundSelect");
     const backgroundRandomEnabled = document.getElementById("backgroundRandomEnabled");
@@ -2655,7 +2831,7 @@ async function saveThemeSelection() {
     const backgroundImageOpacity = document.getElementById("backgroundImageOpacity");
     const backgroundOverlayColor = document.getElementById("backgroundOverlayColor");
     const backgroundPattern = document.getElementById("backgroundPattern");
-    const log = document.getElementById("themeLog");
+    const log = document.getElementById(statusId);
     if (!select) {
         return;
     }
@@ -2700,6 +2876,14 @@ async function saveThemeSelection() {
         if (!result.ok) throw new Error('HTTP ' + result.status);
         const response = await result.json();
         window.themeEditor.saved(response);
+        window.themeGallery?.load(response);
+        // The new theme brought its own linked settings, which the forms don't show yet.
+        if (response.sceneApplied) {
+            loadThemeSelection();
+            window.reloadLoaderSettings?.();
+            window.reloadTouchSettings?.();
+            window.refreshAudioManager?.();
+        }
         const mode = response.backgroundMode || (backgroundSelect ? backgroundSelect.value : 'none');
         log.innerText = "נשמר: " + (response.theme || select.value) + " | רקע: " + mode;
     } catch (error) {

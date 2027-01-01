@@ -4,7 +4,7 @@ exports.buildHtml = function (messageUi,posts) {
     let html = ``;    
     html +=
         `        
-        <div class="closeButton left" id="messageBoardCloseButtonLeft">X</div>
+        <div class="closeButton left" id="messageBoardCloseButtonLeft" role="button" aria-label="${messageUi.mBoardCloseText}">✕</div>
         `;
 
     html +=

@@ -1,0 +1,12 @@
+<div class="pageLoader" id="pageLoader" role="status" data-style="<%= loader.style %>"
+    data-animation="<%= loader.animation %>" data-speed="<%= loader.speed %>"
+    style="--loader-size: <%= loader.size %>px;<% if (loader.color) { %> --loader-color: <%= loader.color %>;<% } %>">
+    <span class="pageLoaderArt" aria-hidden="true">
+        <% if (loader.style === 'image') { %>
+        <img src="/img/<%= loader.image.split('/').map(encodeURIComponent).join('/') %>" alt="">
+        <% } else { %><%- include('loader-art', { style: loader.style }) %><% } %>
+    </span>
+    <% if (loader.showText) { %>
+    <span><%= loaderText || (lang === 'he' ? 'טוען…' : 'Loading…') %></span>
+    <% } %>
+</div>

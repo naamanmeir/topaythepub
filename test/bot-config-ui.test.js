@@ -122,19 +122,9 @@ test('chatbot settings are grouped without dropping fields or their values', () 
     assert.deepEqual(panels.filter(panel => !panel.hidden).map(panel => panel.dataset.providerPanel), ['grok']);
 });
 
-test('robot panel keeps its sections on one page instead of building a submenu', () => {
-    const page = {
-        hasAttribute: name => name === 'data-no-subnav',
-        querySelector() { throw new Error('Sections should not be converted to tabs'); }
-    };
-    const context = {
-        window: {},
-        document: { querySelectorAll: () => [page] }
-    };
-    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/manage-tabs.js'), 'utf8'), context);
-    context.window.buildManageTabs(page);
+test('robot panel sections are sorted into the shared menu', () => {
     const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
-    assert.match(template, /id="chatbot" data-no-subnav/);
+    assert.doesNotMatch(template, /id="chatbot" data-no-subnav/);
 });
 
 test('fact editor can reorder all rows and edit the first fact', async () => {

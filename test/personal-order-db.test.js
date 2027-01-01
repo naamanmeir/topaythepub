@@ -17,6 +17,9 @@ let balance = 20;
 let orderRule = false;
 let legacyOrderSign = 0;
 let failDeleteBalance = false;
+let supplyCounting = false;
+let supplyConsumption = [];
+let failSupply = false;
 const connection = {
     beginTransaction: async () => calls.push('begin'),
     commit: async () => calls.push('commit'),
@@ -24,6 +27,10 @@ const connection = {
     release: () => calls.push('release'),
     query: async (sql, values) => {
         calls.push({ sql, values });
+        if (sql.includes('SELECT counting FROM `orders_test_supply_settings`')) return [{ counting: Number(supplyCounting) }];
+        if (sql.includes('SELECT item_id, quantity FROM `orders_test_supply_recipes`')) return [{ item_id: 3, quantity: '0.500' }];
+        if (sql.includes('SELECT item_id, quantity FROM `orders_test_supply_consumption`')) return supplyConsumption;
+        if (failSupply && sql.includes('UPDATE `orders_test_supply_items`')) throw new Error('supply write failed');
         if (sql.includes('information_schema.TABLES')) return Array.from({ length: values.length }, () => ({ engine }));
         if (sql.includes('SELECT settings, session_version')) return [{ settings: JSON.stringify(require('../module/tools/personalSettings').defaults), session_version: 0 }];
         if (sql.includes('SELECT session_version FROM `orders_test_personal_profiles`')) return [];
@@ -77,6 +84,32 @@ test.beforeEach(() => {
     orderRule = false;
     legacyOrderSign = 0;
     failDeleteBalance = false;
+    supplyCounting = false;
+    supplyConsumption = [];
+    failSupply = false;
+});
+
+test('enabled stock counting follows order commit and failures roll back', async () => {
+    supplyCounting = true;
+    await order();
+    const update = calls.find(call => call.sql?.includes('SET quantity = quantity -'));
+    assert.deepEqual(update.values, ['1.000', 3]);
+    assert.ok(calls.find(call => call.sql?.includes('INSERT INTO `orders_test_supply_consumption`')));
+    assert.ok(calls.includes('commit'));
+    calls.length = 0;
+    failSupply = true;
+    await assert.rejects(order(), /supply write failed/);
+    assert.ok(calls.includes('rollback'));
+    assert.equal(calls.includes('commit'), false);
+});
+
+test('deleting a counted order restores its recorded stock even when counting is off', async () => {
+    supplyConsumption = [{ item_id: 3, quantity: '1.000' }];
+    await db.dbDeleteLastOrderById(1);
+    const update = calls.find(call => call.sql?.includes('SET quantity = quantity +'));
+    assert.deepEqual(update.values, ['1.000', 3]);
+    assert.ok(calls.find(call => call.sql?.startsWith('DELETE FROM `orders_test_supply_consumption`')));
+    assert.ok(calls.includes('commit'));
 });
 
 test('order and balance are committed together with server-side prices', async () => {

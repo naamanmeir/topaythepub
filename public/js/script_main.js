@@ -101,13 +101,18 @@ function populateUtilities(){
     return;
 };
 
+// Parts the server already rendered are not fetched again, so they stay put while the page loads.
 function populateMainDivs() {
-    getRequest("./app/header", displayHeader);
-    getRequest("./app/topMenu", displayTopMenu);
+    const rendered = element => element?.childElementCount > 0;
+    if (!rendered(divHeader)) getRequest("./app/header", displayHeader);
+    if (rendered(divTopMenu)) window.pubSound?.updateButtons();
+    else getRequest("./app/topMenu", displayTopMenu);
     getRequest("./app/sideMenu", displaySideMenu);
     getRequest("./app/floatMenu", displayFloatMenu);
-    getRequest("./app/content", displayContent);
-    getRequest("./app/footer", displayFooter);    
+    if (rendered(divContent)) appendScriptContent();
+    else getRequest("./app/content", displayContent);
+    if (rendered(divFooter)) connectEventSource();
+    else getRequest("./app/footer", displayFooter);
     return;
 };
 
@@ -207,13 +212,13 @@ function displayContent(content) {
 function appendScriptContent() {
     let scriptSrc = document.getElementById("contentScript");
     var script = document.createElement("script");
-    script.src = (scriptSrc.src) + '?id=' + randomNumberGen();
+    script.src = (scriptSrc?.src || 'js/script_content.js') + '?id=' + randomNumberGen();
     script.addEventListener('load', function () {
         if (window.latestUiConfig && typeof window.applyScrollConfig === 'function') {
             window.applyScrollConfig(window.latestUiConfig);
         }
     });
-    scriptSrc.remove();
+    scriptSrc?.remove();
     divContent.append(script);
     populateProducts();
 };
@@ -536,6 +541,8 @@ function eventHandler(event) {
             if (parsed.type === 'message' && typeof parsed.text === 'string') {
                 window.pubSound?.play('messageReceived');
                 showServerMessage(parsed.text);
+            } else if (parsed.type === 'ticker') {
+                window.showDisplayAnnouncement?.(parsed.text);
             } else window.pubSound?.handleEvent(parsed);
             return;
         }

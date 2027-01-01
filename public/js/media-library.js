@@ -47,6 +47,7 @@
         if (!usage) return '';
         return [usage.products && 'מוצרים: ' + usage.products, usage.posts && 'הודעות: ' + usage.posts,
             usage.background && 'רקעים: ' + usage.background, usage.posters && 'דפי QR: ' + usage.posters,
+            usage.loader && 'מסך טעינה',
             usage.code && 'קוד האתר'].filter(Boolean).join(', ');
     }
 
@@ -99,7 +100,7 @@
             const img = document.createElement('img');
             img.loading = 'lazy';
             img.alt = '';
-            img.src = image.url + '?v=' + encodeURIComponent(image.modified);
+            img.src = image.url + '?w=320&v=' + encodeURIComponent(image.modified);
             open.append(img);
             open.addEventListener('click', () => openViewer(index));
             const caption = document.createElement('figcaption');
@@ -177,7 +178,7 @@
         const image = currentImage();
         if (!image) return $('mediaViewer').close();
         $('mediaViewerTitle').textContent = image.name;
-        $('mediaLarge').src = image.url + '?v=' + encodeURIComponent(image.modified);
+        $('mediaLarge').src = image.url + '?original=1&v=' + encodeURIComponent(image.modified);
         const used = describeUsage(image.usage);
         $('mediaViewerInfo').textContent = image.folder + ' · ' + Math.round(image.bytes / 1024) + 'KB' +
             ' · ' + new Date(image.modified).toLocaleDateString('he-IL', { timeZone: globalThis.systemTimeZone }) + (used ? ' · בשימוש: ' + used : '');
@@ -218,6 +219,9 @@
     $('mediaViewerMoveButton').addEventListener('click', () => viewerAction(
         () => request('/manage/media/move', { path: currentImage().path, folder: $('mediaViewerMove').value }).then(data => data.image),
         'התמונה הועברה'));
+    $('mediaViewerCopyButton').addEventListener('click', () => viewerAction(
+        () => request('/manage/media/duplicate', { path: currentImage().path, folder: $('mediaViewerMove').value }).then(data => data.image),
+        'התמונה הועתקה'));
     $('mediaViewerDuplicate').addEventListener('click', () => viewerAction(
         () => request('/manage/media/duplicate', { path: currentImage().path }).then(data => data.image), 'התמונה שוכפלה'));
     $('mediaUseBackground').addEventListener('click', () => {
@@ -262,22 +266,26 @@
 
     $('mediaSelectAll').addEventListener('click', () => { view.forEach(image => selected.add(image.path)); render(); });
     $('mediaClearSelection').addEventListener('click', () => { selected.clear(); render(); });
-    $('mediaMoveSelected').addEventListener('click', async () => {
+    // Moves or copies the selected images to the chosen folder, keeping failed ones selected.
+    async function transferSelected(url, done) {
         const folder = $('mediaMoveTarget').value;
-        let moved = 0;
+        let count = 0;
         const failed = [];
         for (const path of Array.from(selected)) {
             try {
-                await request('/manage/media/move', { path, folder });
+                await request(url, { path, folder });
                 selected.delete(path);
-                moved++;
+                count++;
             } catch (error) {
                 failed.push(path.split('/').pop() + ': ' + error.message);
             }
         }
-        say('הועברו ' + moved + (failed.length ? ' · נכשלו: ' + failed.join(' | ') : ''), failed.length > 0);
+        say(done + ' ' + count + (failed.length ? ' · נכשלו: ' + failed.join(' | ') : ''), failed.length > 0);
         await load(true);
-    });
+    }
+
+    $('mediaMoveSelected').addEventListener('click', () => transferSelected('/manage/media/move', 'הועברו'));
+    $('mediaCopySelected').addEventListener('click', () => transferSelected('/manage/media/duplicate', 'הועתקו'));
     $('mediaDeleteSelected').addEventListener('click', async () => {
         if (!confirm('למחוק ' + selected.size + ' תמונות?')) return;
         let removed = 0;
@@ -339,7 +347,8 @@
         clearCrop();
         try {
             const { image } = await request('/manage/media/info?path=' + encodeURIComponent(current));
-            preview.src = image.url + '?v=' + Date.now();
+            // The crop and resize tools measure the picture, so they need the stored file.
+            preview.src = image.url + '?original=1&v=' + Date.now();
             $('mediaEditorTitle').textContent = image.name;
             $('mediaDims').textContent = image.width + '×' + image.height + ' px' + (workingCopy ? ' · עריכת עותק' : '');
             $('mediaResizeW').value = image.width;

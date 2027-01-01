@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const db = require('../database/db');
 const uiConfigStore = require('./uiConfigStore');
+const themeScenes = require('./themeScenes');
 
 const root = path.resolve(__dirname, '../..');
 const codeFolders = [['public/css', '.css'], ['public/js', '.js'], ['views', '.ejs']];
@@ -79,7 +80,7 @@ async function usage() {
     const counts = new Map();
     const bump = (rel, key) => {
         if (!rel) return;
-        const entry = counts.get(rel) || { products: 0, posts: 0, background: 0, posters: 0, code: 0 };
+        const entry = counts.get(rel) || { products: 0, posts: 0, background: 0, loader: 0, posters: 0, code: 0 };
         entry[key]++;
         counts.set(rel, entry);
     };
@@ -90,19 +91,21 @@ async function usage() {
     bump(fromBackground(config.backgroundImage), 'background');
     (Array.isArray(config.backgroundRandomPool) ? config.backgroundRandomPool : [])
         .forEach(value => bump(fromBackground(value), 'background'));
+    bump(config.loader?.image, 'loader');
+    themeScenes.images(config.themeScenes).forEach(value => bump(fromBackground(value), 'background'));
     for (const { design } of await db.dbListQrDesigns()) {
         new Set(posterImages(JSON.parse(design))).forEach(value => bump(value, 'posters'));
     }
     const text = await codeText();
     return rel => {
-        const entry = { products: 0, posts: 0, background: 0, posters: 0, code: 0, ...counts.get(rel) };
+        const entry = { products: 0, posts: 0, background: 0, loader: 0, posters: 0, code: 0, ...counts.get(rel) };
         entry.code = text.includes('img/' + rel) || text.includes('img/' + encodeURI(rel)) ? 1 : 0;
         return entry;
     };
 }
 
 function total(entry) {
-    return entry.products + entry.posts + entry.background + entry.posters + entry.code;
+    return entry.products + entry.posts + entry.background + entry.loader + entry.posters + entry.code;
 }
 
 // An in-use image can only move to folders where its users can still find it.
@@ -149,6 +152,10 @@ async function apply(from, to) {
             backgroundImage: mapBackground(config.backgroundImage, from, to) ?? '',
             backgroundRandomPool: pool.map(value => mapBackground(value, from, to)).filter(value => value !== null)
         };
+        if (config.loader?.image === from) next.loader = { ...config.loader, image: to ?? '' };
+        if (themeScenes.images(config.themeScenes).some(value => fromBackground(value) === from)) {
+            next.themeScenes = themeScenes.mapImages(config.themeScenes, rel => rel === from ? to ?? '' : rel);
+        }
         if (JSON.stringify(next) !== JSON.stringify(config)) {
             uiConfigStore.setConfig(next);
             done.push(async () => uiConfigStore.setConfig(config));

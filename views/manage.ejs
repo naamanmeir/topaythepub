@@ -6,7 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ניהול</title>
     <link rel="stylesheet" href="/css/manage.css">
+    <link rel="stylesheet" href="/css/loader.css">
+    <link rel="stylesheet" href="/css/scroll-border.css">
     <link rel="stylesheet" href="/css/staff.css">
+    <link rel="stylesheet" href="/css/accountant.css">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
 
@@ -16,26 +19,58 @@
 
         <nav class="manageNav" id="navbar" aria-label="ניווט ניהול">
             <div class="manageNavInner">
-                <button class="manageNavBtn is-active" data-target="products"
-                    onclick="navtab('products', this)">מוצרים</button>
-                <button class="manageNavBtn" data-target="clients" onclick="navtab('clients', this)">משתמשים</button>
-                <button class="manageNavBtn" data-target="personalSettings" onclick="navtab('personalSettings', this)">אפליקציה אישית</button>
-                <button class="manageNavBtn" data-target="shopTheme" onclick="navtab('shopTheme', this)">עיצוב
-                    חנות</button>
-                <button class="manageNavBtn" data-target="media" onclick="navtab('media', this)">ספריית מדיה</button>
-                <button class="manageNavBtn" data-target="messages" onclick="navtab('messages', this)">הודעות</button>
-                <button class="manageNavBtn" data-target="qrLogin" onclick="navtab('qrLogin', this)">כניסה בקוד QR</button>
-                <button class="manageNavBtn" data-target="manage" onclick="navtab('manage', this)">ניהול</button>
-                <button class="manageNavBtn" data-target="interactions" onclick="navtab('interactions', this)">אינטראקציות</button>
-                <button class="manageNavBtn" data-target="hardware" onclick="navtab('hardware', this)">התקנים חיצוניים</button>
-                <button class="manageNavBtn" data-target="chatbot" onclick="navtab('chatbot', this)">אוטומטים</button>
-                <a class="manageNavBtn manageNavLink" href="/accountant" target="_blank">הנהלת חשבונות</a>
-                <a class="manageNavBtn manageNavLink" href="/app">משתמש</a>
-                <button class="manageNavBtn" data-target="instructions" onclick="navtab('instructions', this)">הוראות</button>
+                <div class="manageNavGroup is-current">
+                    <button type="button" class="manageNavCategory" aria-pressed="true">חנות</button>
+                    <div class="manageNavItems">
+                        <button class="manageNavBtn is-active" data-target="products"
+                            onclick="navtab('products', this)">מוצרים</button>
+                        <button class="manageNavBtn" data-target="clients" onclick="navtab('clients', this)">משתמשים</button>
+                        <button class="manageNavBtn" data-target="supply" onclick="navtab('supply', this)">אספקה</button>
+                    </div>
+                </div>
+                <div class="manageNavGroup">
+                    <button type="button" class="manageNavCategory" aria-pressed="false">עיצוב</button>
+                    <div class="manageNavItems">
+                        <button class="manageNavBtn" data-target="shopTheme" onclick="navtab('shopTheme', this)">עיצוב חנות</button>
+                        <button class="manageNavBtn" data-target="media" onclick="navtab('media', this)">ספריית מדיה</button>
+                    </div>
+                </div>
+                <div class="manageNavGroup">
+                    <button type="button" class="manageNavCategory" aria-pressed="false">תקשורת</button>
+                    <div class="manageNavItems">
+                        <button class="manageNavBtn" data-target="messages" onclick="navtab('messages', this)">הודעות</button>
+                        <button class="manageNavBtn" data-target="personalSettings" onclick="navtab('personalSettings', this)">אפליקציה אישית</button>
+                        <button class="manageNavBtn" data-target="qrLogin" onclick="navtab('qrLogin', this)">כניסה בקוד QR</button>
+                        <button class="manageNavBtn" data-target="interactions" onclick="navtab('interactions', this)">אינטראקציות</button>
+                        <button class="manageNavBtn" data-target="chatbot" onclick="navtab('chatbot', this)">אוטומטים</button>
+                        <button class="manageNavBtn" data-target="hardware" onclick="navtab('hardware', this)">התקנים חיצוניים</button>
+                    </div>
+                </div>
+                <div class="manageNavGroup">
+                    <button type="button" class="manageNavCategory" aria-pressed="false">ניהול וכספים</button>
+                    <div class="manageNavItems">
+                        <button class="manageNavBtn" data-target="accounting" onclick="navtab('accounting', this)">הנהלת חשבונות</button>
+                        <button class="manageNavBtn" data-target="manage" onclick="navtab('manage', this)">ניהול</button>
+                    </div>
+                </div>
+                <div class="manageNavGroup">
+                    <button type="button" class="manageNavCategory" aria-pressed="false">עוד</button>
+                    <div class="manageNavItems">
+                        <button class="manageNavBtn" data-target="instructions" onclick="navtab('instructions', this)">הוראות</button>
+                        <a class="manageNavBtn manageNavLink" href="/app">מסך משתמש</a>
+                    </div>
+                </div>
             </div>
         </nav>
 
         <!-- products -->
+        <div class="content column page" id="accounting">
+            <%- include('./partials/accounting-workspace'); %>
+        </div>
+
+        <div class="content column page" id="supply">
+            <%- include('./partials/supply-workspace'); %>
+        </div>
 
         <div class="content column products page" id="products">
 
@@ -53,7 +88,6 @@
                             <input type="checkbox" id="hideOutOfStock" onchange="toggleHideOutOfStock(this)">
                             <span>הסתר פריטים שלא בתפריט</span>
                         </label>
-                        <span class="hintText">גרור שורות כדי לשנות סדר</span>
                     </div>
                 </div>
 
@@ -86,7 +120,7 @@
                     <button type="button" id="closeProductImageDialog">סגירה</button>
                 </div>
                 <div class="mediaToolbar">
-                    <%- include('./partials/image-filters', { prefix: 'productDialog', defaultSort: 'original' }); %>
+                    <%- include('./partials/image-filters', { prefix: 'productDialog', defaultSort: 'original', folder: true }); %>
                 </div>
                 <div class="product-image-options" id="productImageOptions"></div>
                 <p class="product-image-error" id="productImageError" role="alert"></p>
@@ -96,6 +130,7 @@
 
             <details class="addProduct staff-section">
                 <summary>הכנסת מוצר</summary>
+                <button type="button" class="outline" onclick="showProductList()">חזרה לרשימת המוצרים</button>
                 <div class="function column">
                     <p>שם מוצר : </p>
                     <input type="search" class="textbox" id="insertProduct" spellcheck="false" placeholder=" הכנס מוצר">
@@ -105,9 +140,10 @@
                     <details class="image-pool">
                         <summary>בחירת תמונה</summary>
                         <div class="mediaToolbar">
-                            <%- include('./partials/image-filters', { prefix: 'productImages', defaultSort: 'original' }); %>
+                            <%- include('./partials/image-filters', { prefix: 'productImages', defaultSort: 'original', folder: true }); %>
                         </div>
                         <div class="imgDiv row" id="imgDiv"></div>
+                        <div class="imgDiv row" id="imgFolderDiv" hidden></div>
                     </details>
                     <div class="selectedImageLabel" id="selectedImageLabel">תמונה נבחרת: -</div>
                     <button class="green" onclick="insertProduct()">הכנס מוצר</button>
@@ -115,24 +151,6 @@
 
                 <div class="row">
                     <div class="logText" id="productsLog">-</div>
-                </div>
-            </details>
-
-            <div class="row linebreak"></div>
-
-            <details class="uploadImg staff-section">
-                <summary>הוספת תמונה</summary>
-                <input id="imageSelector" type="file" name="imgUpload" text="" style="display: none;">
-                <input type="button" class="mboardButton" value="בחר תמונה"
-                    onclick="document.getElementById('imageSelector').click();" id="imageAddButton"
-                    style="display: block;" />
-                <input type="button" class="mboardButton" value="הסר תמונה" onclick="imageCancel()"
-                    id="imageRemoveButton" style="display: none;" />
-                <img class="productImgUploadPreview" id="productImgUploadPreview" alt="">
-                <input type="button" id="productImageSendButton" class="mboardButton" value="שלח תמונה"
-                    onclick="productImageUploadSend()" style="display: none;">
-                <div id="progBarDiv" class="progBarDiv">
-                    <div id="progBar" class="progBar"></div>
                 </div>
             </details>
 
@@ -154,7 +172,6 @@
                     <summary>העלאת תמונות</summary>
                     <input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
                     <button type="button" class="green" id="mediaUploadButton">בחר תמונות להעלאה</button>
-                    <p class="hintText">התמונות נשמרות בתיקיית library. אפשר להעביר אותן לתיקייה אחרת אחר כך.</p>
                 </details>
                 <div class="mediaToolbar">
                     <%- include('./partials/image-filters', { prefix: 'media', defaultSort: 'date-desc', folder: true }); %>
@@ -162,8 +179,9 @@
                 </div>
                 <div class="mediaSelectionBar" id="mediaSelectionBar" hidden>
                     <span id="mediaSelectedCount"></span>
-                    <select id="mediaMoveTarget" aria-label="העברה לתיקייה"></select>
+                    <select id="mediaMoveTarget" aria-label="תיקיית יעד"></select>
                     <button type="button" id="mediaMoveSelected">העבר</button>
+                    <button type="button" id="mediaCopySelected">העתק</button>
                     <button type="button" id="mediaDeleteSelected">מחק</button>
                     <button type="button" class="outline" id="mediaSelectAll">בחר הכל</button>
                     <button type="button" class="outline" id="mediaClearSelection">נקה בחירה</button>
@@ -176,9 +194,99 @@
 
             <details class="staff-section" id="mediaAudioSection">
                 <summary>ספריית צלילים</summary>
-                <p class="hintText">בחרו צליל לכל פעולה. הקבצים וההקלטות מוגבלים ל-10 שניות.</p>
                 <%- include('./partials/audio-settings'); %>
                 <%- include('./partials/audio-library', { audioPrefix: 'media-audio' }); %>
+            </details>
+
+            <details class="staff-section" id="imageDeliverySection">
+                <summary>הגדרות מסירה</summary>
+                <div class="messageControlBar" role="group" aria-label="פרופיל">
+                    <button type="button" class="outline" data-delivery-preset="quality">איכות</button>
+                    <button type="button" class="outline" data-delivery-preset="balanced">מאוזן</button>
+                    <button type="button" class="outline" data-delivery-preset="saver">חיסכון בנתונים</button>
+                </div>
+                <form id="deliveryForm">
+                    <h3>תמונות</h3>
+                    <div class="messageControlBar">
+                        <label class="toggleGroup"><input type="checkbox" name="enabled"><span>הקטנת תמונות</span></label>
+                        <label>פורמט
+                            <select class="select" name="format">
+                                <option value="webp">WebP</option>
+                                <option value="avif">AVIF (קטן יותר, עיבוד איטי)</option>
+                                <option value="original">הפורמט המקורי</option>
+                            </select>
+                        </label>
+                        <label class="toggleGroup"><input type="checkbox" name="animated"><span>דחיסת תמונות מונפשות</span></label>
+                    </div>
+                    <div class="deliveryRanges">
+                        <label>איכות <output></output><input type="range" name="quality" min="30" max="95" step="5"></label>
+                        <label>תמונות מוצרים (רוחב) <output></output><input type="range" name="productWidth" min="160" max="1280" step="160"></label>
+                        <label>תמונות פורום (רוחב) <output></output><input type="range" name="forumWidth" min="320" max="1920" step="160"></label>
+                        <label>תמונות רקע (רוחב) <output></output><input type="range" name="backgroundWidth" min="640" max="2048" step="64"></label>
+                        <label>תצוגה מוגדלת (רוחב) <output></output><input type="range" name="fullWidth" min="960" max="2048" step="64"></label>
+                    </div>
+                    <h3>שמע</h3>
+                    <div class="messageControlBar">
+                        <label class="toggleGroup"><input type="checkbox" name="audioEnabled"><span>דחיסת שמע</span></label>
+                        <label>פורמט
+                            <select class="select" name="audioFormat">
+                                <option value="mp3">MP3</option>
+                                <option value="aac">AAC</option>
+                                <option value="opus">Opus (לא בכל מכשיר)</option>
+                            </select>
+                        </label>
+                        <label>שמירת צלילים בדפדפן
+                            <select class="select" name="audioCacheHours">
+                                <option value="0">בדיקה בכל טעינה</option>
+                                <option value="1">שעה</option>
+                                <option value="24">יום</option>
+                                <option value="168">שבוע</option>
+                                <option value="720">חודש</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="deliveryRanges">
+                        <label>איכות שמע (kbps) <output></output><input type="range" name="audioBitrate" min="16" max="96" step="8"></label>
+                    </div>
+                    <h3>חיבור ומטמון</h3>
+                    <div class="messageControlBar">
+                        <label class="toggleGroup"><input type="checkbox" name="adaptive"><span>התאמה למהירות החיבור</span></label>
+                        <label class="toggleGroup"><input type="checkbox" name="speedTest"><span>בדיקת מהירות בכל מכשיר</span></label>
+                        <label>איטי מתחת ל־ (Mbps) <input type="number" name="slowMbps" min="0.1" max="50" step="0.1"></label>
+                        <label>מהיר מעל (Mbps) <input type="number" name="fastMbps" min="0.5" max="200" step="0.5"></label>
+                    </div>
+                    <div class="messageControlBar">
+                        <label>שמירה בדפדפן
+                            <select class="select" name="cacheHours">
+                                <option value="0">בדיקה בכל טעינה</option>
+                                <option value="1">שעה</option>
+                                <option value="24">יום</option>
+                                <option value="168">שבוע</option>
+                                <option value="720">חודש</option>
+                            </select>
+                        </label>
+                        <label>מטמון בשרת (MB) <input type="number" name="cacheMaxMb" min="50" max="5000" step="50"></label>
+                    </div>
+                    <div class="messageControlBar">
+                        <button type="submit" class="green">שמירה</button>
+                        <button type="button" class="outline" id="deliverySpeedTest">בדיקת מהירות</button>
+                        <button type="button" class="outline" id="deliveryClearCache">ניקוי מטמון</button>
+                        <span class="hintText" id="deliveryLog" role="status"></span>
+                    </div>
+                </form>
+                <p class="deliveryStats" id="deliveryStats"></p>
+                <div class="messageControlBar">
+                    <label>השוואת תמונה
+                        <select class="select" id="deliverySampleImage"></select>
+                    </label>
+                </div>
+                <div class="deliverySamples" id="deliverySamples"></div>
+                <div class="messageControlBar">
+                    <label>השוואת צליל
+                        <select class="select" id="deliverySampleSound"></select>
+                    </label>
+                </div>
+                <div class="deliverySamples" id="deliveryAudioSamples"></div>
             </details>
 
             <dialog class="mediaViewer" id="mediaViewer" aria-labelledby="mediaViewerTitle">
@@ -199,6 +307,7 @@
                 <div class="mediaTools">
                     <select id="mediaViewerMove" aria-label="תיקייה"></select>
                     <button type="button" id="mediaViewerMoveButton">העבר</button>
+                    <button type="button" id="mediaViewerCopyButton">העתק</button>
                     <button type="button" id="mediaViewerDuplicate">שכפל</button>
                     <button type="button" id="mediaViewerEdit">עריכה</button>
                     <button type="button" id="mediaViewerDelete">מחק</button>
@@ -257,7 +366,6 @@
                 <p id="messageTerminals" role="status" aria-live="polite">טוען מסופים מחוברים...</p>
                 <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
             </div>
-            <p class="hintText">חיבורי חנות ואפליקציה אישית הזמינים לשליחת הודעות; ייתכנו כמה חיבורים מאותו מכשיר.</p>
 
             <details class="staff-section" id="broadcastSection">
                 <summary>הודעה ללקוחות</summary>
@@ -285,140 +393,160 @@
                 </form>
             </details>
 
-            <details class="staff-section" id="audioBroadcastSection">
-                <summary>שליחת הודעת שמע</summary>
-                <%- include('./partials/audio-library', { audioPrefix: 'send-audio', recorderOnly: true }); %>
-                <form id="audioBroadcastForm" class="broadcastForm">
-                    <label for="audioBroadcastFile">קובץ שמע מהספרייה</label>
-                    <div class="audioSelectRow">
-                        <select id="audioBroadcastFile" required></select>
-                        <button type="button" class="audioPreviewButton" id="audioBroadcastPlay" aria-label="השמעת קובץ השמע שנבחר" disabled>▶</button>
+            <details class="staff-section" id="tickerSection">
+                <summary>הודעות רצות</summary>
+                <details class="staff-section" open>
+                    <summary>הודעות נעוצות</summary>
+                    <div class="messageControlBar">
+                        <textarea class="messageInput" id="tickerNewText" rows="2" maxlength="400" placeholder="הוספת הודעה" aria-label="הודעה חדשה"></textarea>
+                        <button class="green" type="button" id="tickerAdd">הוספה</button>
+                        <button type="button" id="tickerRefresh">רענון</button>
+                        <span id="tickerMessagesStatus" role="status" aria-live="polite"></span>
                     </div>
-                    <audio id="audioBroadcastPreview" controls preload="none" hidden></audio>
-                    <fieldset class="broadcastAudience">
-                        <legend>אופן השליחה</legend>
-                        <label><input type="radio" name="audioDelivery" value="live" checked> ניגון חי במסופים מחוברים</label>
-                        <label><input type="radio" name="audioDelivery" value="saved"> שמירה למשתמשי האפליקציה האישית</label>
-                    </fieldset>
-                    <fieldset class="broadcastAudience">
-                        <legend>נמענים</legend>
-                        <label><input type="radio" name="audioAudience" value="all" checked> כולם</label>
-                        <label><input type="radio" name="audioAudience" value="selected"> בחירה ידנית</label>
-                    </fieldset>
-                    <div id="audioBroadcastPicker" class="broadcastPicker" hidden>
-                        <div class="row">
-                            <button type="button" id="audioRecipientsRefresh">רענון רשימה</button>
-                            <button type="button" id="audioRecipientsAll">בחר הכל</button>
-                            <button type="button" id="audioRecipientsNone">נקה בחירה</button>
-                        </div>
-                        <ul id="audioRecipients" class="broadcastTargets"></ul>
-                    </div>
-                    <div class="row">
-                        <button type="submit" class="green" id="audioBroadcastSend">שליחת שמע</button>
-                        <span id="audioBroadcastStatus" role="status" aria-live="polite"></span>
-                    </div>
-                </form>
-            </details>
-
-            <details class="staff-section" id="personalAutomationsSection">
-                <summary>הודעות אישיות אוטומטיות</summary>
-                <p class="hintText">הודעות נשלחות למשתמשים רשומים שאינם חסומים. מונים מתחילים עם הפעלת המערכת החדשה; שעות לפי שעון ירושלים.</p>
-                <div id="personalAutomationsList"></div>
-                <form id="personalAutomationForm" class="botConfigGrid">
-                    <fieldset id="personalAutomationFields" class="botConfigGrid" disabled>
-                    <label class="botConfigField">שם הכלל <input name="name" maxlength="100" required></label>
-                    <label class="botConfigField">אירוע
-                        <select name="trigger"></select>
-                    </label>
-                    <div id="personalAutomationThreshold" hidden>
-                        <label class="botConfigField">מספר כניסות או הזמנות
-                            <input name="threshold" type="number" min="1" max="1000000000" step="1">
+                    <div class="messageTable" id="tickerMessagesTable"></div>
+                </details>
+                <details class="editorSection staff-section" id="tickerDesignSection">
+                    <summary>עיצוב ותצוגה</summary>
+                    <div class="messageControlBar">
+                        <label class="toggleGroup">
+                            <input type="checkbox" id="scrollEnabled">
+                            <span>הצגת ההודעות</span>
+                        </label>
+                        <select class="select" id="scrollLocation" aria-label="מיקום ההודעות">
+                            <option value="top">מיקום: למעלה</option>
+                            <option value="bottom">מיקום: למטה</option>
+                        </select>
+                        <label>אפקט
+                            <select class="select" id="scrollEffect">
+                                <option value="scroll">גלילה</option>
+                                <option value="fade">הופעה והיעלמות (Fade)</option>
+                                <option value="slide">החלקה למעלה</option>
+                                <option value="zoom">זום</option>
+                                <option value="flip">היפוך</option>
+                                <option value="bounce">קפיצה</option>
+                                <option value="typewriter">מכונת כתיבה</option>
+                                <option value="mix">הפתעה (אפקט אקראי)</option>
+                            </select>
                         </label>
                     </div>
-                    <div id="personalAutomationSchedule" hidden>
-                        <label class="botConfigField">שעה (שעון המערכת) <input name="time" type="time"></label>
-                        <fieldset><legend>ימי שליחה</legend>
-                            <label><input type="checkbox" name="days" value="0" checked> א׳</label>
-                            <label><input type="checkbox" name="days" value="1" checked> ב׳</label>
-                            <label><input type="checkbox" name="days" value="2" checked> ג׳</label>
-                            <label><input type="checkbox" name="days" value="3" checked> ד׳</label>
-                            <label><input type="checkbox" name="days" value="4" checked> ה׳</label>
-                            <label><input type="checkbox" name="days" value="5" checked> ו׳</label>
-                            <label><input type="checkbox" name="days" value="6" checked> שבת</label>
-                        </fieldset>
+                    <div class="messageControlBar" data-ticker-scroll>
+                        <label class="rangeGroup">
+                            <span>מהירות גלילה</span>
+                            <input type="range" id="scrollDelayMs" min="5" max="50" step="1">
+                            <span class="rangeValue" id="scrollDelayValue">10</span>
+                        </label>
+                        <select class="select" id="scrollDirection" aria-label="כיוון הגלילה">
+                            <option value="right">כיוון: ימינה</option>
+                            <option value="left">כיוון: שמאלה</option>
+                        </select>
+                        <span class="hintText">5 = מהיר, 50 = איטי</span>
                     </div>
-                    <label class="botConfigField">תוכן ההודעה <textarea name="message" maxlength="1000" required></textarea></label>
-                    <div><p class="hintText">משתנים זמינים לאירוע הנבחר (לחצו להוספה):</p>
-                        <div id="personalAutomationVariables" class="row"></div>
+                    <div class="messageControlBar" data-ticker-single>
+                        <label>זמן מעבר (שניות)
+                            <input class="messageDuration" type="number" id="scrollFadeSec" min="0.2" max="5" step="0.1" value="1">
+                        </label>
+                        <label>זמן הצגה (שניות)
+                            <input class="messageDuration" type="number" id="scrollHoldSec" min="1" max="60" step="1" value="6">
+                        </label>
+                        <label>הפסקה בין הודעות (שניות)
+                            <input class="messageDuration" type="number" id="scrollGapSec" min="0" max="10" step="0.1" value="0.3">
+                        </label>
                     </div>
-                    <label><input name="enabled" type="checkbox" checked> הכלל פעיל</label>
-                    <div class="row">
-                        <button class="green" type="submit">שמירת כלל</button>
-                        <button type="button" id="personalAutomationCancel">כלל חדש</button>
+                    <div class="messageControlBar">
+                        <select class="select" id="scrollOrderMode" aria-label="סדר ההודעות">
+                            <option value="random">סדר אקראי</option>
+                            <option value="order">סדר ידני</option>
+                        </select>
+                        <select class="select" id="scrollPriorityMode" aria-label="עדיפות">
+                            <option value="all">כל ההודעות באופן שווה</option>
+                            <option value="weighted">חשובות חוזרות לעיתים קרובות</option>
+                            <option value="top">רק בעדיפות הגבוהה ביותר</option>
+                        </select>
                     </div>
-                    </fieldset>
-                </form>
-                <p id="personalAutomationsStatus" role="status" aria-live="polite"></p>
+                    <div class="messageControlBar">
+                        <select class="select" id="scrollTextColor" aria-label="צבע הטקסט">
+                            <option value="default">צבע רגיל</option>
+                            <option value="mint">מנטה</option>
+                            <option value="amber">ענבר</option>
+                            <option value="rose">ורוד</option>
+                            <option value="custom">צבע מותאם</option>
+                        </select>
+                        <input type="color" id="scrollTextColorCustom" value="#f09e06" title="צבע מותאם"
+                            onchange="document.getElementById('scrollTextColor').value = 'custom'">
+                        <label class="rangeGroup">
+                            <span>גודל טקסט</span>
+                            <input type="range" id="scrollTextSize" min="12" max="32" step="1">
+                            <span class="rangeValue" id="scrollTextSizeValue">18</span>
+                        </label>
+                        <label class="rangeGroup">
+                            <span>ריווח אותיות</span>
+                            <input type="range" id="scrollTextSpacing" min="0" max="4" step="0.5">
+                            <span class="rangeValue" id="scrollTextSpacingValue">0</span>
+                        </label>
+                        <select class="select" id="scrollTextWeight" aria-label="עובי הטקסט">
+                            <option value="400">רגיל</option>
+                            <option value="600">חצי מודגש</option>
+                            <option value="700">מודגש</option>
+                        </select>
+                    </div>
+                    <div class="messageControlBar">
+                        <label class="toggleGroup">
+                            <input type="checkbox" id="scrollEventsEnabled">
+                            <span>הצגת אירועים מאינטראקציות</span>
+                        </label>
+                        <label>אפקט לאירוע
+                            <select class="select" id="scrollEventEffect">
+                                <option value="bounce">קפיצה</option>
+                                <option value="fade">Fade</option>
+                                <option value="slide">החלקה למעלה</option>
+                                <option value="zoom">זום</option>
+                                <option value="flip">היפוך</option>
+                                <option value="typewriter">מכונת כתיבה</option>
+                                <option value="mix">הפתעה</option>
+                            </select>
+                        </label>
+                        <label>משך אירוע (שניות)
+                            <input class="messageDuration" type="number" id="scrollEventSeconds" min="2" max="60" step="1" value="8">
+                        </label>
+                    </div>
+                    <h4>מסגרת</h4>
+                    <div id="scrollBorderPreview">הודעה לדוגמה</div>
+                    <div class="messageControlBar" id="scrollBorderFields">
+                        <% [['style', 'סגנון', [['default', 'לפי ערכת העיצוב'], ['none', 'ללא'], ['solid', 'רציף'], ['dashed', 'מקווקו'],
+                                ['dotted', 'מנוקד'], ['double', 'כפול'], ['groove', 'חריץ'], ['ridge', 'בליטה'], ['inset', 'שקוע'],
+                                ['outset', 'מורם'], ['gradient', 'מעבר צבעים']]],
+                            ['sides', 'צדדים', [['all', 'כל הצדדים'], ['block', 'למעלה ולמטה'], ['top', 'למעלה'], ['bottom', 'למטה'], ['inline', 'בצדדים']]],
+                            ['animation', 'אנימציה', [['none', 'ללא'], ['pulse', 'זוהר פועם'], ['blink', 'הבהוב'], ['colors', 'החלפת צבעים'], ['run', 'אור רץ']]]
+                        ].forEach(([key, label, options]) => { %>
+                        <label><%= label %>
+                            <select class="select" data-border="<%= key %>">
+                                <% options.forEach(([value, text]) => { %><option value="<%= value %>"><%= text %></option><% }); %>
+                            </select>
+                        </label>
+                        <% }); %>
+                        <label>צבע <input type="color" data-border="color"></label>
+                        <label>צבע שני <input type="color" data-border="color2"></label>
+                        <% [['width', 'עובי', 1, 20, 1], ['radius', 'עיגול פינות', 0, 40, 1], ['glow', 'זוהר', 0, 40, 1],
+                            ['margin', 'רווח מהצדדים', 0, 60, 2], ['speed', 'מחזור אנימציה (שניות)', 0.5, 10, 0.5]].forEach(([key, label, min, max, step]) => { %>
+                        <label class="rangeGroup"><span><%= label %></span>
+                            <input type="range" data-border="<%= key %>" min="<%= min %>" max="<%= max %>" step="<%= step %>">
+                            <span class="rangeValue"></span>
+                        </label>
+                        <% }); %>
+                    </div>
+                    <div class="messageControlBar">
+                        <button class="green" type="button" onclick="saveScrollSelection()">שמירת הגדרות ההודעות הרצות</button>
+                        <span class="hintText" id="tickerLog" role="status"></span>
+                    </div>
+                </details>
+
             </details>
 
             <details class="staff-section" id="forumMessagesSection" open>
                 <summary>הודעות פורום</summary>
             <div class="messageControlBar">
                 <button class="green" onclick="loadDisplayMessages()">רענון הודעות</button>
-                <span class="hintText">הגדרות התצוגה חלות על ההודעות הרצות. הסרת תמונה מסירה אותה מלוח השיחה ומשאירה את הטקסט.</span>
             </div>
-
-            <details class="staff-section">
-                <summary>הגדרות תצוגה</summary>
-            <div class="messageControlBar">
-                <label class="toggleGroup">
-                    <input type="checkbox" id="scrollEnabled" onchange="saveScrollSelection()">
-                    <span>הפעל</span>
-                </label>
-                <select class="select" id="scrollLocation" onchange="saveScrollSelection()" aria-label="מיקום ההודעות">
-                    <option value="top">מיקום: למעלה</option>
-                    <option value="bottom">מיקום: למטה</option>
-                </select>
-                <label class="rangeGroup">
-                    <span>מהירות גלילה</span>
-                    <input type="range" id="scrollDelayMs" min="5" max="50" step="1">
-                    <span class="rangeValue" id="scrollDelayValue">10</span>
-                </label>
-                <select class="select" id="scrollTextColor">
-                    <option value="default">צבע רגיל</option>
-                    <option value="mint">מנטה</option>
-                    <option value="amber">ענבר</option>
-                    <option value="rose">ורוד</option>
-                    <option value="custom">צבע מותאם</option>
-                </select>
-                <input type="color" id="scrollTextColorCustom" value="#f09e06" title="צבע מותאם"
-                    onchange="document.getElementById('scrollTextColor').value = 'custom'">
-                <select class="select" id="scrollOrderMode">
-                    <option value="random">סדר אקראי</option>
-                    <option value="order">סדר ידני</option>
-                </select>
-                <button class="outline" onclick="saveScrollSelection()">שמירת הגדרות תצוגה</button>
-                <span class="hintText">5 = מהיר, 50 = איטי</span>
-            </div>
-
-            <div class="messageControlBar">
-                <label class="rangeGroup">
-                    <span>גודל טקסט</span>
-                    <input type="range" id="scrollTextSize" min="12" max="32" step="1">
-                    <span class="rangeValue" id="scrollTextSizeValue">18</span>
-                </label>
-                <label class="rangeGroup">
-                    <span>ריווח אותיות</span>
-                    <input type="range" id="scrollTextSpacing" min="0" max="4" step="0.5">
-                    <span class="rangeValue" id="scrollTextSpacingValue">0</span>
-                </label>
-                <select class="select" id="scrollTextWeight">
-                    <option value="400">רגיל</option>
-                    <option value="600">חצי מודגש</option>
-                    <option value="700">מודגש</option>
-                </select>
-            </div>
-            </details>
 
             <details class="staff-section">
             <summary>הוספת הודעה</summary>
@@ -461,14 +589,11 @@
                 <button type="button" class="outline" onclick="saveAllDisplayMessages()">שמירת כל השינויים</button>
                 <span class="logText" id="displayMessagesLog" role="status" aria-live="polite">-</span>
                 <span id="messageFilterCount" class="hintText" role="status" aria-live="polite"></span>
-                <span class="hintText">תאריך לפי שרת הנתונים; הודעות ללא תאריך אינן נכללות בסינון לפי תאריך. מצב התצוגה מתעדכן ברענון.</span>
-                <span class="hintText">שמירת כל ההודעות ששונו, גם אם הן מוסתרות בסינון.</span>
             </div>
             <div class="messageControlBar">
                 <label class="toggleGroup"><input type="checkbox" id="messageSelectVisible" onchange="selectVisibleDisplayMessages(this.checked)">בחירת ההודעות המוצגות</label>
                 <button type="button" class="outline" id="messageDeleteSelected" onclick="deleteSelectedDisplayMessages()" disabled>מחיקת הנבחרות</button>
                 <span id="messageSelectedCount" class="hintText" role="status" aria-live="polite"></span>
-                <span class="hintText">הבחירה נשמרת גם כשהודעות מוסתרות בסינון. ניתן למחוק עד 10,000 הודעות בכל פעולה.</span>
             </div>
             <div class="messageTable" id="displayMessagesTable"></div>
             <dialog class="manageImageDialog" id="manageImageDialog" aria-label="תמונה מוגדלת">
@@ -477,6 +602,81 @@
                 </button>
             </dialog>
 
+            </details>
+
+            <details class="staff-section" id="audioBroadcastSection">
+                <summary>שליחת הודעת שמע</summary>
+                <%- include('./partials/audio-library', { audioPrefix: 'send-audio', recorderOnly: true }); %>
+                <form id="audioBroadcastForm" class="broadcastForm">
+                    <label for="audioBroadcastFile">קובץ שמע מהספרייה</label>
+                    <div class="audioSelectRow">
+                        <select id="audioBroadcastFile" required></select>
+                        <button type="button" class="audioPreviewButton" id="audioBroadcastPlay" aria-label="השמעת קובץ השמע שנבחר" disabled>▶</button>
+                    </div>
+                    <audio id="audioBroadcastPreview" controls preload="none" hidden></audio>
+                    <fieldset class="broadcastAudience">
+                        <legend>אופן השליחה</legend>
+                        <label><input type="radio" name="audioDelivery" value="live" checked> ניגון חי במסופים מחוברים</label>
+                        <label><input type="radio" name="audioDelivery" value="saved"> שמירה למשתמשי האפליקציה האישית</label>
+                    </fieldset>
+                    <fieldset class="broadcastAudience">
+                        <legend>נמענים</legend>
+                        <label><input type="radio" name="audioAudience" value="all" checked> כולם</label>
+                        <label><input type="radio" name="audioAudience" value="selected"> בחירה ידנית</label>
+                    </fieldset>
+                    <div id="audioBroadcastPicker" class="broadcastPicker" hidden>
+                        <div class="row">
+                            <button type="button" id="audioRecipientsRefresh">רענון רשימה</button>
+                            <button type="button" id="audioRecipientsAll">בחר הכל</button>
+                            <button type="button" id="audioRecipientsNone">נקה בחירה</button>
+                        </div>
+                        <ul id="audioRecipients" class="broadcastTargets"></ul>
+                    </div>
+                    <div class="row">
+                        <button type="submit" class="green" id="audioBroadcastSend">שליחת שמע</button>
+                        <span id="audioBroadcastStatus" role="status" aria-live="polite"></span>
+                    </div>
+                </form>
+            </details>
+
+            <details class="staff-section" id="personalAutomationsSection">
+                <summary>הודעות אישיות אוטומטיות</summary>
+                <div id="personalAutomationsList"></div>
+                <form id="personalAutomationForm" class="botConfigGrid">
+                    <fieldset id="personalAutomationFields" class="botConfigGrid" disabled>
+                    <label class="botConfigField">שם הכלל <input name="name" maxlength="100" required></label>
+                    <label class="botConfigField">אירוע
+                        <select name="trigger"></select>
+                    </label>
+                    <div id="personalAutomationThreshold" hidden>
+                        <label class="botConfigField">מספר כניסות או הזמנות
+                            <input name="threshold" type="number" min="1" max="1000000000" step="1">
+                        </label>
+                    </div>
+                    <div id="personalAutomationSchedule" hidden>
+                        <label class="botConfigField">שעה (שעון המערכת) <input name="time" type="time"></label>
+                        <fieldset><legend>ימי שליחה</legend>
+                            <label><input type="checkbox" name="days" value="0" checked> א׳</label>
+                            <label><input type="checkbox" name="days" value="1" checked> ב׳</label>
+                            <label><input type="checkbox" name="days" value="2" checked> ג׳</label>
+                            <label><input type="checkbox" name="days" value="3" checked> ד׳</label>
+                            <label><input type="checkbox" name="days" value="4" checked> ה׳</label>
+                            <label><input type="checkbox" name="days" value="5" checked> ו׳</label>
+                            <label><input type="checkbox" name="days" value="6" checked> שבת</label>
+                        </fieldset>
+                    </div>
+                    <label class="botConfigField">תוכן ההודעה <textarea name="message" maxlength="1000" required></textarea></label>
+                    <div><p class="hintText">משתנים:</p>
+                        <div id="personalAutomationVariables" class="row"></div>
+                    </div>
+                    <label><input name="enabled" type="checkbox" checked> הכלל פעיל</label>
+                    <div class="row">
+                        <button class="green" type="submit">שמירת כלל</button>
+                        <button type="button" id="personalAutomationCancel">כלל חדש</button>
+                    </div>
+                    </fieldset>
+                </form>
+                <p id="personalAutomationsStatus" role="status" aria-live="polite"></p>
             </details>
 
             <div class="row linebreak"></div>
@@ -560,7 +760,7 @@
             <details class="staff-section">
                 <summary>נתונים</summary>
                 <div class="staff-actions">
-                    <a class="manageNavBtn manageNavLink" href="/accountant">יצירה, גיבוי וסגירת דוחות</a>
+                    <button class="manageNavBtn" onclick="navtab('accounting')">יצירה, גיבוי וסגירת דוחות</button>
                 </div>
                 <div class="content row">
                     <div class="function" id="getAccounData">
@@ -592,13 +792,11 @@
             <details class="staff-section" open data-default-tab>
                 <summary>מסופים וחיבורים — <span id="connectedShopTerminals" role="status" aria-live="polite">טוען מסופים מחוברים...</span></summary>
                 <p id="connectedTerminals" role="status" aria-live="polite"></p>
-                <p class="hintText">ספירת החנות והאישי כוללת חיבורים הזמינים לשליחת הודעות; חיבורי אירועים פעילים כוללים גם דפים אחרים. ייתכנו כמה חיבורים מאותו מכשיר. הנתונים מתעדכנים כל 20 שניות בזמן שמסך הניהול או ההודעות פתוח.</p>
                 <div class="row">
                     <button type="button" onclick="connectedTerminalsStatus()">רענון חיבורים</button>
                     <button type="button" onclick="refreshAllClients()">טען מחדש את כל המסופים</button>
                 </div>
                 <h3>פעילות חיה</h3>
-                <p class="hintText">שורה לכל לקוח מחובר (או שהיה פעיל בשתי הדקות האחרונות), מתעדכנת מיד. לחצו על שורה לכל הפרטים והפעולות האחרונות. הנתונים נשמרים בזיכרון בלבד ומתאפסים בהפעלת השרת מחדש.</p>
                 <p id="liveStatus" role="status" aria-live="polite"></p>
                 <div id="liveClients"></div>
             </details>
@@ -606,7 +804,6 @@
                 <button type="button" class="green" id="usageRefresh">רענון נתוני החנות</button>
                 <span id="usageStatus" role="status" aria-live="polite"></span>
             </div>
-            <p class="hintText">נתונים נוכחיים במסד הנתונים. היום לפי שעון המערכת; סכומי הזמנות אינם תשלומים. נתוני לקוחות והזמנות כוללים רק חשבונות 50 ומעלה; הזמנות של לקוחות שנמחקו אינן נכללות.</p>
             <details class="staff-section" open>
                 <summary>לקוחות וכספים</summary>
                 <dl class="statusGrid" id="clientMetrics"></dl>
@@ -619,12 +816,10 @@
                 <summary>מצב ומידע מערכת</summary>
                 <div class="row"><button type="button" class="green" id="systemRefresh">רענון נתונים</button>
                     <span id="systemStatus" role="status" aria-live="polite"></span></div>
-                <p class="hintText">תמונת מצב של תהליך השרת והמחשב המארח. שטח הדיסק מתייחס למערכת הקבצים של האפליקציה.</p>
                 <dl class="statusGrid" id="systemMetrics"></dl>
             </details>
             <details class="staff-section" id="auditSection">
                 <summary>יומן פעולות</summary>
-                <p class="hintText">פעולות ובקשות שהסתיימו, כולל קוד התגובה. קוד תקין אינו מבטיח שהפעולה הושלמה.</p>
                 <button type="button" id="auditRefresh">רענון יומן</button>
                 <ul id="auditEntries" class="currentActivityList"></ul>
                 <button type="button" id="auditMore" hidden>טעינת פעולות קודמות</button>
@@ -649,9 +844,16 @@
             <div class="row linebreak"></div>
 
             <div class="themeEditor">
-                <details class="editorSection staff-section">
+                <details class="editorSection staff-section" id="themeGallerySection" data-default-tab>
                     <summary>ערכת תצוגה</summary>
-                    <div class="row">
+                    <div class="themeFilters" id="themeFilters" aria-label="סינון ערכות"></div>
+                    <p class="hintText" id="themeGalleryStatus" role="status" aria-live="polite"></p>
+                    <div class="themeGallery" id="themeGallery"></div>
+                </details>
+
+                <details class="editorSection staff-section" id="themeEditorSection">
+                    <summary>עריכת ערכת תצוגה</summary>
+                    <label>הערכה לעריכה
                         <select class="select" id="themeSelect">
                             <optgroup label="קלאסי וטבעי">
                             <option value="default">ברירת מחדל</option>
@@ -670,12 +872,7 @@
                             <option value="cosmic">Cosmic Circus</option>
                             </optgroup>
                         </select>
-                    </div>
-                </details>
-
-                <details class="editorSection staff-section">
-                    <summary>עריכת ערכת תצוגה</summary>
-                    <p class="hintText">השינויים נשמרים בנפרד לכל ערכה וחלים על כל המסופים. יש לשמור לפני מעבר לערכה אחרת.</p>
+                    </label>
                     <div class="themeControls">
                         <label>רקע <input type="color" id="theme-background"></label>
                         <label>כרטיסים <input type="color" id="theme-surface"></label>
@@ -704,8 +901,12 @@
                                 <option value="off">כבויה</option>
                             </select>
                         </label>
+                        <label>אנימציית מגע
+                            <select class="select" id="theme-layout-touchEffect">
+                                <option value="forest">צמיחה ופריחה</option><option value="off">כבויה</option>
+                            </select>
+                        </label>
                     </div>
-                    <p class="hintText">כיבוי תנועה מבטל אנימציות ומעברים במסך החנות והאפליקציה האישית. העדפות נגישות במכשיר עדיין מכובדות.</p>
                     <button type="button" id="resetThemeEdit">איפוס הערכה לברירת המחדל</button>
                     <div class="themePreview" id="themePreview" aria-label="תצוגה מקדימה">
                         <strong>תצוגה מקדימה</strong><span class="themePreviewChips"><span class="themePreview-userButton">דף משתמש</span><span class="themePreview-loginBadge">מחובר</span></span><span class="themePreviewInput"><span>נעמן</span><span>הכניסו שם</span></span><span>מוצר לדוגמה</span><b>₪ 25</b><span class="themePreviewButtons"><span>אישור</span><span>ביטול</span></span>
@@ -715,7 +916,7 @@
 
                 <details class="editorSection staff-section">
                     <summary>גודל וגופנים לפי ערכת תצוגה</summary>
-                    <p class="hintText">0 משתמש בגודל הרגיל. גובה מוצר הוא מינימום כדי שטקסט לא ייחתך.</p>
+                    <p class="hintText">0 = גודל רגיל</p>
                     <div class="themeControls">
                         <% [
                             ['searchHeight', 'גובה שדה שם', 40, 180],
@@ -776,42 +977,28 @@
                     </div>
                 </details>
 
-                <details class="editorSection staff-section">
-                    <summary>טקסט שדה השם והודעת סל ריק</summary>
-                    <p class="hintText">הטקסט משותף לכל הערכות. השאירו ריק לשימוש בברירת המחדל של השפה.</p>
-                    <form id="shopTextForm">
-                        <fieldset id="shopTextFields" disabled>
-                            <div class="themeControls">
-                                <label>שדה שם בעברית <input name="placeholderHe" maxlength="160"></label>
-                                <label>שדה שם בפוקוס בעברית <input name="placeholderFocusHe" maxlength="160"></label>
-                                <label>הודעת סל ריק בעברית <input name="emptyOrderHe" maxlength="160"></label>
-                                <label>הודעת שם לא נמצא בעברית <input name="unknownNameHe" maxlength="160"></label>
-                                <label>שדה שם באנגלית <input name="placeholderEn" maxlength="160" dir="ltr"></label>
-                                <label>שדה שם בפוקוס באנגלית <input name="placeholderFocusEn" maxlength="160" dir="ltr"></label>
-                                <label>הודעת סל ריק באנגלית <input name="emptyOrderEn" maxlength="160" dir="ltr"></label>
-                                <label>הודעת שם לא נמצא באנגלית <input name="unknownNameEn" maxlength="160" dir="ltr"></label>
-                            </div>
-                            <button type="submit" class="green">שמירת טקסט</button>
-                        </fieldset>
-                    </form>
-                    <p id="shopTextStatus" role="status" aria-live="polite"></p>
-                    <button type="button" id="shopTextReload">טעינת טקסט מחדש</button>
-                </details>
-
-                <details class="editorSection staff-section">
-                    <summary>רקע עדין</summary>
-                    <div class="row">
-                        <select class="select" id="backgroundSelect">
+                <details class="editorSection staff-section" id="backgroundSettingsSection">
+                    <summary>רקע</summary>
+                    <div class="backgroundDesigner">
+                        <div class="backgroundPreview" aria-label="תצוגה משוערת של הרקע">
+                            <img id="backgroundPreviewImage" alt="">
+                            <div class="backgroundPreviewOverlay" id="backgroundPreviewOverlay"></div>
+                            <span class="backgroundPreviewSample">תצוגה משוערת</span>
+                        </div>
+                        <details class="backgroundPanel" open>
+                            <summary>רקע עדין</summary>
+                            <label class="backgroundField">מצב רקע
+                                <select class="select" id="backgroundSelect">
                             <option value="none">ללא</option>
                             <option value="static">סטטי</option>
                             <option value="animated">תנועה עדינה</option>
-                        </select>
-                    </div>
-                </details>
+                                </select>
+                            </label>
+                        </details>
 
-                <details class="editorSection staff-section" id="backgroundImageSection">
+                <details class="backgroundPanel" id="backgroundImageSection">
                     <summary>רקע תמונה</summary>
-                    <div class="row">
+                    <div class="backgroundFields">
                         <label class="toggleGroup">
                             <input type="checkbox" id="backgroundRandomEnabled">
                             <span>החלפה אוטומטית</span>
@@ -820,9 +1007,10 @@
                             <input type="checkbox" id="backgroundRandomAll" onchange="toggleBackgroundRandomAll()">
                             <span>רנדום מכל התמונות</span>
                         </label>
-                        <input type="number" class="textboxNumber" id="backgroundRandomIntervalMin" min="1" max="180"
-                            step="1" placeholder="10">
-                        <span class="hintText">דקות להחלפה</span>
+                        <label class="backgroundField">דקות בין החלפות
+                            <input type="number" class="textboxNumber" id="backgroundRandomIntervalMin" min="1" max="180"
+                                step="1" placeholder="10">
+                        </label>
                     </div>
                     <div class="row">
                         <label class="toggleGroup">
@@ -831,14 +1019,13 @@
                         </label>
                     </div>
                     <div class="backgroundFolderList" id="backgroundFolderList"></div>
-                    <div class="hintText">בחר תמונה ראשית ולסמן מאגר לרנדום.</div>
                     <div class="mediaToolbar">
                         <%- include('./partials/image-filters', { prefix: 'backgroundImages', defaultSort: 'original' }); %>
                     </div>
                     <div class="backgroundGallery" id="backgroundGallery"></div>
                 </details>
 
-                <details class="editorSection staff-section">
+                <details class="backgroundPanel">
                     <summary>שכבות רקע</summary>
                     <div class="row backgroundControlRow">
                         <label class="rangeGroup">
@@ -847,7 +1034,8 @@
                             <span class="rangeValue" id="backgroundImageOpacityValue">8%</span>
                         </label>
                     </div>
-                    <div class="row backgroundControlRow">
+                    <div class="backgroundFields">
+                        <label class="backgroundField">צבע שכבה
                         <select class="select" id="backgroundOverlayColor">
                             <option value="">ללא צבע</option>
                             <option value="#f1f5f9">אפור בהיר</option>
@@ -857,21 +1045,153 @@
                             <option value="#7a2e1d">נחושת</option>
                             <option value="#5b3b8a">סגול עמוק</option>
                             <option value="#0b3f4b">טורקיז כהה</option>
-                        </select>
+                        </select></label>
+                        <label class="backgroundField">דוגמה
                         <select class="select" id="backgroundPattern">
                             <option value="none">ללא דוגמה</option>
                             <option value="dots">נקודות</option>
                             <option value="grid">רשת</option>
                             <option value="diagonal">אלכסונים</option>
                             <option value="waves">גלים</option>
-                        </select>
+                        </select></label>
                     </div>
-                    <div class="hintText">צבע ודוגמה נשארים גם כשאין תמונה.</div>
+                </details>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" onclick="saveThemeSelection('backgroundSaveStatus')">שמירה והחלה</button>
+                        <span id="backgroundSaveStatus" role="status" aria-live="polite"></span>
+                    </div>
+
+                <details class="backgroundPanel" id="touchAnimationPanel">
+                    <summary>אנימציית כותרת</summary>
+                    <div class="backgroundFields">
+                        <% const touchStyles = [['flowers', 'פרחים'], ['tree', 'עץ'], ['butterflies', 'פרפרים'], ['petals', 'עלי כותרת'],
+                            ['fireflies', 'גחליליות'], ['hearts', 'לבבות'], ['stars', 'כוכבים'], ['confetti', 'קונפטי'],
+                            ['bubbles', 'בועות'], ['fireworks', 'זיקוקים'], ['rainbow', 'קשת'], ['snow', 'שלג'],
+                            ['leaves', 'שלכת'], ['mushrooms', 'פטריות'], ['pines', 'אורנים'], ['bees', 'דבורים'],
+                            ['ladybugs', 'חיפושיות'], ['dandelion', 'סביון'], ['balloons', 'בלונים'], ['bear', 'דוב'],
+                            ['sunshine', 'שמש'], ['birds', 'ציפורים'], ['spiral', 'קנוקנת']]; %>
+                        <% touchStyles.forEach(([value, label]) => { %>
+                        <label class="toggleGroup"><input type="checkbox" data-touch-style value="<%= value %>"> <span><%= label %></span></label>
+                        <% }); %>
+                    </div>
+                    <div class="backgroundFields">
+                        <label class="backgroundField">פיזור
+                            <select class="select" id="touchSpread">
+                                <option value="near">קרוב</option><option value="medium">בינוני</option>
+                                <option value="wide">רחב</option><option value="page">כל הדף</option>
+                            </select>
+                        </label>
+                        <% [['fadeIn', 'הופעה (שניות)', 0, 3, 0.1], ['duration', 'משך (שניות)', 1, 10, 0.5],
+                            ['fadeOut', 'היעלמות (שניות)', 0, 5, 0.1], ['pressTime', 'לחיצה לעוצמה מלאה (שניות)', 0.3, 5, 0.1],
+                            ['spring', 'עוצמת קפיץ', 0, 1, 0.05], ['springTime', 'זמן קפיץ (שניות)', 0.3, 3, 0.1]].forEach(([key, label, min, max, step]) => { %>
+                        <label class="rangeGroup"><span><%= label %></span>
+                            <input type="range" id="touch-<%= key %>" min="<%= min %>" max="<%= max %>" step="<%= step %>">
+                            <span class="rangeValue"></span>
+                        </label>
+                        <% }); %>
+                    </div>
+                    <h4>תגובה לתנועת האצבע</h4>
+                    <div class="backgroundFields">
+                        <% [['dragMode', 'בזמן הגרירה', [['trail', 'שובל'], ['follow', 'עוקבים אחרי האצבע'], ['off', 'כלום']]],
+                           ['dragStyle', 'סוג אנימציית הגרירה', [['same', 'אקראי, שונה מהלחיצה'], ['mix', 'מעורב'], ...touchStyles]],
+                           ['dragMotion', 'תנועת השובל', [['stay', 'במקום'], ['fling', 'נזרק'], ['fall', 'נופל'], ['rise', 'עולה']]],
+                           ['releaseAt', 'אנימציית הגרירה בשחרור', [['finger', 'יוצאת ממקום העזיבה'], ['header', 'יוצאת מהכותרת'], ['none', 'בלי']]]].forEach(([key, label, options]) => { %>
+                        <label class="backgroundField" data-drag="<%= key %>"><%= label %>
+                           <select class="select" id="touch-<%= key %>">
+                               <% options.forEach(([value, text]) => { %><option value="<%= value %>"><%= text %></option><% }); %>
+                           </select>
+                        </label>
+                        <% }); %>
+                        <% [['dragGap', 'מרווח בשובל', 20, 200, 5], ['dragLife', 'זמן שובל (שניות)', 0.2, 4, 0.1],
+                           ['dragSpeed', 'גדילה לפי מהירות', 0, 1, 0.05], ['followCount', 'מספר עוקבים', 1, 10, 1],
+                           ['followLag', 'השהיית עוקבים', 0, 1, 0.05], ['dragSize', 'גודל בגרירה', 0.2, 1.5, 0.05],
+                           ['dragScatter', 'פיזור בגרירה', 0, 150, 5],
+                           ['dragReach', 'מרחק תעופה בשחרור', 0, 600, 20]].forEach(([key, label, min, max, step]) => { %>
+                        <label class="rangeGroup" data-drag="<%= key %>"><span><%= label %></span>
+                           <input type="range" id="touch-<%= key %>" min="<%= min %>" max="<%= max %>" step="<%= step %>">
+                           <span class="rangeValue"></span>
+                        </label>
+                        <% }); %>
+                    </div>
+                    <div class="backgroundSave">
+                        <button type="button" id="touchTry" data-bloom-pad>ניסיון</button>
+                        <button class="green" type="button" id="touchSave">שמירה</button>
+                        <span id="touchLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+                    </div>
                 </details>
 
-                <details class="editorSection staff-section" id="audioDesignSection">
+                <details class="editorSection staff-section" id="loaderDesignSection">
+                <summary>מסך טעינה</summary>
+                <div class="loaderPreview" id="loaderPreview"></div>
+                <% const loaderScenes = [['tree', 'עץ צומח'], ['forest', 'יער אורנים'], ['sprout', 'נבט בשמש'],
+                    ['flower', 'פרח פורח'], ['leaves', 'מעגל עלים'], ['mushrooms', 'פטריות צומחות'], ['rain', 'גשם על נבט'],
+                    ['butterfly', 'פרפר בין פרחים'], ['beer', 'כוס בירה מתמלאת'], ['cheers', 'לחיים'],
+                    ['barrel', 'מזיגה מהחבית'], ['campfire', 'מדורה'], ['lantern', 'פנס של פונדק']]; %>
+                <% for (const [style] of loaderScenes) { %>
+                <template id="loaderArt-<%= style %>"><%- include('partials/loader-art', { style }) %></template>
+                <% } %>
+                <div class="messageControlBar">
+                    <label>סוג
+                        <select class="select" id="loaderStyle">
+                            <% for (const [style, label] of loaderScenes) { %><option value="<%= style %>"><%= label %></option><% } %>
+                            <option value="image">תמונה</option>
+                            <option value="random">אקראי</option>
+                        </select>
+                    </label>
+                    <button type="button" id="loaderRandom" aria-pressed="false">🎲 אקראי בכל טעינה</button>
+                    <label>מהירות
+                        <select class="select" id="loaderSpeed">
+                            <option value="slow">איטית</option>
+                            <option value="normal">רגילה</option>
+                            <option value="fast">מהירה</option>
+                        </select>
+                    </label>
+                    <label class="rangeGroup">
+                        <span>גודל</span>
+                        <input type="range" id="loaderSize" min="32" max="200" step="4">
+                        <span class="rangeValue" id="loaderSizeValue">96</span>
+                    </label>
+                </div>
+                <div data-loader-image hidden>
+                    <div class="messageControlBar">
+                        <label>תנועה
+                            <select class="select" id="loaderAnimation">
+                                <option value="sway">ברוח</option>
+                                <option value="grow">צמיחה</option>
+                                <option value="float">ריחוף</option>
+                            </select>
+                        </label>
+                        <label>תיקיית תמונות
+                            <select class="select" id="loaderImageFolder"></select>
+                        </label>
+                    </div>
+                    <div class="imgDiv row loaderImages" id="loaderImages"></div>
+                </div>
+                <div class="messageControlBar">
+                    <label class="toggleGroup" data-loader-color>
+                        <input type="checkbox" id="loaderColorCustom">
+                        <span>צבע מותאם (אחרת לפי ערכת העיצוב)</span>
+                    </label>
+                    <input type="color" id="loaderColor" value="#216f5c" aria-label="צבע" data-loader-color>
+                    <label class="toggleGroup">
+                        <input type="checkbox" id="loaderShowText">
+                        <span>הצגת טקסט</span>
+                    </label>
+                </div>
+                <div class="messageControlBar loaderTexts">
+                    <label>טקסטים בעברית (שורה לכל טקסט) <textarea id="loaderTextHe" rows="6" maxlength="2000" placeholder="טוען…"></textarea></label>
+                    <label>טקסטים באנגלית (שורה לכל טקסט) <textarea id="loaderTextEn" rows="6" maxlength="2000" placeholder="Loading…" dir="ltr"></textarea></label>
+                </div>
+                <div class="messageControlBar">
+                    <button class="green" type="button" id="loaderSave">שמירת מסך הטעינה</button>
+                    <span class="hintText" id="loaderLog" role="status"></span>
+                </div>
+            </details>
+
+            <details class="editorSection staff-section" id="audioDesignSection">
                     <summary>צלילים והודעות שמע</summary>
-                    <p class="hintText">בחרו צליל לכל פעולה. הקבצים וההקלטות מוגבלים ל-10 שניות.</p>
                     <%- include('./partials/audio-settings'); %>
                     <%- include('./partials/audio-library', { audioPrefix: 'design-audio' }); %>
                 </details>
@@ -889,9 +1209,9 @@
         <div class="content column manage page" id="personalSettings">
             <p2>הגדרות האפליקציה האישית</p2>
             <nav class="personalSubnav" id="personalSubnav" aria-label="ניווט הגדרות אישיות">
-                <button type="button" class="is-active" data-personal-target="links" aria-pressed="true">קישורי הרשמה</button>
-                <button type="button" data-personal-target="users" aria-pressed="false">משתמשים</button>
-                <button type="button" data-personal-target="general" aria-pressed="false">הגדרות כלליות</button>
+                <button type="button" class="manageNavBtn is-active" data-personal-target="links" aria-pressed="true">קישורי הרשמה</button>
+                <button type="button" class="manageNavBtn" data-personal-target="users" aria-pressed="false">משתמשים</button>
+                <button type="button" class="manageNavBtn" data-personal-target="general" aria-pressed="false">הגדרות כלליות</button>
             </nav>
             <div class="personalPanels">
             <details class="staff-section" data-personal-tab="links" id="personalInviteSection" open>
@@ -903,7 +1223,6 @@
                     </label>
                     <div id="personalInviteResults" class="floatingResults"></div>
                 </div>
-                <p class="hintText">יש להקליד לפחות שתי אותיות ולבחור משתמש מתוצאות החיפוש.</p>
                 <div class="personalInlineForm">
                     <label class="botConfigField">תוקף הקישור בשעות (1–720)
                         <input id="personalInviteHours" type="number" min="1" max="720" step="1" value="24" required>
@@ -930,7 +1249,6 @@
                     <h3 id="personalCustomerName" class="personalCustomerTitle"></h3>
                     <section class="personalCard">
                     <h4>פרטי לקוח</h4>
-                    <p class="hintText">שם, כינוי ומספר חשבון משותפים למסוף ולחשבונאות. שינויים כאן משפיעים גם עליהם.</p>
                     <form id="personalCustomerDetails" class="botConfigGrid">
                         <label class="botConfigField">שם <input name="name" maxlength="99" required></label>
                         <label class="botConfigField">כינוי <input name="nick" maxlength="99" required></label>
@@ -984,7 +1302,6 @@
                 </details>
                 <details class="staff-section" open>
                     <summary>טקסטים בדף ההרשמה ובאפליקציה</summary>
-                    <p class="hintText">שדה ריק לא יוצג. כל טקסט זמין בעברית ובאנגלית.</p>
                     <div class="botConfigGrid">
                         <label class="botConfigField">ברכת פתיחה בעברית <textarea name="welcomeHeadingHe" maxlength="1000"></textarea></label>
                         <label class="botConfigField">ברכת פתיחה באנגלית <textarea name="welcomeHeadingEn" maxlength="1000"></textarea></label>
@@ -1009,12 +1326,10 @@
             <p id="personalSettingsStatus" data-personal-tab="general" role="status" aria-live="polite"></p>
             <details class="staff-section personalDanger" data-personal-tab="general">
                 <summary>התנתקות מכל המכשירים האישיים</summary>
-                <p class="hintText">מתנתק רק מהאפליקציה האישית; חשבונות הצוות והמסוף אינם מושפעים.</p>
                 <button id="personalResetAll" type="button">התנתקות כולם</button>
             </details>
             <details class="staff-section" id="personalRegisteredSection" data-personal-tab="users">
                 <summary>משתמשים רשומים באפליקציה האישית</summary>
-                <p class="hintText">פעיל לאחרונה: אפליקציה גלויה שדיווחה בשתי הדקות האחרונות. מספר המכשירים הוא מספר חיבורים, לא בהכרח מכשירים פיזיים. הרשמות ישנות שיצאו מהחשבון אינן ניתנות לשחזור.</p>
                 <button type="button" id="personalRefreshRegistered">רענון רשימה</button>
                 <p id="personalRegisteredStatus" role="status" aria-live="polite"></p>
                 <div class="report-table-scroll personalRegisteredScroll">
@@ -1027,14 +1342,12 @@
             </div>
         </div>
 
-        <div class="content column manage page" id="chatbot" data-no-subnav>
+        <div class="content column manage page" id="chatbot">
             <p2>הגדרות אוטומטים</p2>
-            <p class="hintText">פתחו סעיף לעריכה או לבדיקה. שינויים בהגדרות דורשים שמירה וחלים על בקשות חדשות; עובדות נשמרות בנפרד.</p>
             <form id="botConfigForm" hidden>
                 <div id="botConfigSections"></div>
                 <details class="staff-section">
                     <summary>מפתחות API</summary>
-                    <p class="hintText">השאירו ריק לשמירת המפתח הנוכחי. מחיקת מפתח שמור מחזירה לשימוש במשתנה הסביבה, אם הוגדר.</p>
                     <div class="botConfigGrid" id="botCredentials"></div>
                 </details>
                 <div class="botSaveBar">
@@ -1045,7 +1358,6 @@
             <p id="botConfigLog" class="logText" role="status" aria-live="polite"></p>
             <details class="staff-section" id="botTestSection" hidden>
                 <summary>בדיקת צ׳אטבוט</summary>
-                <p class="hintText">שיחה ישירה עם הצ׳אטבוט לפי ההגדרות השמורות (שמרו שינויים לפני הבדיקה). השיחה אינה נשמרת ואינה מתפרסמת בלוח.</p>
                 <div id="botTestMessages" class="botTestMessages" aria-live="polite"></div>
                 <form id="botTestForm" class="row">
                     <input id="botTestInput" type="text" maxlength="2000" autocomplete="off" placeholder="כתבו הודעה לבדיקה" aria-label="הודעה לבדיקה" required>
@@ -1055,7 +1367,6 @@
             </details>
             <details class="staff-section" id="botFactsSection" hidden>
                 <summary>עובדות שהצ׳אטבוט זוכר</summary>
-                <p class="hintText">כל העובדות מוצגות לפי סדר השימוש, כולל שורות ריקות. השתמשו בחצים כדי לשנות סדר, ולחצו על ״עריכה״ כדי לעדכן עובדה או עדיפות. עדיפות 0 משמעה שהצ׳אטבוט מתעלם מהעובדה, 50 ניטרלי, ו-100 נותן לה עדיפות בלעדית על פני עובדות שמורות אחרות. בקשות המשתמש והוראות המערכת עדיין קודמות. התיבה מפעילה או מכבה עובדה. אפשר להסיר את כל השורות הריקות בלחיצה אחת.</p>
                 <div id="botFactsList"></div>
                 <button type="button" id="botFactCleanup">הסרת עובדות ריקות</button>
                 <div id="botFactAddForm" class="row">
@@ -1069,7 +1380,6 @@
             </details>
             <details class="staff-section" id="botErrorsSection" hidden>
                 <summary>שגיאות אוטומטים</summary>
-                <p class="hintText">פרטי התקלות נשמרים ביומן השגיאות של השרת וזמינים למנהל בלבד.</p>
                 <button type="button" id="botErrorsRefresh">רענון שגיאות</button>
                 <div id="botErrorsList"></div>
                 <button type="button" id="botErrorsMore" hidden>טעינת שגיאות ישנות יותר</button>
@@ -1079,12 +1389,9 @@
 
         <div class="content column page" id="hardware">
             <p2>התקנים חיצוניים</p2>
-            <details class="staff-section" open>
-                <summary>בקרים (ESP32)</summary>
             <p id="hardwareFlashResult" class="logText" role="status" aria-live="polite" tabindex="-1"></p>
             <details class="staff-section" id="hardwareUnitsSection" open>
                 <summary>יחידות חומרה</summary>
-                <p class="hintText">ניהול היחידות, החיבור והסיסמאות במקום אחד. הרשימה מתעדכנת כל 5 שניות. שינוי שם משתמש או סיסמה מחייב עדכון גם ביחידה. הנתונים והספירה מתחילים מהפעלת המעקב.</p>
                 <div class="hardwareToolbar">
                     <label class="botConfigField" for="hardwareSearch">חיפוש יחידה
                         <input id="hardwareSearch" type="search" autocomplete="off">
@@ -1098,16 +1405,13 @@
                 </div>
                 <section id="hardwareAccountEditor" class="hardwarePanel" hidden aria-labelledby="hardwareAccountTitle">
                     <h3 id="hardwareAccountTitle"></h3>
-                    <p class="hintText">שם המשתמש הוא מזהה היחידה. הסיסמה אינה סיסמת ה-Wi-Fi. בעריכה אפשר להשאיר סיסמה ריקה כדי לשמור על הנוכחית.</p>
                     <form id="hardwareAccountForm">
                         <div class="botConfigGrid">
                             <label class="botConfigField" for="hardwareAccountUsername">שם משתמש היחידה
                                 <input id="hardwareAccountUsername" type="text" maxlength="32" autocomplete="off" dir="ltr">
-                                <small>אותיות באנגלית, ספרות, קו תחתון או מקף; עד 32 תווים.</small>
                             </label>
                             <label class="botConfigField" for="hardwareAccountPassword">סיסמת היחידה
                                 <input id="hardwareAccountPassword" type="password" maxlength="64" autocomplete="new-password" dir="ltr">
-                                <small>4–64 תווים באנגלית, ספרות או סימנים. אפשר גם קוד בן 4 ספרות.</small>
                             </label>
                         </div>
                         <div class="staff-actions">
@@ -1118,7 +1422,6 @@
                 </section>
                 <section id="hardwareActivityPanel" class="hardwarePanel" hidden aria-labelledby="hardwareActivityTitle">
                     <h3 id="hardwareActivityTitle"></h3>
-                    <p class="hintText">היסטוריית התחברויות, ניתוקים וניסיונות שנדחו מאז הפעלת המעקב.</p>
                     <p id="hardwareActivityStatus" class="hintText" role="status" aria-live="polite"></p>
                     <div class="hardwareActivityScroll"><ul id="hardwareActivityList"></ul></div>
                     <div class="staff-actions">
@@ -1130,7 +1433,6 @@
             </details>
             <details class="staff-section" id="rgbSection">
                 <summary>פסי תאורה RGB</summary>
-                <p class="hintText">בחרו יחידה, סוג הפס, פינים וצבע ברירת מחדל. לשינוי חיווט או למחיקה היחידה חייבת להיות מחוברת עם תוכנה מעודכנת.</p>
                 <ul id="rgbStrips"></ul>
                 <form id="rgbStripForm" class="hardwarePanel">
                     <div class="botConfigGrid">
@@ -1150,7 +1452,6 @@
             </details>
             <details class="staff-section" id="hardwareInstallerSection">
                 <summary>התקנת תוכנה ביחידת ESP32</summary>
-                <p class="hintText">חברו את היחידה ב-USB ופתחו את הדף ב-Chrome או Edge דרך HTTPS. סגרו תוכנות המשתמשות בחיבור הטורי.</p>
                 <div class="botConfigGroups">
                     <fieldset class="botConfigGroup">
                         <legend>1. בחירת יחידה</legend>
@@ -1167,7 +1468,6 @@
                     </fieldset>
                     <div>
                         <strong>2. פרטים להגדרה הראשונה (רשות)</strong>
-                        <p class="hintText">הפרטים יופיעו בדף ההגדרה של יחידה חדשה, ואפשר לערוך או להשלים אותם שם. הגדרות שכבר נשמרו ביחידה אינן מוחלפות.</p>
                         <p class="hintText">אזהרה: פרטים אלה, כולל סיסמאות, נשמרים ביחידה ללא הצפנה גם לאחר ההגדרה ומוצגים בדף הגדרה מקומי לא מוצפן לפני שמירתה. כל מי שמחובר לרשת ההגדרה המשותפת יכול לקרוא אותם. יש לבצע הגדרה במקום אמין בלבד.</p>
                     </div>
                     <fieldset class="botConfigGroup">
@@ -1180,7 +1480,6 @@
                                 <input id="hardwareFlashPassword" type="password" maxlength="64" autocomplete="new-password" dir="auto">
                             </label>
                         </div>
-                        <p class="hintText">היחידה תומכת ברשתות 2.4GHz. לרשת פתוחה השאירו את הסיסמה ריקה.</p>
                     </fieldset>
                     <fieldset class="botConfigGroup">
                         <legend>חיבור לשרת</legend>
@@ -1192,7 +1491,6 @@
                                 <input id="hardwareFlashPort" type="text" inputmode="numeric" maxlength="5" autocomplete="off" dir="ltr">
                             </label>
                         </div>
-                        <p class="hintText">ודאו שכתובת השרת נגישה מרשת החנות ותואמת לתעודת ה-HTTPS שלו.</p>
                     </fieldset>
                     <fieldset class="botConfigGroup">
                         <legend>זיהוי היחידה בשרת</legend>
@@ -1204,37 +1502,31 @@
                                 <input id="hardwareFlashToken" type="password" maxlength="64" autocomplete="new-password" dir="ltr" aria-describedby="hardwareFlashTokenHelp">
                             </label>
                         </div>
-                        <p class="hintText" id="hardwareFlashTokenHelp">צרו את שם המשתמש והסיסמה ברשימת יחידות החומרה והזינו כאן את אותם הפרטים. הסיסמה יכולה להיות קוד בן 4 ספרות או סיסמה ארוכה יותר; היא אינה סיסמת ה-Wi-Fi.</p>
+                        <p class="hintText" id="hardwareFlashTokenHelp">הסיסמה אינה סיסמת ה-Wi-Fi.</p>
                     </fieldset>
                     <div>
                         <strong>3. התקנה ביחידה</strong>
-                        <p class="hintText">בחרו את חיבור ה-USB ואשרו את ההתקנה. לאחר מכן התחברו לרשת ההגדרה של היחידה כדי לבדוק ולשמור את הפרטים.</p>
                         <button type="button" id="hardwareFlash">התקנה או עדכון</button>
                     </div>
                 </div>
                 <progress id="hardwareFlashProgress" max="100" value="0" hidden></progress>
                 <p id="hardwareFlashStatus" class="logText" role="status" aria-live="polite"></p>
             </details>
-            </details>
             <details class="staff-section" open>
                 <summary>הגדרות Spotify</summary>
-                <p class="hintText">חיבור חשבון Spotify Premium אישי. פעולות הנגן ותגובות להזמנות נמצאות בתפריט אינטראקציות.</p>
                 <label for="spotifyClientId">Spotify Client ID</label>
                 <input type="text" id="spotifyClientId" maxlength="128" autocomplete="off">
-                <p class="hintText">יש להזין את ה-Client ID בן 32 תווים מממשק Spotify, לא מזהה קצר או API key.</p>
                 <label for="spotifyClientSecret">Spotify Client Secret (אופציונלי)</label>
                 <input type="password" id="spotifyClientSecret" maxlength="256" autocomplete="new-password" dir="ltr">
                 <span id="spotifyClientSecretStatus"></span>
                 <label><input type="checkbox" id="spotifyRemoveClientSecret"> הסרת Client Secret שמור</label>
                 <label for="spotifyRedirectUri">כתובת חזרה / Redirect URI</label>
                 <input type="url" id="spotifyRedirectUri" maxlength="2048" autocomplete="off" dir="ltr">
-                <p class="hintText">Client Secret שמור אינו מוצג שוב; השאירו את השדה ריק כדי לשמור אותו. בלעדיו החיבור משתמש ב-PKCE. העתיקו את כתובת החזרה בדיוק להגדרות אפליקציית Spotify. כתובת מרוחקת חייבת להשתמש ב-HTTPS; לבדיקה מקומית השתמשו ב-127.0.0.1. לשינוי הגדרות יש לנתק תחילה חשבון מחובר.</p>
                 <button type="button" id="spotifySaveConfig">שמירת הגדרות חיבור</button>
                 <button type="button" id="spotifyConnect">חיבור Spotify</button>
                 <button type="button" id="spotifyDisconnect">ניתוק</button>
                 <button type="button" id="spotifyRefresh">רענון מצב ומכשירים</button>
                 <p id="spotifyStatus" class="logText" role="status" aria-live="polite"></p>
-                <p class="hintText">ניגון בהזמנה מוגדר באמצעות אינטראקציות מותאמות. רשימות הלקוחות חייבות להיות בבעלות החשבון המחובר.</p>
                 <label for="spotifyDevice">מכשיר</label>
                 <select id="spotifyDevice"><option value="">המכשיר הפעיל</option></select>
                 <div class="staff-actions" aria-label="בדיקת נגן Spotify">
@@ -1243,12 +1535,10 @@
                     <button type="button" id="spotifyTestPrevious" disabled>בדיקה: השיר הקודם</button>
                     <button type="button" id="spotifyTestNext" disabled>בדיקה: השיר הבא</button>
                 </div>
-                <p class="hintText">הבדיקה משפיעה על הנגן שנבחר ועלולה לבטל בקשת שיר פעילה של לקוח.</p>
                 <p id="spotifyTestStatus" class="logText" role="status" aria-live="polite"></p>
                 <div>
                     <label for="spotifyNormalPlaylist">רשימת ברירת מחדל (קישור Spotify)</label>
                     <input type="text" id="spotifyNormalPlaylist" maxlength="500">
-                    <p class="hintText">רשות: משמשת לשחזור אם השיר הבא אינו משויך לפלייליסט או אלבום.</p>
                     <label for="spotifyMaxVolume">עוצמה מרבית (0–100)</label>
                     <input type="number" id="spotifyMaxVolume" min="0" max="100" value="100">
                     <button type="button" id="spotifySaveSettings">שמירת הגדרות ניגון</button>
@@ -1277,10 +1567,9 @@
             <p2>אינטראקציות</p2>
             <section class="staff-section">
                 <h3>אינטראקציות לבקרים ולספוטיפיי</h3>
-                <p class="hintText">הזמנה מוצלחת מפעילה רצף לפי המסננים. חברו יציאה דיגיטלית דרך דרייבר מתאים למתח נמוך; אין לחבר תאורה ישירות לפין.</p>
                 <p class="hintText">ממסר נעול נשאר פעיל עד פקודת כיבוי, עצירה או זיהוי ניתוק. פקודות עלולות להיכשל או לפוג; אין להסתמך על פקודה עתידית לכיבוי. נדרשים דרייבר ונגד משיכה למצב כבוי; עצירת תוכנה אינה מפסק חירום.</p>
                 <p class="hintText">לתאורת RGB רגילה נדרשים שלושה דרייברים מתאימים; GPIO הראשי הוא אדום. WS2812 דורש ספק, אדמה משותפת ורמת אות מתאימים. אין לחבר עומס ישירות לבקר.</p>
-                <p class="hintText">פינים נתמכים: ESP32 — 18, 19, 21, 22, 23, 25, 26, 27, 32, 33; ESP32-S3 — 4, 5, 6, 7, 15, 16, 17, 18. ודאו שהפין פנוי בלוח.</p>
+                <p class="hintText">פינים נתמכים: ESP32 — 18, 19, 21, 22, 23, 25, 26, 27, 32, 33; ESP32-S3 — 4, 5, 6, 7, 15, 16, 17, 18.</p>
                 <div class="staff-actions">
                     <button type="button" id="interactionRefresh">רענון</button>
                     <button type="button" id="interactionNew" class="green">הוספת אינטראקציה</button>
@@ -1353,12 +1642,6 @@
                         </div>
                     </fieldset>
                     <label><input id="interactionEnabled" type="checkbox"> האינטראקציה פעילה</label>
-                    <p class="hintText">מסננים שהוגדרו חייבים להתאים לאירוע. מלאי מתעדכן ידנית ואינו מופחת בהזמנה; תזמונים שהוחמצו בזמן שהשרת כבוי מדולגים.</p>
-                    <p class="hintText">אינטראקציות נפרדות של ספוטיפיי ובקרים פועלות במקביל. בקושחה המעודכנת גם יציאות בפינים שונים באותו בקר פועלות במקביל; עצירת בקר או כשל עלולים לעצור את כולן. אינטראקציה של ספוטיפיי בלבד אינה דורשת בקר.</p>
-                    <p class="hintText">הפעולות פועלות לפי הסדר. ניתן לסמן פעולה שתתחיל במקביל לפעולה שלפניה; הקבוצה הבאה תתחיל לאחר שכולן הסתיימו. באותה קבוצה כל בקר, ספוטיפיי וכל יעד הודעה יכולים להופיע פעם אחת בלבד.</p>
-                    <p class="hintText" id="interactionSpotifyHelp" hidden>פעולות פלייליסט של לקוח דורשות אירוע שמזהה לקוח ופלייליסט שמור. השלבים הבאים אינם ממתינים לשיר. שחזור תור Spotify הוא מיטבי בלבד. בדיקה אינה יוצרת הזמנה.</p>
-                    <p class="hintText" id="interactionMessageHelp" hidden>הודעת לוח נשמרת; הודעה למסכים מגיעה למסכים מחוברים ומאומתים בלבד. הודעות אוטומטיות אינן מפעילות אירועי הודעת מנהל.</p>
-                    <p class="hintText" id="interactionAudioHelp" hidden>הקטע מנוגן במכשירים מחוברים שהצליל בהם פועל, והשלב הבא אינו ממתין לסיומו. "המכשיר שהפעיל" זמין רק להזמנה, מחיקת הזמנה וכניסה או יציאה בקיוסק; בבדיקה ינוגן בקיוסקים.</p>
                     <div id="interactionSteps"></div>
                     <div class="staff-actions">
                         <button type="button" id="interactionAddHardware" hidden>הוספת פעולת חומרה</button>
@@ -1414,7 +1697,7 @@
                                 <div class="staff-actions" data-audio-selected></div>
                             </div>
                             <label class="botConfigField interactionStepField" data-output-types="message">יעד ההודעה
-                                <select name="messageDestination"><option value="board">לוח ההודעות</option><option value="broadcast">מסכים מחוברים</option></select>
+                                <select name="messageDestination"><option value="board">לוח ההודעות</option><option value="broadcast">מסכים מחוברים</option><option value="ticker">אירוע בשורה הרצה (עד 400 תווים)</option></select>
                             </label>
                             <label class="botConfigField interactionStepField" data-output-types="message">טקסט ההודעה
                                 <textarea name="messageText" maxlength="2000"></textarea>
@@ -1488,19 +1771,17 @@
                                 <input name="pause" type="number" min="0" max="60" step="0.1" required>
                             </label>
                         </div>
-                        <p class="hintText">משך המעבר פנימה והחוצה כלול בזמן ההפעלה; כל מעבר יכול להימשך לכל היותר מחצית מהזמן. הרמקול שמור להרחבה עתידית ואינו פעיל.</p>
                         <button type="button" data-remove-step>הסרת שלב</button>
                     </fieldset>
                 </template>
             </section>
         </div>
 
-        <div class="content column page" id="qrLogin" data-no-subnav style="display: none;">
+        <div class="content column page" id="qrLogin" style="display: none;">
             <p2>כניסה בקוד QR</p2>
             <p id="qrLiveStatus" role="status" aria-live="polite">עדכון חי מושהה</p>
             <details class="staff-section" id="qrPageTitleSection">
                 <summary>כותרת דף הכניסה</summary>
-                <p class="hintText">הכותרת מופיעה לכל מי שפותח קישור QR. השאירו ריק כדי להשתמש בברירת המחדל של השפה.</p>
                 <form id="qrPageTitleForm" class="qrForm">
                     <fieldset id="qrPageTitleFields" disabled>
                     <label>כותרת בעברית <input name="he" maxlength="120" placeholder="🍻 הקיוסק של הפאב"></label>
@@ -1525,10 +1806,11 @@
                     <button type="submit" class="green">יצירת קוד</button>
                 </form>
             </details>
-            <div class="staff-section qrCodes">
+            <details class="staff-section qrCodes" id="qrCodesSection" data-default-tab>
+                <summary>הקודים</summary>
                 <ul id="qrLinkList" class="qrLinkList"></ul>
                 <p class="hintText" id="qrNone" hidden>אין עדיין קודים.</p>
-            </div>
+            </details>
             <details class="staff-section" id="qrLogSection">
                 <summary>מי הזמין ומאיפה (כניסות QR)</summary>
                 <form id="qrLogForm" class="qrForm">
@@ -1538,9 +1820,7 @@
                     <label>חיפוש (שם, פריט, IP, מכשיר, #כניסה) <input name="q" type="search" maxlength="80"></label>
                     <button type="submit" class="green">הצגה</button>
                 </form>
-                <p class="hintText">כל כניסה מקבלת מספר (#). אותו מספר מופיע ליד ההזמנות בהיסטוריית הלקוח ובטבלת ההזמנות. "פרטים" מציג את המכשיר ואת כל הפעולות.</p>
                 <h3>פעולות בזמן אמת</h3>
-                <p class="hintText">200 הפעולות האחרונות שנרשמו ביומן עבור עד 100 הכניסות האחרונות התואמות לחיפוש, כולל כניסה, בחירת לקוח, יציאה ושינויים — לא רק הזמנות.</p>
                 <div class="qrTableWrap">
                     <table class="qrVisits">
                         <thead><tr><th>זמן</th><th>כניסה</th><th>פעולה</th><th>לקוח</th><th>פריטים</th><th>הזמנה</th><th>תשובת שרת</th><th>קוד</th><th>מכשיר</th><th>כתובת IP</th><th></th></tr></thead>
@@ -1593,7 +1873,6 @@
                     </fieldset>
                     <button type="submit" class="green">שמירת הגדרות</button>
                 </form>
-                <p class="hintText">השעות לפי שעון המערכת. השאירו ריק לפתיחה כל היום. חלון שעובר את חצות (למשל 18:00 עד 02:00) שייך ליום שבו התחיל.</p>
                 <div class="qrActions">
                     <button type="button" id="qrPause"></button>
                     <button type="button" id="qrDisconnect">ניתוק כל המבקרים</button>
@@ -1639,7 +1918,6 @@
                             <legend>תמונות בדף</legend>
                             <button type="button" data-qr-pick="images">הוספה מספריית התמונות</button>
                             <label>או העלאה מהמכשיר <input id="qrImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
-                            <p class="hintText">גררו תמונה על הדף כדי להזיז אותה. "שכפול" מציב את אותה תמונה במקום נוסף.</p>
                             <ul id="qrImageList" class="qrImageList"></ul>
                         </fieldset>
                         <div class="qrActions">
@@ -1716,11 +1994,21 @@
             <script src="/js/personal-automations.js"></script>
             <script src="/js/image-filters.js"></script>
             <script src="/js/media-library.js"></script>
+            <script src="/js/image-delivery.js"></script>
+            <script src="/js/manage-image-delivery.js"></script>
             <script src="/js/manage-qr-login.js"></script>
             <script src="/js/theme-presets.js"></script>
             <script src="/js/theme-editor.js"></script>
-            <script src="/js/shop-text-editor.js"></script>
+            <script src="/js/theme-gallery.js"></script>
             <script src="/js/script-manage.js"></script>
+            <script src="/js/manage-ticker.js"></script>
+            <script src="/js/background-designer.js"></script>
+            <script src="/js/manage-supply.js"></script>
+            <script src="/js/manage-loader.js"></script>
+            <script src="/js/touch-forest.js"></script>
+            <script src="/js/manage-touch.js"></script>
+            <script src="/js/manage-nav.js"></script>
+            <script src="/js/script-accountant.js"></script>
             <script src="/js/admin-live.js"></script>
 
 </body>

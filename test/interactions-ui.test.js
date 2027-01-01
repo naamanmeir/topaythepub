@@ -65,15 +65,15 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
         return row;
     }
     const ids = ['interactions', 'interactionList', 'interactionStatus', 'interactionForm', 'interactionTitle',
-        'interactionName', 'interactionHardware', 'interactionSpotify', 'interactionSpotifyHelp', 'interactionMessage',
-        'interactionMessageHelp', 'interactionMessageMatch', 'interactionMessageMatchField', 'interactionMessageAudience',
+        'interactionName', 'interactionHardware', 'interactionSpotify', 'interactionMessage',
+        'interactionMessageMatch', 'interactionMessageMatchField', 'interactionMessageAudience',
         'interactionMessageAudienceField', 'interactionAddMessage',
         'interactionDevice', 'interactionDeviceField', 'interactionTrigger', 'interactionCustomer', 'interactionCustomerResults',
         'interactionCustomerField', 'interactionProduct', 'interactionProductField', 'interactionThreshold', 'interactionThresholdField',
         'interactionThresholdLabel', 'interactionSchedule', 'interactionScheduleTime', 'interactionScheduleDays', 'interactionEnabled',
         'interactionSteps', 'interactionStepTemplate', 'interactionSave', 'interactionNew', 'interactionCancel',
         'interactionAddHardware', 'interactionAddSpotify', 'interactionRefresh',
-        'interactionAudio', 'interactionAudioHelp', 'interactionAddAudio'];
+        'interactionAudio', 'interactionAddAudio'];
     const elements = Object.fromEntries(ids.map(id => [id, element()]));
     const days = Array.from({ length: 7 }, (_, index) => {
         const day = element();
@@ -249,7 +249,6 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
     elements.interactionDevice.value = '7';
     elements.interactionSpotify.checked = true;
     elements.interactionSpotify.handlers.change();
-    assert.equal(elements.interactionSpotifyHelp.hidden, false);
     const spotify = elements.interactionSteps.children[1];
     spotify.querySelector('[name="parallel"]').value = 'yes';
     spotify.querySelector('[name="spotifyAction"]').value = 'volume';
@@ -286,7 +285,6 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
     assert.equal(elements.interactionSteps.children.length, 2);
     assert.equal(elements.interactionSteps.children[0].querySelector('[name="pin"]').value, '23');
     assert.equal(elements.interactionSteps.children[1].querySelector('[name="parallel"]').value, 'no');
-    assert.equal(elements.interactionSpotifyHelp.hidden, true);
 
     elements.interactionNew.handlers.click();
     elements.interactionAudio.checked = true;

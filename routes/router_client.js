@@ -248,12 +248,12 @@ routerClient.post('/changeNick/', validatorClient(), async(req, res) => {
         const messages = getMessages(req);
 
         if (isNickExist.length != 0) {
-            res.json({ 'errorClient': messages.client[0].clientChangeNickExist });
+            res.json({ notice: messages.client[0].clientChangeNickExist, icon: 'warning' });
             return;
         };
 
         let newUserNickNameResults = await db.dbChangeNickById(newNick, id);
-        res.json({ 'errorClient': messages.client[0].clientChangeNickOk + newNick });
+        res.json({ notice: messages.client[0].clientChangeNickOk + newNick, icon: 'success' });
         return;
     } catch (err) {
         console.error("Error in changeNick:", err);
@@ -326,7 +326,8 @@ routerClient.post('/placeOrder/', async function(req, res) {
         };
         let loggedUserDetails = [];
         loggedUserDetails = await db.dbGetClientDetailsById(userId);
-        const placed = await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum);
+        const placed = await db.dbPlaceLegacyOrder(Number(userId), orderInfo, orderPriceSum,
+            orderData.map(([id, quantity]) => ({ id: Number(id), quantity: Number(quantity) })));
         req.auditOrderId = Number(placed.insertId);
         if (req.session?.qrVisitId) {
             try {
@@ -411,26 +412,14 @@ routerClient.post('/deleteLastOrder/', async(req, res) => {
             }
         }
         const messages = getMessages(req);
-        let deleteResponse = result === 'no such order' ? messages.client[0].orderDeleteNone :
+        let deleteResponse = { notice: result === 'no such order' ? messages.client[0].orderDeleteNone :
             result === 'order already paid' ? messages.client[0].orderDeletePaid :
-            messages.client[0].orderDeleteFailed;
+            messages.client[0].orderDeleteFailed };
         if (deletedOrder) {
             const user = (await db.dbGetClientDetailsById(clientId))[0];
-            const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-            deleteResponse = `
-            ${messages.client[0].orderDeleteResponse1}
-            <br>
-            ${esc(String(deletedOrder.info ?? '').replace(/,\s*$/, ''))}
-            <br>
-            ${messages.client[0].orderDeleteResponse2}
-            ${esc(deletedOrder.sum)}
-            ${messages.client[0].orderDeleteResponse3}
-            <br>
-            ${messages.client[0].orderDeleteResponse4}
-            ${esc(user.name)} (${esc(clientId)})
-            <br>
-            ${messages.client[0].orderDeleteResponse5}
-            `;
+            deleteResponse = require('../module/html/content/orderDeleted').buildHtml(
+                messages.client[0], messages.ui[0],
+                { name: user.name, clientId, info: deletedOrder.info, total: deletedOrder.sum });
         }
         res.send(JSON.stringify(deleteResponse));
         return;

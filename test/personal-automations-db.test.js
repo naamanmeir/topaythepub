@@ -23,6 +23,7 @@ function connection() {
     return {
         beginTransaction: async () => {},
         query: async (sql, values) => {
+            if (sql.includes('SELECT counting FROM `orders_test_supply_settings`')) return [{ counting: 0 }];
             if (sql.includes('information_schema.TABLES')) return values.map(() => ({ engine }));
             if (sql.includes('INSERT INTO `orders_test_personal_directory`')) {
                 const previous = lock;

@@ -37,7 +37,9 @@ function createPlayer() {
                 personalShop: guard
             }[id];
         },
-        createElement() { return {}; }
+        createElement() {
+            return { animate: (frames, options) => track.animate(frames, options) };
+        }
     };
     const window = {
         matchMedia: () => media,
@@ -51,7 +53,9 @@ function createPlayer() {
             return { ok: true, json: async () => response };
         },
         console: { error: (...args) => errors.push(args) },
-        setInterval() {}
+        setInterval() {},
+        setTimeout: callback => setTimeout(callback, 0),
+        clearTimeout
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/display-messages.js'), 'utf8'), context);
     return {
@@ -94,6 +98,22 @@ test('personal display waits for a session and hides again after logout', async 
     player.guard.hidden = false;
     await player.window.requestDisplayInfoRefresh();
     assert.equal(player.display.hidden, false);
+});
+
+test('fade mode shows one message at a time and interaction events interrupt it', async () => {
+    const player = createPlayer();
+    player.window.applyScrollConfig({ scrollEnabled: true, scrollOrderMode: 'order', scrollEffect: 'fade',
+        scrollFadeMs: 500, scrollHoldSec: 2, scrollPriorityMode: 'top', scrollEventSeconds: 3 });
+    player.setMessages([{ post: 'Minor', display_priority: 0 }, { post: 'Major', display_priority: 5 }]);
+    await player.window.requestDisplayInfoRefresh();
+    assert.deepEqual(Array.from(player.track.children, item => item.textContent), ['Major']);
+    assert.equal(player.getAnimation().options.duration, 3000);
+    player.window.showDisplayAnnouncement('Event');
+    assert.equal(player.track.children[0].textContent, 'Event');
+    assert.equal(player.getAnimation().options.duration, 4000);
+    player.getAnimation().onfinish();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(player.track.children[0].textContent, 'Major');
 });
 
 test('handles empty, disabled, reduced-motion and failed refresh states', async () => {

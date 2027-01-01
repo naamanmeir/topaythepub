@@ -40,6 +40,7 @@ test('management navigation has the requested right-to-left order and destinatio
     const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
     const navigation = template.split('id="navbar"')[1].split('</nav>')[0];
     const items = [...navigation.matchAll(/<(button|a)\b([^>]*)>([^<]*)<\/\1>/g)]
+        .filter(([, , attributes]) => /(?:data-target|href)=/.test(attributes))
         .map(([, , attributes, label]) => [
             label.trim().replace(/\s+/g, ' '),
             attributes.match(/(?:data-target|href)="([^"]+)"/)[1]
@@ -47,19 +48,60 @@ test('management navigation has the requested right-to-left order and destinatio
     assert.deepEqual(items, [
         ['מוצרים', 'products'],
         ['משתמשים', 'clients'],
-        ['אפליקציה אישית', 'personalSettings'],
+        ['אספקה', 'supply'],
         ['עיצוב חנות', 'shopTheme'],
         ['ספריית מדיה', 'media'],
         ['הודעות', 'messages'],
+        ['אפליקציה אישית', 'personalSettings'],
         ['כניסה בקוד QR', 'qrLogin'],
-        ['ניהול', 'manage'],
         ['אינטראקציות', 'interactions'],
-        ['התקנים חיצוניים', 'hardware'],
         ['אוטומטים', 'chatbot'],
-        ['הנהלת חשבונות', '/accountant'],
-        ['משתמש', '/app'],
-        ['הוראות', 'instructions']
+        ['התקנים חיצוניים', 'hardware'],
+        ['הנהלת חשבונות', 'accounting'],
+        ['ניהול', 'manage'],
+        ['הוראות', 'instructions'],
+        ['מסך משתמש', '/app']
     ]);
+    const groups = [...navigation.matchAll(/<div class="manageNavGroup[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/g)]
+        .map(([, group]) => ({
+            label: group.match(/class="manageNavCategory"[^>]*>([^<]+)/)[1],
+            targets: [...group.matchAll(/data-target="([^"]+)"/g)].map(([, target]) => target)
+        }));
+    assert.deepEqual(groups.slice(0, 4), [
+        { label: 'חנות', targets: ['products', 'clients', 'supply'] },
+        { label: 'עיצוב', targets: ['shopTheme', 'media'] },
+        { label: 'תקשורת', targets: ['messages', 'personalSettings', 'qrLogin', 'interactions', 'chatbot', 'hardware'] },
+        { label: 'ניהול וכספים', targets: ['accounting', 'manage'] }
+    ]);
+});
+
+test('ticker and forum messages have separate messages subtabs', () => {
+    const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
+    const messages = template.split('id="messages">')[1].split('<!-- clients -->')[0];
+    const ticker = messages.split('id="tickerSection">')[1].split('id="forumMessagesSection"')[0];
+    assert.match(ticker, /<summary>הודעות רצות<\/summary>/);
+    assert.match(ticker, /id="tickerMessagesTable"/);
+    assert.match(ticker, /id="tickerNewText"/);
+    assert.doesNotMatch(ticker, /id="displayMessagesTable"/);
+    assert.match(messages, /id="forumMessagesSection" open/);
+    assert.match(messages, /id="displayMessagesTable"/);
+    assert.match(ticker, /id="tickerDesignSection">[\s\S]*<summary>עיצוב ותצוגה<\/summary>/);
+    assert.match(ticker, /id="scrollEnabled"/);
+    assert.match(ticker, /onclick="saveScrollSelection\(\)"/);
+    assert.equal((template.match(/id="tickerDesignSection"/g) || []).length, 1);
+    assert.equal((template.match(/id="forumMessagesSection"/g) || []).length, 1);
+    assert.ok(messages.indexOf('id="broadcastSection"') < messages.indexOf('id="tickerSection"'));
+    assert.ok(messages.indexOf('id="tickerSection"') < messages.indexOf('id="forumMessagesSection"'));
+    assert.doesNotMatch(template, /data-target="ticker"/);
+    const theme = template.split('id="shopTheme">')[1].split('id="personalSettings">')[0];
+    assert.doesNotMatch(theme, /id="tickerDesignSection"/);
+});
+
+test('obsolete shop text editor is absent from management navigation', () => {
+    const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
+    const tabs = fs.readFileSync(require.resolve('../public/js/manage-tabs.js'), 'utf8');
+    assert.doesNotMatch(template, /shopTextForm|shop-text-editor\.js|טקסט שדה השם והודעת סל ריק/);
+    assert.doesNotMatch(tabs, /טקסט שדה השם והודעת סל ריק/);
 });
 
 test('navigation opens the instructions panel and deactivates the previous tab', () => {
@@ -73,6 +115,7 @@ test('navigation opens the instructions panel and deactivates the previous tab',
         setAttribute(name, value) { this[name] = value; }
     }));
     const context = {
+        window: {},
         document: {
             getElementsByClassName: () => Object.values(pages),
             getElementById: id => pages[id],

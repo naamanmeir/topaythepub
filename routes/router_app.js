@@ -6,6 +6,8 @@ const {actionsLogger, ordersLogger} = require('../module/logger');
 // const { json } = require('stream/consumers');
 const uiConfigStore = require('../module/tools/uiConfigStore');
 const localImages = require('../module/utils/localImages');
+const loaderConfig = require('../module/tools/loaderConfig');
+const shopThemes = require('../public/js/theme-presets');
 
 const localizationService = require('../module/localization/LocalizationService');
 
@@ -21,7 +23,29 @@ var now = new Date();
 routerApp.get('/', async function (req, res) {
     // let session = req.session;
     // console.log("LOGIN TO APP ON: " + Date());
-    res.render('index', { lang: req.session.lang || 'he' });
+    const lang = req.session?.lang || 'he';
+    const messages = getMessages(req);
+    const ui = messages.ui[0];
+    const config = publicUiConfig();
+    const loader = loaderConfig.resolve(config.loader);
+    // Themes that live in a CSS file are linked up front; the others are only variables.
+    const preset = config.theme !== 'default' && shopThemes.presets[config.theme];
+    res.render('index', {
+        themeCss: preset && !preset.font ? `./css/themes/${config.theme}.css` : '',
+        lang,
+        headerHtml: require('../module/html/main/header').buildHtml(ui),
+        topMenuHtml: require('../module/html/main/topMenu').buildHtml(ui),
+        footerHtml: require('../module/html/main/footer').buildHtml(ui),
+        labels: {
+            placeholder: config.shopText?.[lang === 'en' ? 'placeholderEn' : 'placeholderHe'] ||
+                messages.client[0].inputPlaceholder,
+            order: ui.buttonOrder,
+            cancel: ui.buttonCancel
+        },
+        loader,
+        loaderText: loaderConfig.pickText(lang === 'he' ? loader.textHe : loader.textEn),
+        uiConfigJson: JSON.stringify(config).replace(/</g, '\\u003c')
+    });
 });
 
 routerApp.get('/messages', async function (req, res) {
@@ -46,15 +70,19 @@ routerApp.get('/theme', async function (req, res) {
     });
 });
 
-routerApp.get('/ui-config', async function (req, res) {
-    const config = uiConfigStore.getConfig();
-    res.set('Cache-Control', 'no-store');
-    res.json({
+function publicUiConfig() {
+    const { themeScenes, ...config } = uiConfigStore.getConfig();
+    return {
         ...config,
         backgroundImage: localImages.backgroundImage(config.backgroundImage) ? config.backgroundImage : '',
         backgroundRandomPool: Array.isArray(config.backgroundRandomPool)
             ? config.backgroundRandomPool.filter(localImages.backgroundImage) : []
-    });
+    };
+}
+
+routerApp.get('/ui-config', async function (req, res) {
+    res.set('Cache-Control', 'no-store');
+    res.json(publicUiConfig());
 });
 
 routerApp.get('/header', function (req, res) {

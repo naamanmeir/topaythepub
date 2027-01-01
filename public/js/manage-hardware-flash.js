@@ -160,7 +160,9 @@ button.addEventListener('click', async () => {
     if (completed) {
         result.textContent = `${status.textContent} רשימת היחידות מתעדכנת אוטומטית; החיבור עשוי להימשך מספר רגעים.`;
         document.getElementById('hardwareInstallerSection').open = false;
-        document.getElementById('hardwareUnitsSection').open = true;
+        const unitsSection = document.getElementById('hardwareUnitsSection');
+        window.showManageSection?.(unitsSection);
+        unitsSection.open = true;
         document.getElementById('hardwareSearch').value = '';
         result.focus({ preventScroll: true });
         result.scrollIntoView({ block: 'start' });

@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    window.createRgbPicker = function ({ container, endpoint, customerId, active, text }) {
+    window.createRgbPicker = function ({ container, endpoint, customerId, active, text, notify }) {
         container.replaceChildren();
         const toggle = document.createElement('button');
         toggle.type = 'button';
@@ -79,15 +79,20 @@
             panel.hidden = !panel.hidden;
             toggle.setAttribute('aria-expanded', String(!panel.hidden));
         });
+        function report(saved) {
+            const message = saved ? text.saved : text.error;
+            if (notify) notify(message, saved);
+            else status.textContent = message;
+        }
         async function send(color) {
             enabled(false);
             try {
                 const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ color, customerId }) });
                 if (!response.ok) throw new Error('Unable to save color');
-                if (stillActive()) status.textContent = text.saved;
+                if (stillActive()) report(true);
             } catch (error) {
-                if (stillActive()) status.textContent = text.error;
+                if (stillActive()) report(false);
             } finally {
                 if (stillActive()) enabled(true);
             }

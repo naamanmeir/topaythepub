@@ -18,9 +18,9 @@ function installEnvironment({ userAgent = '', platform = '', maxTouchPoints = 0,
     const context = {
         window: {
             addEventListener: (name, handler) => { listeners[name] = handler; },
-            matchMedia: () => ({ matches: standalone }),
-            alert: message => alerts.push(message)
+            matchMedia: () => ({ matches: standalone })
         },
+        showOrderNotice: message => alerts.push(message),
         navigator: { userAgent, platform, maxTouchPoints },
         messageUi: {
             installAppIos: 'ios',

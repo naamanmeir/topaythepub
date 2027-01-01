@@ -715,6 +715,24 @@ body.dragging-products {
     margin: 0.4rem 0 0.6rem;
 }
 
+/* Media library: picture delivery settings */
+#imageDeliverySection [data-delivery-preset][aria-pressed="true"] { border-color: #216f5c; background: #216f5c; color: #fff; }
+.deliveryRanges { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.6rem; max-width: 980px; margin-bottom: 0.6rem; }
+.deliveryRanges label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; padding: 0.4rem 0.5rem; border: 1px solid #d2dbe7; background: #f7f9fc; }
+.deliveryRanges output { font-weight: 700; }
+.deliveryRanges input { width: 100%; }
+#imageDeliverySection input[type="number"] { width: 5.5rem; }
+#imageDeliverySection .messageControlBar label { min-width: 0; max-width: 100%; }
+#imageDeliverySection select { max-width: 100%; }
+.deliveryStats { font-weight: 600; }
+.deliverySamples { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0.6rem; max-width: 980px; }
+.deliverySamples figure { margin: 0; text-align: center; }
+.deliverySamples img { width: 100%; height: 200px; object-fit: contain; background: #eef2f7; }
+.deliverySamples audio { width: 100%; }
+#imageDeliverySection h3 { margin: 0.4rem 0; font-size: 1.05rem; }
+
+.messageControlBar[hidden] { display: none; }
+
 .messageControlBar {
     display: flex;
     align-items: center;
@@ -1228,10 +1246,6 @@ button {
     color: #2f3a4a;
 }
 
-.uploadImg {
-    width: 100%;
-}
-
 .manage-button {
     height: fit-content;
     min-height: 2rem;
@@ -1243,44 +1257,3 @@ button {
 .data {}
 
 .manage {}
-
-.productImgUploadPreview {
-    max-width: 5rem;
-    max-height: 3rem;
-}
-
-/* .uploadImg {
-    display: flex;
-    height: fit-content;
-} */
-
-#imageAddButton {
-    background-color: rgb(6, 101, 130);
-    right: 0px;
-    margin: auto;
-    margin-right: 0px;
-}
-
-#imageRemoveButton {
-    background-color: rgb(6, 101, 130);
-    right: 0px;
-    margin: auto;
-    margin-right: 0px;
-}
-
-.progressBarDiv {
-    width: 80%;
-    margin: auto;
-    margin-top: 4px;
-    margin-bottom: 4px;
-    height: 4px;
-    padding-top: 2px;
-    padding-bottom: 2px;
-    /* position: absolute; */
-}
-
-.progressBar {
-    background-color: green;
-    height: 10px;
-    width: 0px;
-}

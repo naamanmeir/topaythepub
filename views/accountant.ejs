@@ -6,64 +6,12 @@
     <title>דוחות וחשבונאות — הפאב</title>
     <link rel="stylesheet" href="/css/staff.css">
     <link rel="stylesheet" href="/css/accountant.css">
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
 <body class="staff-panel">
-    <main class="staff-main">
-        <header class="report-heading">
-            <div><h1>דוחות וחשבונאות</h1><p>תצוגה מקדימה, יצוא וגיבוי — בלי לשנות יתרות עד לאישור סגירה.</p></div>
-            <a class="report-link no-print" href="/manage">חזרה לניהול</a>
-        </header>
-        <section class="staff-section no-print" aria-labelledby="createTitle">
-            <h2 id="createTitle">יצירת דוח</h2>
-            <form id="reportForm" class="report-toolbar">
-                <label>סוג הדוח<select id="reportMode"><option value="open">חיובים פתוחים ויתרות נוכחיות</option><option value="dates">עסקאות לפי תאריכים</option></select></label>
-                <label>מתאריך<input type="date" id="reportFrom" disabled></label>
-                <label>עד תאריך<input type="date" id="reportTo" disabled></label>
-                <button type="submit" class="green">תצוגה מקדימה</button>
-            </form>
-            <p class="report-hint">דוח פתוח כולל יתרות חיוביות בחשבונות 50 ומעלה. דוח תאריכים כולל עסקאות בטווח, גם מתקופות שכבר נסגרו. הסכומים הם חיובים — לא אישור תשלום.</p>
-        </section>
-        <p id="reportStatus" role="status" aria-live="polite" class="no-print"></p>
-        <section id="reportPreview" class="staff-section" hidden>
-            <h2 id="reportTitle"></h2>
-            <p id="reportMeta" class="report-hint"></p>
-            <dl class="statusGrid" id="reportTotals"></dl>
-            <ul id="reportWarnings" class="report-warnings"></ul>
-            <div class="report-actions no-print">
-                <button id="reportSave" class="green">שמירת דוח</button>
-                <a id="clientsDownload" class="report-link" hidden>CSV למערכת התשלומים</a>
-                <a id="ordersDownload" class="report-link" hidden>CSV פירוט עסקאות</a>
-                <button id="reportPrint">הדפסה / שמירה כ־PDF</button>
-                <button id="reportExport" disabled>יצוא לתיקיית הסנכרון</button>
-            </div>
-            <p class="report-hint no-print">יצוא לתיקיית הסנכרון שומר CSV פרטי מקומי בלבד. ההעלאה ל־Google Drive נעשית בכלי חיצוני, ואין כאן אישור שהקובץ הועלה.</p>
-            <label class="report-search no-print">חיפוש לקוח או חשבון<input id="reportSearch" type="search" placeholder="שם או מספר חשבון"></label>
-            <h3>סיכום לקוחות</h3>
-            <div class="report-scroll"><table id="reportClients"><thead><tr><th>מס. לקוח</th><th>שם</th><th>פעילות אחרונה</th><th>סכום ₪</th></tr></thead><tbody></tbody></table></div>
-            <h3>פירוט עסקאות</h3>
-            <div class="report-scroll"><table id="reportOrders"><thead><tr><th>עסקה</th><th>מס. לקוח</th><th>שם</th><th>תאריך</th><th>פרטים</th><th>סכום ₪</th></tr></thead><tbody></tbody></table></div>
-            <p id="reportEmpty"></p>
-        </section>
-        <section class="staff-section no-print">
-            <div class="report-heading"><h2>דוחות וגיבויים שמורים</h2><div class="report-actions"><button id="reportBackup">יצירת גיבוי מאומת</button><button id="historyRefresh">רענון</button></div></div>
-            <p class="report-hint">הגיבוי כולל את כל הלקוחות וכל ההזמנות, לרבות חשבונות שלא נכללים ביצוא. ניתן להורידו כ־JSON לשמירה מחוץ למסד הנתונים. 100 הרשומות האחרונות מוצגות.</p>
-            <ul id="reportHistory" class="report-history"></ul>
-        </section>
-        <details class="staff-section no-print">
-            <summary>ארכיון ישן — גיבויי לקוחות</summary>
-            <div class="report-actions"><select id="reportArchive" aria-label="ארכיון ישן"></select><button id="legacyOpen">הצגה</button></div>
-            <p class="report-hint">הארכיון הישן מכיל יתרות לקוחות בלבד, לא גיבוי מלא של עסקאות.</p>
-            <div id="legacyPreview" class="report-scroll"></div>
-        </details>
-        <details class="staff-section report-danger no-print">
-            <summary>סגירת תקופה ואיפוס יתרות</summary>
-            <p>הסגירה שומרת דוח וגיבוי מאומת, ואז מאפסת את כל יתרות הלקוחות ומסמנת את כל ההזמנות הפתוחות כמדווחות, באותה עסקה במסד הנתונים. זו אינה רישום תשלום.</p>
-            <p id="closeScope">יש להציג תחילה דוח חיובים פתוחים עדכני.</p>
-            <label><input type="checkbox" id="closeConfirm"> בדקתי את הדוח ואת היקף האיפוס, ואני מאשר/ת לסגור את התקופה.</label>
-            <div><button id="reportClose" class="red" disabled>גיבוי וסגירת תקופה</button></div>
-        </details>
-    </main>
+    <nav class="manageNav no-print" aria-label="ניווט צוות">
+        <div class="manageNavInner"><span class="manageNavBtn is-active">הנהלת חשבונות</span><a class="manageNavBtn" href="/logout">יציאה</a></div>
+    </nav>
+    <main class="staff-main"><%- include('./partials/accounting-workspace'); %></main>
     <script src="/js/script-accountant.js"></script>
 </body>
 </html>

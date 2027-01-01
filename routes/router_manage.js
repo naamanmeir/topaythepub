@@ -10,6 +10,10 @@ const formidable = require('formidable');
 const { stringify } = require("csv-stringify");
 const clientEvents = require('./router_client_events');
 const uiConfigStore = require('../module/tools/uiConfigStore');
+const loaderConfig = require('../module/tools/loaderConfig');
+const touchAnimationConfig = require('../module/tools/touchAnimationConfig');
+const themeScenes = require('../module/tools/themeScenes');
+const audioLibrary = require('../module/tools/audioLibrary');
 const shopThemes = require('../public/js/theme-presets');
 const botConfigStore = require('../module/tools/botConfigStore');
 const botErrors = require('../module/tools/botErrors');
@@ -49,11 +53,13 @@ const rootFolderKey = '__root__';
 routerManage.use('/status', statusRouter);
 routerManage.use('/personal', require('./router_personal_manage'));
 routerManage.use('/media', require('./router_manage_media'));
+routerManage.use('/image-delivery', require('./router_image_delivery').manageRouter);
 routerManage.use('/audio', require('./router_manage_audio'));
 routerManage.use('/hardware', require('./router_manage_hardware'));
 routerManage.use('/interactions', require('./router_manage_interactions'));
 routerManage.use('/spotify', require('./router_manage_spotify'));
 routerManage.use('/qr-login', require('./router_qr_login').createManageRouter());
+routerManage.use('/supply', require('./router_manage_supply'));
 
 function listBackgroundImages(dirPath) {
     let results = [];
@@ -64,7 +70,8 @@ function listBackgroundImages(dirPath) {
     entries.forEach((entry) => {
         const fullPath = path.join(dirPath, entry.name);
         if (entry.isDirectory()) {
-            results = results.concat(listBackgroundImages(fullPath));
+            // Loading-screen art is not a background.
+            if (fullPath !== path.join(imgDir, 'loaders')) results = results.concat(listBackgroundImages(fullPath));
             return;
         }
         const ext = path.extname(entry.name).toLowerCase();
@@ -104,7 +111,7 @@ function listBackgroundFolders() {
     const entries = fs.readdirSync(imgDir, { withFileTypes: true });
     entries.forEach((entry) => {
         if (entry.isDirectory()) {
-            folders.add(entry.name);
+            if (entry.name !== 'loaders') folders.add(entry.name);
             return;
         }
         const ext = path.extname(entry.name).toLowerCase();
@@ -283,6 +290,52 @@ routerManage.get('/bot-errors', requireBotAdmin, async (req, res) => {
     }
 });
 
+async function currentSounds() {
+    try {
+        return (await audioLibrary.list()).events;
+    } catch (error) {
+        console.error('Unable to read theme sounds:', error);
+    }
+}
+
+// Saves new settings; switching themes brings the new theme's linked parts with it.
+async function saveThemedConfig(current, next) {
+    if (next.theme === current.theme) {
+        const linkedSounds = next.themeScenes?.[next.theme]?.sounds;
+        return uiConfigStore.setConfig(themeScenes.sync(next, linkedSounds ? await currentSounds() : undefined));
+    }
+    const scene = next.themeScenes?.[next.theme];
+    const saved = uiConfigStore.setConfig({ ...next, ...themeScenes.patch(scene) });
+    if (scene?.sounds) {
+        try {
+            await audioLibrary.saveEvents(scene.sounds);
+            clientEvents.sendEvents('soundConfig');
+        } catch (error) {
+            // A linked clip may have been deleted since; the look still applies.
+            console.error('Unable to apply theme sounds:', error.message);
+        }
+    }
+    return { ...saved, sceneApplied: Boolean(scene) };
+}
+
+routerManage.post('/theme-scene', writeGuard, async (req, res) => {
+    const { theme, parts, refresh } = req.body || {};
+    if (!Object.hasOwn(shopThemes.presets, theme) || !Array.isArray(parts) ||
+        parts.some(part => !themeScenes.parts.includes(part)) || (refresh !== undefined && typeof refresh !== 'boolean')) {
+        return res.status(400).json({ error: 'Invalid theme settings' });
+    }
+    try {
+        const sounds = parts.includes('sounds') ? await currentSounds() : undefined;
+        if (parts.includes('sounds') && !sounds) return res.status(503).json({ error: 'Sounds unavailable' });
+        const config = uiConfigStore.getConfig();
+        const scenes = themeScenes.link(config, theme, parts, sounds, refresh || theme === config.theme);
+        res.json(uiConfigStore.setConfig({ ...config, themeScenes: scenes }));
+    } catch (error) {
+        console.error('Unable to save theme parts:', error);
+        res.status(500).json({ error: 'Unable to save theme parts' });
+    }
+});
+
 routerManage.get('/theme', (req, res) => {
     const config = uiConfigStore.getConfig();
     res.json({
@@ -291,18 +344,20 @@ routerManage.get('/theme', (req, res) => {
     });
 });
 
-routerManage.post('/theme', (req, res) => {
+routerManage.post('/theme', async (req, res) => {
     const theme = req.body && req.body.theme ? String(req.body.theme) : 'default';
     const backgroundMode = req.body && req.body.backgroundMode
         ? String(req.body.backgroundMode)
         : 'none';
-    const saved = uiConfigStore.setConfig({
-        ...uiConfigStore.getConfig(),
-        theme,
-        backgroundMode
-    });
-    clientEvents.sendEvents("uiConfig");
-    res.json(saved);
+    try {
+        const current = uiConfigStore.getConfig();
+        const saved = await saveThemedConfig(current, { ...current, theme, backgroundMode });
+        clientEvents.sendEvents("uiConfig");
+        res.json(saved);
+    } catch (error) {
+        console.error('Unable to save theme:', error);
+        res.status(500).json({ error: 'Unable to save theme' });
+    }
 });
 
 routerManage.get('/ui-config', (req, res) => {
@@ -347,7 +402,10 @@ routerManage.get('/background-folders', (req, res) => {
     }
 });
 
-routerManage.post('/ui-config', (req, res) => {
+routerManage.post('/ui-config', async (req, res) => {
+    if (Object.hasOwn(req.body || {}, 'themeScenes')) {
+        return res.status(400).json({ error: 'Use theme parts settings' });
+    }
     if (Object.hasOwn(req.body || {}, 'shopText')) {
         return res.status(400).json({ error: 'Use shop text settings' });
     }
@@ -357,8 +415,20 @@ routerManage.post('/ui-config', (req, res) => {
     if (Object.hasOwn(req.body || {}, 'forumAutoCloseSeconds')) {
         return res.status(400).json({ error: 'Forum settings must be changed in the admin panel' });
     }
+    if (Object.hasOwn(req.body || {}, 'imageDelivery')) {
+        return res.status(400).json({ error: 'Use the image delivery settings' });
+    }
     if (Object.hasOwn(req.body || {}, 'themeOverrides')) {
         return res.status(400).json({ error: 'Use themeEdit to change theme settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'loader') && !loaderConfig.valid(req.body.loader)) {
+        return res.status(400).json({ error: 'Invalid loader settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'touchAnimation') && !touchAnimationConfig.valid(req.body.touchAnimation)) {
+        return res.status(400).json({ error: 'Invalid animation settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'scrollBorder') && !shopThemes.validBorder(req.body.scrollBorder)) {
+        return res.status(400).json({ error: 'Invalid border settings' });
     }
     const current = uiConfigStore.getConfig();
     const { themeEdit, ...updates } = req.body || {};
@@ -378,9 +448,14 @@ routerManage.post('/ui-config', (req, res) => {
         else overrides[themeEdit.theme] = themeEdit.values;
         next.themeOverrides = overrides;
     }
-    const saved = uiConfigStore.setConfig(next);
-    clientEvents.sendEvents("uiConfig");
-    res.json(saved);
+    try {
+        const saved = await saveThemedConfig(current, next);
+        clientEvents.sendEvents("uiConfig");
+        res.json(saved);
+    } catch (error) {
+        console.error('Unable to save UI settings:', error);
+        res.status(500).json({ error: 'Unable to save settings' });
+    }
 });
 
 //---------------------MESSAGE DISPLAY MANAGEMENT-----------------------------//
@@ -392,6 +467,24 @@ routerManage.get('/message-board/posts', async (req, res) => {
     } catch (err) {
         console.error('Error loading manage posts:', err);
         res.status(500).json({ ok: false, error: 'Unable to load messages' });
+    }
+});
+
+routerManage.post('/message-board/pinned-text', async (req, res) => {
+    const { postid, previousText, text } = req.body || {};
+    if (!Number.isSafeInteger(postid) || postid <= 0 ||
+        (previousText !== null && typeof previousText !== 'string') || typeof text !== 'string' ||
+        !text.trim() || text.length > 400) {
+        return res.status(400).json({ ok: false, error: 'Invalid message' });
+    }
+    try {
+        const result = await db.dbUpdatePinnedPostText(postid, previousText, text.trim());
+        if (!result.affectedRows) return res.status(409).json({ ok: false, error: 'Message changed or no longer pinned' });
+        clientEvents.sendEvents('reloadPosts');
+        res.json({ ok: true });
+    } catch (error) {
+        console.error('Error updating pinned message:', error);
+        res.status(500).json({ ok: false });
     }
 });
 

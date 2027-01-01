@@ -227,12 +227,13 @@ test('message actions send independently and audit outcomes without message text
     const saved = engine.upsert({ ...rule(), trigger: 'manager_board',
         filters: { customerId: null, productId: null }, groups: [[
             { kind: 'message', destination: 'board', text: 'Private board text' },
-            { kind: 'message', destination: 'broadcast', text: 'Private display text' }
+            { kind: 'message', destination: 'broadcast', text: 'Private display text' },
+            { kind: 'message', destination: 'ticker', text: 'Private ticker text' }
         ]] });
     await engine.triggerEvent('manager_board', { text: 'Manual message' });
     await tick();
-    assert.deepEqual(messages.map(item => item.destination).sort(), ['board', 'broadcast']);
-    assert.equal(audits.filter(entry => entry.action === '/jobs/interaction-message' && entry.outcome === 'succeeded').length, 2);
+    assert.deepEqual(messages.map(item => item.destination).sort(), ['board', 'broadcast', 'ticker']);
+    assert.equal(audits.filter(entry => entry.action === '/jobs/interaction-message' && entry.outcome === 'succeeded').length, 3);
     assert.doesNotMatch(JSON.stringify(audits), /Private|Manual message/);
     fail = true;
     await engine.testRule(saved.id);

@@ -218,6 +218,17 @@ product and report tables can scroll independently. Staff can select an
 existing image for a product from the image picker or add a new product using
 the collapsible image pool.
 
+The manager-only **חנות → אספקה** page tracks supply quantities, minimums,
+suppliers, and received deliveries with costs. Low-stock items are highlighted.
+Quantities are adjusted manually or by recording deliveries; the latest 100
+deliveries are shown. Product-to-supply quantities can optionally be configured.
+Order counting starts disabled; once enabled, new kiosk and personal orders deduct
+their mapped supplies, even into negative stock. Unmapped products do not deduct
+anything. Deleting a counted order restores its recorded quantities, even if
+counting was subsequently disabled. Earlier orders are not counted retroactively.
+Counting requires InnoDB order, product and supply tables. Product availability
+remains separate from supply quantities; a shortage does not block orders.
+
 Management and admin customer and order statistics follow the financial report
 rule: only customers whose current account number is at least 50 are included.
 Orders without a matching customer are excluded, and changing a customer's account
@@ -414,7 +425,8 @@ them; customer-playlist actions require a customer-specific event. Manager-messa
 triggers optionally match full message text exactly, case-sensitively after
 trimming surrounding whitespace, and display broadcasts can filter by
 all-screen or selected-screen audience. Message actions persist a public board
-post or broadcast to currently connected, authenticated shop displays; no
+post or broadcast to currently connected, authenticated shop displays, or show a
+temporary announcement in the scrolling line of connected shop displays; no
 recipients is reported as a failure. Automatic messages do not fire
 manager-message triggers, avoiding loops. Tests send messages for real. Message
 text is stored in private rule configuration but never in the action audit.
@@ -521,19 +533,21 @@ prefix. `:data` is a path parameter.
 | `GET /` | Management page |
 | `GET /theme`, `POST /theme`, `GET /ui-config`, `POST /ui-config` | Read and save shop appearance settings |
 | `GET /background-images`, `GET /background-folders` | List background assets |
-| `GET /message-board/posts`, `POST /message-board/post`, `/message-board/custom`, `/message-board/delete`, `/message-board/delete-many`, `/message-board/remove-image` | Manage messages, delete up to 10,000 selected posts per request, and remove conversation images without deleting their text; image files remain on disk |
+| `GET /message-board/posts`, `POST /message-board/post`, `/message-board/pinned-text`, `/message-board/custom`, `/message-board/delete`, `/message-board/delete-many`, `/message-board/remove-image` | Manage messages, update pinned text without changing its display settings, delete up to 10,000 selected posts per request, and remove conversation images without deleting their text; image files remain on disk |
 | `GET /getItemImgs`, `GET /getProducts/` | Load product/image lists |
 | `POST /searchNameManage/:data`, `/insertClient/:data`, `/deleteClient/:data`, `/editClientFields/:data`, `/getUserDetails/:data`, `/deleteLastOrder/:data`, `/updateNameList/` | Find, maintain and import customer data |
 | `POST /getAllData/:data`, `/requestReportArchive/:data`, `/getUserOrders/:data`; `GET /getItemsBought/`, `/getListOfArchiveReport/` | Query current and archived records |
 | `POST /insertProduct/:data`, `/editProduct/:data`, `/deleteProduct/:data`, `/uploadItemImg`, `/uploadItemImgOld` | Maintain products and images |
 | `POST /product-image/:id` | Update a product's image from the existing image pool |
+| `GET /supply`; `POST /supply/item`, `/supply/adjust`, `/supply/supplier`, `/supply/delivery`, `/supply/recipe`, `/supply/counting` | Manage supply inventory, suppliers, received deliveries and optional order counting |
 | `POST /backupTable/`; legacy `GET /removeOldBackups/`, `/resetClientsDataAfterRead/` | Verified customer/order backup; legacy mutation GETs return 405 |
 | `GET /infotables`, `/retable/` | Information tables and table recreation |
 | `GET /status/audit?before=<offset>` | Manager-only action-log page; newest first, `no-store` |
 
 ### Accounting (`/accountant`)
 
-`GET /` opens the accounting page. Data and maintenance routes are:
+`GET /` redirects managers to `/manage#accounting`; accounting-only staff receive
+the same workspace in a restricted staff page. Data and maintenance routes are:
 
 - `POST /getAllData/:data`, `POST /requestReportArchive/:data`
 - `GET /getListOfArchiveReport/`
@@ -544,15 +558,24 @@ prefix. `:data` is a path parameter.
 
 The page, all accounting APIs and `/report` files require class 75 or lower
 (accounting, managers and admins), with QR sessions explicitly excluded.
-The compact reporting workspace supports current open charges, inclusive
-system-zone date ranges, customer search, totals, warnings, CSV and print,
+The reporting workspace is an internal management tab, with a restricted staff
+shell for accounting-only users. Two live-section buttons open only unreported orders by time and
+buyers by last activity, with precise list columns, CSV/Google-sync export and
+print/PDF. Full backups load read-only through the same lists. The date-analysis
+section combines current and fully archived orders without duplicate IDs, separates
+archived-only totals, and provides daily buckets for future graphs. Customer-only
+archives remain available as buyer lists but cannot reconstruct missing transactions.
+Lists open only on button presses. Search, full order details, totals, warnings,
 immutable saved history, verified backups and explicit closing.
 
 New `/accountant/reports` routes:
 
-- `GET /preview`, `/history`, `/:id`
+- `GET /preview`, `/recent` (today and yesterday in system time), `/history`, `/:id`
 - `POST /save`, `/backup`, `/close` (preview fingerprint and explicit confirmation)
-- `GET /:id/download?type=clients|orders`, `/:id/backup`
+- `POST /legacy` saves a read-only buyer list from an allowlisted customer archive
+- `GET /:id?snapshot=1` views a full backup snapshot
+- `GET /:id/download?type=clients|orders|simple|order-list|order-details|buyers`, `/:id/backup`
+- `GET /:id/pdf?type=order-list|order-details|buyers&sort=newest|oldest` returns a PDF download
 - `POST /:id/export` writes the saved CSV to a private local outbox, not Google Drive.
 
 Google Drive authorization and synchronization are configured externally;
@@ -601,6 +624,7 @@ these tables at startup if they do not exist.
 | Customers | `id`, `last_action`, `sum`, `account`, `name`, `nick` | Customer identity and running balance |
 | Orders | `orderid`, `sign`, `time`, `info`, `sum`, `clientid`, `client` | Purchases and report status |
 | Products | `itemid`, `itemorder`, `stock`, `price`, `itemname`, `itemimgpath` | Shop products and image paths |
+| Supplies | items, suppliers, deliveries, product mappings, order consumption and settings | InnoDB tables prefixed `<orders table>_supply_`; supply quantities are separate from product menu availability |
 | Posts | `postid`, `date`, `user`, `post`, `img`, `pin`, display settings | Board posts and shop-display messages |
 | Facts | `factid`, `date`, `level` (chatbot priority 0–100), `fact`, `sort_order` | Ordered text facts used by the app |
 
@@ -641,8 +665,36 @@ file-size sorting. Filtering only changes the visible list, not saved image or
 background selections. The background-image endpoint retains its path-only
 response by default and supplies metadata when `metadata=1`.
 
+The kiosk loading spinner is configured under Design (`loader` in
+`ui-config.json`, validated by `module/tools/loaderConfig.js`): ring, dots or a
+chosen image with animation, speed, size, colour, and a list of texts (one per
+line) from which one is picked on each load.
+
+#### Image delivery
+
+Pictures in `items`, `posts`, `photobot`, `library`, `abirim`, `outro` and
+`bgAnim` are sent through `module/tools/imageDelivery.js`, which resizes and
+re-encodes them (WebP by default, optionally AVIF) and caches the copies in
+`data/image-cache`. Stored files are never changed, icons and QR codes are left
+alone, and the original is sent whenever a copy would not be smaller. The same
+access checks apply as before. `?original=1` returns the stored file (editors,
+downloads and QR export use it), `?w=` asks for a width and `?w=full` for the
+enlarged view. Each browser measures its speed with
+`/image-delivery/probe` and reports `slow`, `medium` or `fast` in the `imgNet`
+cookie (30 minutes); the `Save-Data` header counts as slow. Managers set
+quality, widths, format, speed thresholds and cache limits in the media
+library's "הגדרות מסירה" tab (`imageDelivery` in `ui-config.json`, saved through
+`/manage/image-delivery`).
+
+Sounds are stored as WAV and sent through `module/tools/audioCompression.js`,
+which re-encodes them with `ffmpeg` (MP3 by default, optionally AAC or Opus) at
+a bitrate that follows the same connection tiers, and keeps the copies in memory
+only. The original WAV is sent when compression is off or fails. Shop sound
+effects are cached by the browser for `audioCacheHours`; voice messages and live
+broadcasts stay `no-store`. Management playback uses the stored files.
+
 Usage is detected from products, board posts, the `ui-config.json` backgrounds
-and text references in `public/css`, `public/js` and `views`. Rename and move
+and loader image, and text references in `public/css`, `public/js` and `views`. Rename and move
 rewrite product, post and background references (and roll back on failure);
 products keep their image only inside `items`, posts only inside `posts` or
 `photobot`, otherwise the move is refused. Removing an in-use image requires
@@ -827,7 +879,12 @@ storage failures can leave gaps. Protect and retain the log appropriately.
   base style. The repository includes Aurora, Dark Night, Earth Bound and Forest
   Mist themes.
 - The shop appearance settings include background modes/images and a scrolling
-  display bar (visibility, speed, text styling, position and order).
+  display bar. Communication → messages has separate forum and scrolling
+  message tabs. The scrolling-message tab edits pinned post text, adds pinned
+  messages, and provides a separate design section. Its settings
+  cover visibility, position, effect (scroll, fade, slide, zoom, flip, bounce,
+  typewriter or random), timing, direction, order, priority emphasis, text
+  styling, and the effect and duration of interaction-event announcements.
 - Appearance settings are read and written through `module/tools/uiConfigStore.js`
   and `config/ui-config.json`; the messages themselves are stored in MariaDB.
 - The login and ordering screens use responsive layouts. The ordering screen's

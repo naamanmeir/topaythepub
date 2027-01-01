@@ -10,6 +10,10 @@ function createMessageSender(sessionStore) {
             const ids = new Set(recipients.map(recipient => recipient.id));
             const sent = await events.sendEventTo({ type: 'message', text: action.text }, client => ids.has(client.id));
             if (!sent) throw new Error('No connected displays');
+        } else if (action.destination === 'ticker') {
+            const sent = await events.sendEventTo({ type: 'ticker', text: action.text },
+                client => client.shop || client.personal);
+            if (!sent) throw new Error('No connected displays');
         } else {
             throw new Error('Invalid message destination');
         }

@@ -107,7 +107,7 @@ test('data is the first management subtab without changing the default or rebuil
             return this.nav?.children.find(button => button.classList.values.has('is-active')) || null;
         },
         querySelectorAll(selector) {
-            if (selector === ':scope > .pageSubnav') return this.nav ? [this.nav] : [];
+            if (selector === '.pageSubnav') return this.nav ? [this.nav] : [];
             if (selector === '.is-tab-hidden') return this.sections.filter(section => section.classList.values.has('is-tab-hidden'));
             if (selector === 'details.staff-section') return this.sections;
         },
@@ -143,6 +143,154 @@ test('data is the first management subtab without changing the default or rebuil
     assert.equal(page.nav.children[0].classList.values.has('is-active'), true);
     context.window.buildManageTabs(page);
     assert.equal(page.nav.children[0].classList.values.has('is-active'), true);
+});
+
+test('messages subtab opens ticker sections without creating tabs for their nested controls', () => {
+    function node(tag) {
+        return {
+            children: [], classList: {
+                values: new Set(),
+                toggle(name, enabled) { if (enabled) this.values.add(name); else this.values.delete(name); },
+                remove(name) { this.values.delete(name); }
+            },
+            setAttribute() {},
+            append(...children) { this.children.push(...children); },
+            addEventListener(type, handler) { this[type] = handler; }
+        };
+    }
+    const page = {
+        id: 'messages', closest: () => null, hasAttribute: () => false,
+        querySelector: () => null,
+        querySelectorAll(selector) { return selector === 'details.staff-section' ? this.sections : []; },
+        insertBefore(nav) { this.nav = nav; }
+    };
+    function section(text, parent) {
+        return {
+            parentElement: parent, classList: node('section').classList,
+            querySelector: () => ({ childNodes: [{ nodeType: 3, textContent: text }] }),
+            closest: () => null, hasAttribute: () => false
+        };
+    }
+    const broadcast = section('הודעה ללקוחות', page);
+    const ticker = section('הודעות רצות', page);
+    ticker.closest = selector => selector === 'details.staff-section' ? ticker : null;
+    const forum = section('הודעות פורום', page);
+    const design = section('עיצוב ותצוגה', ticker);
+    page.sections = [broadcast, ticker, forum, design];
+    const context = { window: {}, document: { querySelectorAll: () => [], createElement: node } };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/manage-tabs.js'), 'utf8'), context);
+    context.window.buildManageTabs(page);
+    assert.deepEqual(page.nav.children.map(button => button.textContent), ['הודעה ללקוחות', 'הודעות רצות', 'הודעות פורום']);
+    page.nav.children[1].click();
+    assert.equal(ticker.open, true);
+    assert.equal(ticker.classList.values.has('is-tab-hidden'), false);
+    assert.equal(broadcast.classList.values.has('is-tab-hidden'), true);
+    assert.equal(forum.classList.values.has('is-tab-hidden'), true);
+    assert.equal(design.classList.values.has('is-tab-hidden'), false);
+    page.nav.children[2].click();
+    assert.equal(forum.classList.values.has('is-tab-hidden'), false);
+    assert.equal(ticker.classList.values.has('is-tab-hidden'), true);
+});
+
+test('main menu keeps the active group visible after direct or category navigation', () => {
+    let update;
+    let height;
+    const groups = ['products', 'clients', 'media'].map(id => ({
+        id,
+        active: id === 'products',
+        classList: {
+            current: false,
+            toggle(name, value) { if (name === 'is-current') this.current = value; },
+            contains(name) { return name === 'is-current' && this.current; }
+        },
+        category: {
+            setAttribute(name, value) { this[name] = value; },
+            addEventListener(name, callback) { this[name] = callback; }
+        },
+        querySelector(selector) {
+            if (selector === '.manageNavBtn.is-active') return this.active ? this.button : null;
+            if (selector === '.manageNavCategory') return this.category;
+            return this.button;
+        }
+    }));
+    for (const group of groups) group.button = { click() {
+        for (const item of groups) item.active = item === group;
+        update();
+    } };
+    const nav = { querySelectorAll: () => groups, getBoundingClientRect: () => ({ height: 110 }) };
+    const context = {
+        document: { getElementById: () => nav, documentElement: { style: { setProperty: (name, value) => { height = value; } } } },
+        window: { addEventListener() {} },
+        MutationObserver: class { constructor(callback) { update = callback; } observe() {} }
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/manage-nav.js'), 'utf8'), context);
+    assert.equal(groups[0].category['aria-pressed'], 'true');
+    groups[2].category.click();
+    assert.equal(groups[2].classList.current, true);
+    assert.equal(groups[0].category['aria-pressed'], 'false');
+    groups[1].button.click();
+    assert.equal(groups[1].classList.current, true);
+    assert.equal(height, '110px');
+});
+
+test('grouped page sections remain visible and restore selection when rebuilt', () => {
+    function node(tag) {
+        return {
+            tag, children: [], classList: {
+                values: new Set(),
+                toggle(name, enabled) { if (enabled) this.values.add(name); else this.values.delete(name); },
+                remove(name) { this.values.delete(name); }
+            },
+            setAttribute() {},
+            append(...children) { this.children.push(...children); },
+            addEventListener(type, handler) { this[type] = handler; },
+            remove() { if (tag === 'nav') page.nav = null; }
+        };
+    }
+    const page = {
+        id: 'shopTheme', nav: null,
+        hasAttribute: () => false, closest: () => null,
+        querySelector(selector) {
+            if (selector === '[data-personal-tab]') return null;
+            return this.nav?.children.flatMap(group => group.children[1].children)
+                .find(button => button.classList.values.has('is-active')) || null;
+        },
+        querySelectorAll(selector) {
+            if (selector === '.pageSubnav') return this.nav ? [this.nav] : [];
+            if (selector === '.is-tab-hidden') return this.sections.filter(section => section.classList.values.has('is-tab-hidden'));
+            if (selector === 'details.staff-section') return this.sections;
+        },
+        insertBefore(nav) { this.nav = nav; }
+    };
+    page.sections = ['ערכת תצוגה', 'רקע'].map((text, index) => ({
+        id: index === 1 ? 'backgroundSettingsSection' : '',
+        parentElement: page, classList: node('section').classList,
+        querySelector: () => ({ childNodes: [{ nodeType: 3, textContent: text }] }),
+        closest: () => null, hasAttribute: () => false
+    }));
+    const context = { window: {}, document: { querySelectorAll: () => [], createElement: node } };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/manage-tabs.js'), 'utf8'), context);
+    context.window.buildManageTabs(page);
+    assert.deepEqual(page.nav.children.map(group => group.children[0].textContent), ['ערכת עיצוב', 'רקע']);
+    page.nav.children[1].children[1].children[0].click();
+    assert.equal(page.sections[1].open, true);
+    context.window.buildManageTabs(page);
+    assert.equal(page.nav.children[1].children[1].children[0].classList.values.has('is-active'), true);
+    page.nav.children[0].children[1].children[0].click();
+    const imageSection = { parentElement: { closest: () => page.sections[1] } };
+    context.window.showManageSection(imageSection);
+    assert.equal(page.nav.children[1].children[1].children[0].classList.values.has('is-active'), true);
+    assert.equal(page.sections[1].open, true);
+    assert.equal(imageSection.open, true);
+});
+
+test('background options are grouped as separately foldable sections', () => {
+    const template = fs.readFileSync(require.resolve('../views/manage.ejs'), 'utf8');
+    const background = template.split('id="backgroundSettingsSection">')[1].split('id="loaderDesignSection"')[0];
+    assert.match(background, /<summary>רקע<\/summary>/);
+    assert.match(background, /<summary>רקע עדין<\/summary>[\s\S]*id="backgroundSelect"/);
+    assert.match(background, /id="backgroundImageSection">[\s\S]*<summary>רקע תמונה<\/summary>/);
+    assert.match(background, /<summary>שכבות רקע<\/summary>[\s\S]*id="backgroundImageOpacity"/);
 });
 
 test('message filters and bulk save stay above the only section scroll area', () => {

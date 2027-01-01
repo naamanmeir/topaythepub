@@ -15,7 +15,8 @@ router.use('/reports', (req, res, next) => {
     if (!reportRouter) reportRouter = createReportRouter(db.accounting);
     reportRouter(req, res, next);
 });
-router.get('/', (req, res) => res.render('accountant'));
+router.get('/', (req, res) => Number(req.session.userclass) <= 50
+    ? res.redirect('/manage#accounting') : res.render('accountant'));
 router.post('/getAllData/:data', data.getDataByScope);
 router.post('/requestReportArchive/:data', data.getArchiveReport);
 router.get('/getListOfArchiveReport/', data.getArchiveList);

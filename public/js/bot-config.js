@@ -160,6 +160,7 @@ async function loadBotConfig() {
         document.getElementById('botErrorsSection').hidden = false;
         document.getElementById('botTestSection').hidden = false;
         document.getElementById('botFactsSection').hidden = false;
+        window.buildManageTabs?.(document.getElementById('chatbot'));
         await requestBotFacts('GET');
         await loadBotErrors(true);
         log.textContent = '';
@@ -485,7 +486,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const configForm = document.getElementById('botConfigForm');
     configForm.addEventListener('invalid', event => {
         const section = event.target.closest('details.staff-section');
-        if (section) section.open = true;
+        if (!section) return;
+        // Only the first invalid field picks the visible section.
+        if (event.target !== configForm.querySelector?.('input:invalid, select:invalid, textarea:invalid')) section.open = true;
+        else if (window.showManageSection) window.showManageSection(section);
+        else section.open = true;
     }, true);
     for (const type of ['input', 'change']) {
         configForm.addEventListener(type, event => event.target.closest('#botFactsSection') || setBotSaveState(true, 'יש שינויים שלא נשמרו. לחצו על "שמירת הגדרות" כדי להחיל אותם.'));
@@ -554,6 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             botConfigData = await response.json();
             renderBotConfig();
+            window.buildManageTabs?.(document.getElementById('chatbot'));
             log.textContent = '';
             setBotSaveState(false, 'ההגדרות נשמרו וחלות מיד על בקשות חדשות.');
         } catch (error) {

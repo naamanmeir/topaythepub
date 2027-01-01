@@ -4,6 +4,24 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const themes = require('../public/js/theme-presets');
 
+test('the scrolling-message border is validated and leaves the default look alone', () => {
+    assert.equal(themes.validBorder({ style: 'gradient', width: 4, color: '#112233', animation: 'run' }), true);
+    for (const bad of [null, { style: 'wavy' }, { width: 50 }, { color: 'red' }, { other: 1 }]) {
+        assert.equal(themes.validBorder(bad), false, JSON.stringify(bad));
+    }
+    const classes = new Set();
+    const properties = {};
+    const element = { dataset: {}, style: { setProperty: (key, value) => { properties[key] = value; } },
+        classList: { toggle: (name, on) => classes[on ? 'add' : 'delete'](name) } };
+    themes.applyBorder(element, undefined);
+    assert.equal(classes.size, 0);
+    themes.applyBorder(element, { style: 'dashed', sides: 'top', width: 5 });
+    assert.ok(classes.has('customBorder'));
+    assert.deepEqual([properties['--sb-top'], properties['--sb-bottom'], properties['--sb-side']], ['5px', '0px', '0px']);
+    themes.applyBorder(element, { style: 'default' });
+    assert.equal(classes.size, 0);
+});
+
 test('the visitor text size is remembered and limited to the offered presets', () => {
     const properties = {};
     const saved = { shopTextSize: '1.2' };
@@ -142,6 +160,8 @@ test('older theme edits remain valid without a motion setting', () => {
     assert.equal(themes.validEdit({ ...edit, layout: { ...layout, scrollColor: 'red' } }), false);
     assert.equal(themes.validEdit({ ...edit, layout: { ...layout, inputColor: '#abcdef', placeholderColor: '#123456' } }), true);
     assert.equal(themes.validEdit({ ...edit, layout: { ...layout, placeholderColor: 'url(evil)' } }), false);
+    assert.equal(themes.validEdit({ ...edit, layout: { ...layout, touchEffect: 'off' } }), true);
+    assert.equal(themes.validEdit({ ...edit, layout: { ...layout, touchEffect: 'fire' } }), false);
 });
 
 test('personal color override can be disabled without losing the theme button color', () => {

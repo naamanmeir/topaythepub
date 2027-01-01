@@ -15,6 +15,16 @@ function applyUiConfig(config) {
         scrollOrderMode: config.scrollOrderMode || 'random',
         scrollLocation: config.scrollLocation || 'top',
         scrollDelayMs: config.scrollDelayMs,
+        scrollEffect: config.scrollEffect,
+        scrollDirection: config.scrollDirection,
+        scrollFadeMs: config.scrollFadeMs,
+        scrollHoldSec: config.scrollHoldSec,
+        scrollGapMs: config.scrollGapMs,
+        scrollPriorityMode: config.scrollPriorityMode,
+        scrollEventsEnabled: config.scrollEventsEnabled,
+        scrollEventEffect: config.scrollEventEffect,
+        scrollEventSeconds: config.scrollEventSeconds,
+        scrollBorder: config.scrollBorder,
         backgroundImage: config.backgroundImage || '',
         backgroundImageOpacity: normalizeOpacityValue(config.backgroundImageOpacity),
         backgroundOverlayColor: config.backgroundOverlayColor || '',
@@ -90,6 +100,7 @@ function applyThemeSettings(config) {
     if (grid) style.setProperty('--shop-grid-columns', grid);
     else style.removeProperty('--shop-grid-columns');
     document.body.dataset.shopItems = layout.itemLayout;
+    document.body.dataset.touchEffect = layout.touchEffect || 'forest';
     document.body.dataset.shopImage = layout.imageMode || 'standard';
     if (layout.imageFit && layout.imageFit !== 'preset') style.setProperty('--shop-image-fit', layout.imageFit);
     else style.removeProperty('--shop-image-fit');
@@ -255,8 +266,10 @@ function applyTheme(theme) {
     }
     const base = themeLink.dataset.themeBase || './css/themes/';
     const customPreset = window.shopThemes.presets[theme] && window.shopThemes.presets[theme].font;
-    themeLink.setAttribute('href', customPreset ? '' : `${base}${theme}.css?version=${new Date().getTime()}`);
     document.body.dataset.theme = theme;
+    // Reloading the same stylesheet would flash the page unstyled.
+    if (!customPreset && (themeLink.getAttribute?.('href') || '').startsWith(`${base}${theme}.css`)) return;
+    themeLink.setAttribute('href', customPreset ? '' : `${base}${theme}.css?version=${new Date().getTime()}`);
 }
 
 function applyBackgroundMode(mode) {

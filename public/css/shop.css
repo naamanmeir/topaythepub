@@ -77,7 +77,16 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     flex-direction: column;
 }
 
-.shop-page #divHeader { flex: none; }
+/* The header title is a push button: no selection, press-and-hold menu or Chrome tap highlight. */
+.shop-page #divHeader {
+    flex: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    /* Pulling down from the header must not refresh the page. */
+    touch-action: none;
+}
 .shop-page #divHeader .header {
     display: flex;
     align-items: center;
@@ -124,10 +133,17 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     min-width: 0;
     max-width: none;
     padding: 0;
-    border: 1px solid var(--text04);
+    border: 2px solid var(--text04);
     border-radius: 14px;
-    background: var(--listItemEven);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+    background: var(--bg03);
+    box-shadow: 0 3px 0 color-mix(in srgb, var(--text04) 70%, #000), 0 5px 8px rgb(0 0 0 / 18%);
+    transition: translate 0.12s ease-out, box-shadow 0.12s ease-out;
+    -webkit-tap-highlight-color: transparent;
+}
+/* The forum button sinks while held, like the header title. */
+.shop-page .floatMenuDiv:has(button:active) {
+    translate: 0 3px;
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 20%), 0 1px 3px rgb(0 0 0 / 15%);
 }
 .shop-page .floatMenuDiv button {
     display: block;
@@ -143,9 +159,13 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     font-weight: 700;
     line-height: 1.25;
     cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
 }
-.shop-page .floatMenuDiv:active { background: var(--listItemEven); }
-.shop-page .floatMenuDiv button:hover { background: rgba(127, 127, 127, 0.08); }
+.shop-page .floatMenuDiv:active { background: var(--bg03); }
+.shop-page .floatMenuDiv button:hover { background: transparent; }
 .shop-page .sideMenu .sideMenuDiv button {
     display: block;
     width: 100%;
@@ -162,12 +182,17 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
 .shop-page .topMenuDiv {
     direction: inherit;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 12px;
     width: 100%;
+    box-sizing: border-box;
+    /* Keeps the hints clear of the clear-name button */
+    padding-inline-end: 110px;
     height: auto;
-    min-height: 58px;
+    /* Reserved room for the explanation hints, so they appear without moving the page */
+    min-height: 76px;
     margin: 0 0 8px;
 }
 .shop-page #userIndic { position: static; z-index: auto; margin: 0; overflow: visible; font-size: 1rem; color: var(--text02); white-space: normal; }
@@ -192,13 +217,9 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     animation: indicPop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both;
 }
 .shop-page #userIndic p.indicHint:empty { display: none; }
-.shop-page #userIndic p.indicHint.point::before,
-.shop-page #userIndic p.indicHint.point::after,
-.shop-page #userIndic p.indicHint.choose::before,
-.shop-page #userIndic p.indicHint.choose::after,
 .shop-page #userIndic p.indicHint.logged::before,
-.shop-page p.indicHint.error::before,
-.shop-page p.indicHint.error::after {
+.shop-page #itemsHint::before,
+.shop-page #itemsHint::after {
     content: "";
     flex: none;
     width: 30px;
@@ -208,10 +229,59 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     mask: var(--hint-icon) center / contain no-repeat;
     animation: indicBounce 1s ease-in-out infinite;
 }
-.shop-page #userIndic p.indicHint.point { --hint-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 4 7 7 7-7M5 12l7 7 7-7'/%3E%3C/svg%3E"); }
-.shop-page #userIndic p.indicHint.choose { --hint-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 13V4.5a1.75 1.75 0 0 1 3.5 0V11l5.5 1.2a2 2 0 0 1 1.5 2.3L18.500 21h-8L5 15a1.7 1.7 0 0 1 2.500-2.300Z'/%3E%3C/svg%3E"); }
-.shop-page #userIndic p.indicHint.choose::before,
-.shop-page #userIndic p.indicHint.choose::after { rotate: 180deg; }
+/* The name tips ("enter a name", "pick from the list", missing name): a leafy sign between two swaying trees, dropping leaves */
+.shop-page #userIndic p.indicHint:is(.point, .choose, .error) {
+    gap: 6px;
+    padding: 2px 10px;
+    border: 2px solid #7a4a22;
+    border-radius: 24px 7px;
+    background: linear-gradient(160deg, #5cb338, #1f6f3a);
+    color: #fff;
+    font-size: calc(1rem * var(--shop-font-scale, 1));
+    text-shadow: 0 2px 2px rgb(0 0 0 / 40%);
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 35%), 0 4px 12px rgb(0 0 0 / 22%);
+    transform-origin: bottom center;
+    animation: treeGrow 0.8s cubic-bezier(0.3, 1.6, 0.6, 1) both, treeSway 3.6s 0.8s ease-in-out infinite;
+}
+.shop-page #userIndic p.indicHint:is(.point, .choose, .error)::before,
+.shop-page #userIndic p.indicHint:is(.point, .choose, .error)::after {
+    content: "";
+    flex: none;
+    width: clamp(24px, 7vw, 30px);
+    height: clamp(24px, 7vw, 30px);
+    transform-origin: bottom center;
+    animation: treeWind 2.4s ease-in-out infinite;
+}
+.shop-page #userIndic p.indicHint:is(.point, .choose, .error)::before {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg stroke='%233a2410' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath fill='%239a6232' d='M16.500 25c.5 5-.5 9-3.500 12h14c-3-3-4-7-3.500-12Z'/%3E%3Cpath fill='%237ed348' d='M11 29c-6 1-10-5-7-10-3-5 1-10 6-10 1-5 6-8 10-7 5-1 10 2 10 7 6 0 9 6 6 10 3 5-1 11-7 10-2 3-7 3-9 1-2 2-7 2-9-1Z'/%3E%3Cg fill='%23e53935' stroke-width='1.300'%3E%3Ccircle cx='12' cy='15' r='2.800'/%3E%3Ccircle cx='26' cy='11' r='2.800'/%3E%3Ccircle cx='29' cy='22' r='2.800'/%3E%3Ccircle cx='17' cy='23' r='2.800'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+.shop-page #userIndic p.indicHint:is(.point, .choose, .error)::after {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg stroke='%233a2410' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath fill='%239a6232' d='M17 30h6v8h-6Z'/%3E%3Cpath fill='%2388d84a' d='M20 2 11 13h4L7 23h5L4 33h32l-8-10h5l-8-10h4Z'/%3E%3Ccircle fill='%23ffd54a' cx='20' cy='4' r='2.500'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    animation-delay: -1.2s;
+}
+.shop-page:not(:has(#nameHint)) #userIndic:has(.point, .choose, p.error) { position: relative; }
+.shop-page:not(:has(#nameHint)) #userIndic:has(.point, .choose, p.error)::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    top: calc(100% - 8px);
+    left: 50%;
+    width: 120px;
+    height: 24px;
+    margin-left: -60px;
+    pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 24'%3E%3Cg stroke='%231d5c2c' stroke-width='1.200' stroke-linejoin='round'%3E%3Cpath fill='%237ed348' d='M8 4q14-2 14 11Q8 17 8 4Z'/%3E%3Cpath fill='%23f2a23a' d='M67 10q-2 14-14 12 0-13 14-12Z'/%3E%3Cpath fill='%23a5e05a' d='M98 2q15 1 12 14Q97 15 98 2Z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    animation: leafFall 2s 0.6s linear infinite both;
+}
+@keyframes treeGrow { from { opacity: 0; scale: 0.4 0; } }
+@keyframes treeSway { 25% { rotate: 1.5deg; } 75% { rotate: -1.5deg; } }
+@keyframes treeWind { 25% { rotate: 9deg; } 75% { rotate: -9deg; } }
+@keyframes leafFall {
+    from { opacity: 0; translate: 0 -6px; rotate: -6deg; }
+    25% { opacity: 1; translate: 8px 2px; rotate: 5deg; }
+    60% { opacity: 1; translate: -8px 10px; rotate: -5deg; }
+    to { opacity: 0; translate: 4px 20px; rotate: 6deg; }
+}
 .shop-page #userIndic p.indicHint.logged {
     gap: 8px;
     padding: 6px 14px;
@@ -223,19 +293,32 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     font-size: calc(1.15rem * var(--shop-font-scale, 1));
     font-weight: 800;
 }
-/* A drawn gold medal, in the same cartoon style as the speaker icon */
+/* A drawn apple tree, in the same cartoon style as the speaker icon */
 .shop-page #userIndic p.indicHint.logged::before {
     width: 40px;
     height: 40px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop stop-color='%23ffe58a'/%3E%3Cstop offset='1' stop-color='%23f29d12'/%3E%3C/linearGradient%3E%3Cg stroke='%233a2410' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath fill='%237b5cd6' d='M11 23 7 37l6-2 4 4 3-13 3 13 4-4 6 2-4-14Z'/%3E%3Ccircle cx='20' cy='16' r='14' fill='url(%23g)'/%3E%3Ccircle cx='20' cy='16' r='10' fill='none' stroke='%23fff' stroke-opacity='.7' stroke-width='1.500'/%3E%3Cpath fill='none' stroke-width='6' d='m14 16 4.500 4.500L27 12'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='3' d='m14 16 4.500 4.500L27 12'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3CradialGradient id='g' cx='.35' cy='.3' r='.8'%3E%3Cstop stop-color='%23a5e05a'/%3E%3Cstop offset='1' stop-color='%23278a3a'/%3E%3C/radialGradient%3E%3Cg stroke='%233a2410' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath fill='none' stroke='%235aa83c' stroke-width='3' d='M8 37.500h24'/%3E%3Cpath fill='%239a6232' d='M16.500 25c.5 5-.5 9-3.500 12h14c-3-3-4-7-3.500-12Z'/%3E%3Cpath fill='url(%23g)' d='M11 29c-6 1-10-5-7-10-3-5 1-10 6-10 1-5 6-8 10-7 5-1 10 2 10 7 6 0 9 6 6 10 3 5-1 11-7 10-2 3-7 3-9 1-2 2-7 2-9-1Z'/%3E%3Cg fill='%23e53935' stroke-width='1.300'%3E%3Ccircle cx='12' cy='15' r='2.800'/%3E%3Ccircle cx='26' cy='11' r='2.800'/%3E%3Ccircle cx='29' cy='22' r='2.800'/%3E%3Ccircle cx='17' cy='23' r='2.800'/%3E%3C/g%3E%3Cpath fill='none' stroke='%23fff' stroke-opacity='.6' stroke-width='1.500' d='M9 13q2-2 4-2M17 6q2-1.500 5-1'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
     -webkit-mask: none;
     mask: none;
     animation: indicSpin 0.6s cubic-bezier(0.3, 1.6, 0.6, 1) both;
 }
+/* The logged-in customer's own colour */
+body.userColored .topMenuDiv #userIndic p.indicHint.logged,
+body.userColored .topMenuDiv #userPageButton,
+body.userColored .topMenuDiv [data-sound-toggle],
+body.userColored .searchClear {
+    border: 3px solid var(--user-color);
+    box-shadow: 0 0 10px var(--user-color);
+}
 /* Stays visible for as long as the customer is logged in */
 .shop-page #userIndic:has(.logged) { opacity: 1 !important; }
-/* "Place order" without a name or items */
-.shop-page #userIndic p.indicHint.error,
+/* "Place order" without a name: the tree sign turns autumn orange and shakes */
+.shop-page #userIndic p.indicHint.error {
+    background: linear-gradient(160deg, #ffa62b, #e0660f);
+    animation: treeGrow 0.8s cubic-bezier(0.3, 1.6, 0.6, 1) both, indicShake 0.5s 0.5s ease-in-out 2,
+        treeSway 3.6s 1.5s ease-in-out infinite;
+}
+/* "Place order" without items */
 .shop-page #itemsHint {
     --hint-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 4 7 7 7-7M5 12l7 7 7-7'/%3E%3C/svg%3E");
     border-color: #fff;
@@ -243,15 +326,15 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     color: #fff;
     animation: indicPop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both, indicShake 0.5s 0.4s ease-in-out 2;
 }
-.shop-page p.indicHint.error::before,
-.shop-page p.indicHint.error::after { background: #fff; }
+.shop-page #itemsHint::before,
+.shop-page #itemsHint::after { background: #fff; }
 .shop-page #itemsHint { display: flex; order: 1; align-self: center; flex: none; width: fit-content; max-width: 100%; margin: 8px auto; }
-.shop-page #divContent.needName .searchBox { border: 3px solid #c62828; animation: indicNeed 0.9s ease-out 3; }
+.shop-page #divContent.needName .searchBox { border: 3px solid #f28c18; animation: indicNeed 0.9s ease-out 3; }
 .shop-page #divContent.needItems > #productsDiv > .item { animation: indicWave 0.7s ease-in-out 2; }
 .shop-page #divContent.needItems > #productsDiv > .item:nth-child(3n+2) { animation-delay: 0.12s; }
 .shop-page #divContent.needItems > #productsDiv > .item:nth-child(3n) { animation-delay: 0.24s; }
 @keyframes indicShake { 25% { translate: -9px; } 75% { translate: 9px; } }
-@keyframes indicNeed { from { box-shadow: 0 0 0 0 #c62828; } to { box-shadow: 0 0 0 16px transparent; } }
+@keyframes indicNeed { from { box-shadow: 0 0 0 0 #f28c18; } to { box-shadow: 0 0 0 16px transparent; } }
 @keyframes indicWave { 50% { transform: translateY(-9px); box-shadow: 0 0 0 4px #c62828; } }
 /* The "name not found" bubble takes this spot */
 .shop-page:has(#nameHint) #userIndic p.indicHint { visibility: hidden; }
@@ -260,6 +343,7 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
 @keyframes indicSpin { from { transform: rotate(-180deg) scale(0); } }
 @media (prefers-reduced-motion: reduce) {
     .shop-page #userIndic p.indicHint,
+    .shop-page #userIndic::after,
     .shop-page #userIndic p.indicHint::before,
     .shop-page #userIndic p.indicHint::after,
     .shop-page #itemsHint,
@@ -342,6 +426,11 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     .shop-page .display { height: auto; overflow-x: auto; }
     .shop-page .displayMessage { position: static; transform: none; padding: 8px; }
 }
+.shop-page .display.displayStage { height: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 12px); overflow: hidden; }
+.shop-page .displayStage .displayMessage { position: absolute; right: 0; width: auto; min-width: 0; justify-content: center; transform: translateY(-50%); padding: 0; }
+.shop-page .displayStage .displayPs { flex: none; }
+.shop-page .display.displayAnnouncement { border-block: 2px solid currentColor; background: rgba(255, 196, 64, .18); }
+.shop-page .displayAnnouncement .displayPs { font-weight: 800; }
 .shop-page #divContent {
     flex: 1 1 auto;
     min-height: 0;
@@ -374,10 +463,54 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     text-align: start;
     direction: inherit;
     font-family: var(--shop-search-font, var(--main-font));
-    font-size: var(--shop-search-size, calc(1.1rem * var(--shop-font-scale, 1)));
+    font-size: var(--shop-search-size, calc(var(--shop-search-height, 60px) * 0.46 * var(--shop-font-scale, 1)));
+    font-weight: 700;
 }
 /* content.css shrinks the placeholder on phones, which drops it to the bottom of a tall field. */
-.shop-page .searchBox::placeholder { font-size: inherit; line-height: normal; text-overflow: ellipsis; }
+.shop-page .searchBox::placeholder { font-size: 0.72em; font-weight: 500; line-height: normal; text-overflow: ellipsis; }
+.shop-page .searchField { position: relative; width: 100%; direction: inherit; }
+.shop-page .searchBox::-webkit-search-cancel-button { display: none; }
+/* Sits above the field, opposite the hint, so it never covers the typed name */
+.shop-page .searchClear {
+    position: absolute;
+    bottom: calc(100% + 20px);
+    inset-inline-end: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 46px;
+    margin: 0;
+    padding: 0 16px;
+    padding-inline-start: 6px;
+    border: 2px solid #d9534f;
+    border-radius: 999px;
+    background: var(--bg03);
+    color: var(--text01);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+    font: inherit;
+    font-size: calc(1.05rem * var(--shop-font-scale, 1));
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+    animation: indicPop 0.3s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+.shop-page .searchClear::before {
+    content: "✕";
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--user-color, #d9534f);
+    color: #fff;
+    text-shadow: 0 0 3px rgb(0 0 0 / 80%);
+    font-size: 1.1rem;
+}
+.shop-page .searchClear:active { scale: 0.93; }
+.shop-page .searchBox:placeholder-shown + .searchClear { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .shop-page .searchClear { animation: none; }
+}
 .shop-page .searchBox:focus { transform: none; border-color: var(--text04); box-shadow: 0 0 0 3px var(--border01); }
 .shop-page[data-shop-input-color] .searchBox { color: var(--shop-input-color); }
 .shop-page[data-shop-placeholder-color] .searchBox::placeholder { color: var(--shop-placeholder-color); opacity: 1; }
@@ -414,8 +547,45 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     border-top-color: var(--text04);
 }
 .shop-page #searchBoxDiv:has(#nameHint) .searchBox { border: 2px solid var(--text04); }
-.shop-page .autoCompleteSuggestions { background: var(--bg01); border-color: var(--border01); border-radius: 0 0 16px 16px; }
-.shop-page .autocomplete-items { display: block; width: 100%; color: var(--text01); direction: inherit; text-align: start; font: inherit; font-size: var(--shop-suggestion-size, 1rem); border: 0; border-bottom: 1px solid var(--border01); }
+.shop-page .autoCompleteSuggestions { background: var(--bg01); border: 3px solid #7a4a22; border-radius: 22px 8px; padding: 2px 0 8px; box-shadow: 0 10px 24px rgb(0 0 0 / 30%); transform-origin: top center; }
+.shop-page .autocomplete-items { display: flex; align-items: center; gap: 12px; width: calc(100% - 16px); min-height: 64px; margin: 6px 8px 0; padding: 10px 16px; color: var(--text01); direction: inherit; text-align: start; font: inherit; font-size: var(--shop-suggestion-size, calc(1.6rem * var(--shop-font-scale, 1))); font-weight: 700; border: 2px solid rgb(70 160 60 / 55%); border-radius: 22px 7px; background-image: linear-gradient(rgb(100 190 80 / 16%), rgb(100 190 80 / 16%)); }
+/* A leaf in front of every name */
+.shop-page .autocomplete-items::before {
+    content: "";
+    flex: none;
+    width: 28px;
+    height: 28px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg stroke='%231d5c2c' stroke-width='1.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%237ed348' d='M21 3C9 3 4 8 4 14c0 4 3 6 6 6 7 0 11-7 11-17Z'/%3E%3Cpath fill='none' d='M3 22 15 9'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+.shop-page .autocomplete-items:is(:hover, :focus-visible, :active) { border-color: #1f6f3a; background-image: linear-gradient(rgb(100 190 80 / 38%), rgb(100 190 80 / 38%)); }
+.shop-page .autocomplete-items:is(:hover, :focus-visible, :active)::before { animation: treeWind 0.8s ease-in-out infinite; }
+/* The list grows like a branch when it opens */
+.shop-page .autoCompleteSuggestions.fresh { animation: branchGrow 0.35s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+.shop-page .autoCompleteSuggestions.fresh .autocomplete-items { animation: leafIn 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
+.shop-page .autoCompleteSuggestions.fresh .autocomplete-items:nth-child(2) { animation-delay: 0.06s; }
+.shop-page .autoCompleteSuggestions.fresh .autocomplete-items:nth-child(3) { animation-delay: 0.12s; }
+.shop-page .autoCompleteSuggestions.fresh .autocomplete-items:nth-child(4) { animation-delay: 0.18s; }
+.shop-page .autoCompleteSuggestions.fresh .autocomplete-items:nth-child(n+5) { animation-delay: 0.24s; }
+@keyframes branchGrow { from { opacity: 0; scale: 1 0.3; } }
+@keyframes leafIn { from { opacity: 0; translate: 40px -10px; rotate: 8deg; } }
+@media (prefers-reduced-motion: reduce) {
+    .shop-page .autoCompleteSuggestions,
+    .shop-page .autocomplete-items,
+    .shop-page .autocomplete-items::before { animation: none !important; }
+}
+@media (max-width: 600px) {
+    .shop-page .autocomplete-items { min-height: 48px; padding: 6px 12px; font-size: var(--shop-suggestion-size, calc(1.25rem * var(--shop-font-scale, 1))); }
+    .shop-page .topMenuDiv { gap: 4px; padding-inline-end: 86px; }
+    .shop-page #userIndic p.indicHint { gap: 6px; padding: 6px 10px; font-size: calc(1.05rem * var(--shop-font-scale, 1)); }
+    .shop-page #userIndic p.indicHint::before,
+    .shop-page #userIndic p.indicHint::after { width: 20px; height: 20px; }
+    .shop-page #userPageButton,
+    .shop-page #userIndic p.indicHint.logged { gap: 4px; padding: 5px 8px; font-size: calc(0.9rem * var(--shop-font-scale, 1)); }
+    .shop-page #userPageButton::before,
+    .shop-page #userIndic p.indicHint.logged::before { width: 28px; height: 28px; }
+    .shop-page .searchClear { height: 42px; padding: 0 12px; padding-inline-start: 5px; gap: 6px; font-size: calc(0.95rem * var(--shop-font-scale, 1)); }
+    .shop-page .searchClear::before { width: 28px; height: 28px; font-size: 0.95rem; }
+}
 .shop-page #divContent > #productsDiv,
 .personal-page .personal-products {
     order: 2;
@@ -819,7 +989,87 @@ html[dir="ltr"] .shop-page .messageWindow.card { direction: ltr; }
 .shop-page .orderNotice.cart { --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h3l2.6 11.400a2 2 0 0 0 2 1.600h7.800a2 2 0 0 0 1.9-1.500L21 7H6M12.500 9v4M10.500 11h4'/%3E%3Ccircle cx='9.500' cy='20' r='1.300'/%3E%3Ccircle cx='17.500' cy='20' r='1.300'/%3E%3C/svg%3E"); }
 .shop-page .orderNotice.user { --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.400 3.600-7 8-7s8 2.600 8 7'/%3E%3C/svg%3E"); }
 .shop-page .orderNotice.sleep { --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500Z'/%3E%3Cpath d='M15 3h5l-5 6h5'/%3E%3C/svg%3E"); }
+.shop-page .orderNotice.success { --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12.500 5 5L20 6.500'/%3E%3C/svg%3E"); }
+.shop-page .orderNotice.success::before { background: linear-gradient(145deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 60%), var(--buttonYes); box-shadow: 0 0 0 9px color-mix(in srgb, var(--buttonYes) 30%, transparent), 0 10px 22px rgba(0, 0, 0, 0.18); }
+.shop-page .orderNotice.success::after { background: var(--shop-positive-text, var(--textBlack, #000)); }
+.shop-page .orderNotice.info { --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12m-5-5 5 5 5-5M4 20h16'/%3E%3C/svg%3E"); }
 @keyframes orderNoticeShake { 25% { transform: rotate(-12deg); } 50% { transform: rotate(10deg); } 75% { transform: rotate(-5deg); } }
+
+/* Messages from the managers: the window is the backdrop, the text is a small card and the ✕ sits in its corner */
+.shop-page .messageWindow.sticky.manager {
+    display: grid;
+    grid-template-columns: min(88vw, 24rem);
+    place-content: center;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    transform: none;
+    border: 0;
+    border-radius: 0;
+    background: rgb(0 0 0 / 45%);
+    box-shadow: none;
+}
+.shop-page .messageWindow.manager p {
+    grid-area: 1 / 1;
+    max-height: 80vh;
+    max-height: 80dvh;
+    box-sizing: border-box;
+    padding: 16px 18px 22px;
+    border: 3px solid #7a4a22;
+    border-radius: 28px 10px;
+    background-color: var(--bg03);
+    background-image: linear-gradient(rgb(100 190 80 / 14%), rgb(100 190 80 / 14%));
+    box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+    color: var(--text01);
+    font-size: calc(clamp(1.25rem, 5vw, 1.6rem) * var(--shop-font-scale, 1));
+    font-weight: 700;
+    line-height: 1.45;
+    animation: managerPop 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+/* A small apple tree above the words */
+.shop-page .messageWindow.manager p::before {
+    content: "";
+    display: block;
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 8px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg stroke='%233a2410' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath fill='%239a6232' d='M16.500 25c.5 5-.5 9-3.500 12h14c-3-3-4-7-3.500-12Z'/%3E%3Cpath fill='%237ed348' d='M11 29c-6 1-10-5-7-10-3-5 1-10 6-10 1-5 6-8 10-7 5-1 10 2 10 7 6 0 9 6 6 10 3 5-1 11-7 10-2 3-7 3-9 1-2 2-7 2-9-1Z'/%3E%3Cg fill='%23e53935' stroke-width='1.300'%3E%3Ccircle cx='12' cy='15' r='2.800'/%3E%3Ccircle cx='26' cy='11' r='2.800'/%3E%3Ccircle cx='29' cy='22' r='2.800'/%3E%3Ccircle cx='17' cy='23' r='2.800'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+.shop-page .messageWindow.manager .messageWindowClose {
+    grid-area: 1 / 1;
+    position: static;
+    z-index: 1;
+    justify-self: end;
+    align-self: start;
+    width: 40px;
+    height: 40px;
+    min-width: 0;
+    min-height: 0;
+    margin: 10px;
+    padding: 0;
+    border: 2px solid #7a4a22;
+    border-radius: 50%;
+    background: linear-gradient(160deg, #5cb338, #1f6f3a);
+    box-shadow: 0 3px 8px rgb(0 0 0 / 25%);
+    color: #fff;
+    font-size: 1.1rem;
+    opacity: 1;
+}
+.shop-page .messageWindow.manager .messageWindowClose:active { scale: 0.92; }
+body.userColored .messageWindow.manager .messageWindowClose {
+    background: var(--user-color);
+    text-shadow: 0 0 3px rgb(0 0 0 / 80%);
+}
+@keyframes managerPop { from { opacity: 0; scale: 0.7; } }
+@media (prefers-reduced-motion: reduce) {
+    .shop-page .messageWindow.manager p { animation: none; }
+}
 .shop-page .orderSuccess {
     position: relative;
     display: flex;
@@ -880,6 +1130,10 @@ html[dir="ltr"] .shop-page .messageWindow.card { direction: ltr; }
     background: var(--buttonYes);
     animation: orderSuccessTimer 6s linear forwards;
 }
+.shop-page .orderRemoved .orderSuccessCheck { stroke: var(--shop-negative-text, var(--textBlack, #000)); stroke-width: 2.5; animation: orderNoticeShake 0.6s 0.6s ease-in-out; }
+.shop-page .orderRemoved .orderSuccessCheck circle { fill: var(--buttonNo); stroke: none; }
+.shop-page .orderRemoved .orderSuccessCheck path { stroke-dasharray: none; animation: none; }
+.shop-page .orderRemoved .orderSuccessTimer { background: color-mix(in srgb, var(--buttonNo) 70%, var(--text01)); }
 @keyframes orderSuccessPop { from { opacity: 0; transform: translateY(30px) scale(0.85); } }
 @keyframes orderSuccessDraw { from { stroke-dashoffset: 151; } }
 @keyframes orderSuccessTick { from { stroke-dashoffset: 35; } }
@@ -929,16 +1183,14 @@ body.shop-page:not(.personal-page) #divHeader .header {
     height: var(--bar);
     min-height: 0;
     flex: 1;
-    padding: 0 calc(var(--bar) * 2 + 8px) 0 calc(var(--board) + 2px);
+    min-width: 0;
+    padding: 0 calc(var(--bar) * 2 + 8px) 4px calc(var(--board) + 2px);
     gap: 2px;
 }
 body.shop-page:not(.personal-page) #divHeader .header #headerText {
     min-width: 0;
-    padding: 5px 7px;
-    border: 2px solid var(--text04);
-    border-radius: 999px;
-    background: var(--bg03);
-    font-size: min(var(--shop-header-size, 23px), calc(8vw - 10px), 23px);
+    padding: 2px 5px;
+    font-size: min(var(--shop-header-size, 19px), 3.8vw, 19px);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -946,10 +1198,13 @@ body.shop-page:not(.personal-page) #divHeader .header #headerText {
 body.shop-page:not(.personal-page) #divHeader .header .animElement {
     display: block;
     flex: none;
-    font-size: min(calc(9vw - 16px), 22px);
+    font-size: min(calc(9vw - 18px), 18px);
     animation: headerSway 2.6s ease-in-out infinite;
 }
 body.shop-page:not(.personal-page) #divHeader .header #headerAnimElement2 { animation-delay: -1.3s; }
+@media (max-width: 359px) {
+    body.shop-page:not(.personal-page) #divHeader .header .animElement { display: none; }
+}
 @media (max-width: 600px) {
     body.shop-page:not(.personal-page) .divFullPage { padding: 6px 8px calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -964,15 +1219,44 @@ body.shop-page:not(.personal-page) #divHeader .header #headerAnimElement2 { anim
     body.shop-page:not(.personal-page) .openSideMenu { font-size: 1.6rem; }
     body.shop-page:not(.personal-page) #divHeader .header { gap: 12px; }
     body.shop-page:not(.personal-page) #divHeader .header #headerText {
-        padding: 8px clamp(10px, 3vw, 32px);
-        font-size: min(var(--shop-header-size, 32px), calc(7vw - 18px));
+        padding: 4px 16px;
+        font-size: min(var(--shop-header-size, 24px), calc(7vw - 18px), 24px);
     }
     body.shop-page:not(.personal-page) #divHeader .header .animElement { font-size: clamp(22px, 3.6vw, 36px); }
+}
+/* The title is a small push button that sinks while held. */
+.shop-page #divHeader .header #headerText {
+    padding: 3px 10px;
+    border: 2px solid var(--text04);
+    border-radius: 999px;
+    background: var(--bg03);
+    box-shadow: 0 3px 0 color-mix(in srgb, var(--text04) 70%, #000), 0 5px 8px rgb(0 0 0 / 18%);
+    cursor: pointer;
+    /* A swipe that starts here drives the animation instead of scrolling or pull-to-refresh. */
+    touch-action: none;
+    transition: translate 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+.shop-page #divHeader .header #headerText:empty { visibility: hidden; }
+.shop-page #divHeader .header #headerText.pressed {
+    translate: 0 3px;
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 20%), 0 0 0 color-mix(in srgb, var(--text04) 70%, #000),
+        0 1px 3px rgb(0 0 0 / 15%);
 }
 @keyframes headerSway {
     0%, 100% { transform: rotate(-14deg); }
     50% { transform: rotate(14deg); }
 }
+
+/* Long-pressing a product must not select it or open the browser's image menu. */
+.shop-page #productsDiv,
+.shop-page .personal-products,
+.shop-page .item {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.shop-page .item img { pointer-events: none; -webkit-user-drag: none; }
 
 .shop-page .displayPs {
     font-size: var(--shop-scroll-size, calc(var(--scroll-text-size, 18px) * var(--user-text-scale, 1)));
