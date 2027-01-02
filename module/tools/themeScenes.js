@@ -1,14 +1,24 @@
 // A theme's linked parts: switching to the theme applies them, and saving them
 // while the theme is active keeps the theme's copy up to date.
+const shopThemes = require('../../public/js/theme-presets');
+
 const configParts = {
     background: ['backgroundMode', 'backgroundImage', 'backgroundImageOpacity', 'backgroundOverlayColor',
         'backgroundPattern', 'backgroundRandomEnabled', 'backgroundRandomAll', 'backgroundRandomIntervalMin',
-        'backgroundRandomPool', 'backgroundFolderAllowList', 'touchAnimation'],
+        'backgroundRandomPool', 'backgroundFolderAllowList'],
+    header: ['touchAnimation'],
+    forum: ['forumLook'],
     ticker: ['scrollEnabled', 'scrollSpeed', 'scrollTextColor', 'scrollTextColorCustom', 'scrollTextSizePx',
         'scrollTextWeight', 'scrollTextSpacing', 'scrollLocation', 'scrollDelayMs', 'scrollOrderMode',
         'scrollEffect', 'scrollDirection', 'scrollFadeMs', 'scrollHoldSec', 'scrollGapMs', 'scrollPriorityMode',
+        'scrollLongPxPerSec', 'scrollLongStartSec',
         'scrollEventsEnabled', 'scrollEventEffect', 'scrollEventSeconds', 'scrollBorder'],
-    loader: ['loader']
+    loader: ['loader'],
+    invite: ['nameInvite'],
+    cards: ['productCards'],
+    userWindow: ['userWindow'],
+    coach: ['usageCoach'],
+    elements: ['uiElements']
 };
 const parts = [...Object.keys(configParts), 'sounds'];
 
@@ -43,6 +53,15 @@ function sync(config, sounds) {
     return { ...config, themeScenes: { ...config.themeScenes, [config.theme]: { ...scene, ...updated } } };
 }
 
+// The config as one visitor sees it: their chosen theme, unless the managers no longer offer it.
+function forUser(config, choice) {
+    const offered = Object.hasOwn(shopThemes.presets, choice || '') && !config.userThemesHidden?.includes(choice);
+    const userTheme = offered ? choice : '';
+    const own = userTheme && userTheme !== config.theme
+        ? { ...patch(config.themeScenes?.[userTheme]), theme: userTheme } : {};
+    return { ...config, ...own, userTheme, pubTheme: config.theme };
+}
+
 // Library paths are relative to public/img, without the "img/" prefix.
 function images(scenes) {
     return Object.values(scenes || {}).flatMap(scene => [
@@ -74,4 +93,4 @@ function mapImages(scenes, map) {
     return result;
 }
 
-module.exports = { parts, link, patch, sync, images, mapImages };
+module.exports = { parts, configParts, link, patch, sync, forUser, images, mapImages };

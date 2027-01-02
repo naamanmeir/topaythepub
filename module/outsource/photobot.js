@@ -61,7 +61,8 @@ async function withFacts(input, limit, summarize, priority) {
             const summary = await summarizeFacts(facts, limit);
             if (summary) return guideline(input, summary, priority);
         } catch (error) {
-            console.error('Painter facts summary failed:', error.message);
+            // The summary uses the chatbot's provider.
+            require('../tools/botErrors').logBotError('chatbot', error);
         }
     }
     const selected = [];

@@ -15,6 +15,10 @@ test('the scrolling-message border is validated and leaves the default look alon
         classList: { toggle: (name, on) => classes[on ? 'add' : 'delete'](name) } };
     themes.applyBorder(element, undefined);
     assert.equal(classes.size, 0);
+    assert.deepEqual([element.dataset.look, element.dataset.icon], ['nice', '📣']);
+    themes.applyBorder(element, { look: 'chalk', icon: 'none', fill: 'color', fillColor: '#112233' });
+    assert.deepEqual([element.dataset.look, element.dataset.icon, properties['--sb-fill']], ['chalk', undefined, '#112233']);
+    assert.equal(themes.validBorder({ look: 'neon' }), false);
     themes.applyBorder(element, { style: 'dashed', sides: 'top', width: 5 });
     assert.ok(classes.has('customBorder'));
     assert.deepEqual([properties['--sb-top'], properties['--sb-bottom'], properties['--sb-side']], ['5px', '0px', '0px']);
@@ -46,32 +50,36 @@ test('theme palettes, edits and reset apply and clear shop appearance properties
         setProperty: (key, value) => values.set(key, String(value)),
         removeProperty: key => values.delete(key)
     };
-    const attributes = {};
-    const link = { dataset: {}, setAttribute: (key, value) => { attributes[key] = value; } };
-    const document = { body: { style, dataset: {} }, getElementById: () => link };
-    const context = { document, window: { shopThemes: themes }, setInterval, clearInterval, setTimeout, clearTimeout };
+    const document = { body: { style, dataset: {} } };
+    const context = { document, window: { shopThemes: themes, nameInvite: require('../public/js/name-invite') },
+        setInterval, clearInterval, setTimeout, clearTimeout };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/shop-appearance'), 'utf8'), context);
 
-    context.applyTheme('candy');
-    context.applyUiConfig({ theme: 'candy' });
-    assert.equal(attributes.href, '');
-    assert.equal(values.get('--bg03'), themes.defaults('candy').surface);
-    assert.equal(values.get('--shop-font-scale'), '1.15');
-    const edit = { ...themes.defaults('candy'), text: '#123456', gap: 22, fontScale: 1.4, motion: 'off' };
-    context.applyUiConfig({ theme: 'candy', themeOverrides: { candy: edit } });
+    context.applyTheme('copy1');
+    context.applyUiConfig({ theme: 'copy1', nameInvite: { frame: 'night', font: 'suez',
+        tipAppear: 'unroll', tipTime: 0.8 } });
+    assert.equal(values.get('--bg03'), themes.defaults('copy1').surface);
+    assert.equal(values.get('--shop-font-scale'), '1.1');
+    assert.equal(document.body.dataset.nameFrame, 'night');
+    assert.equal(document.body.dataset.nameAppear, 'unroll');
+    assert.equal(values.get('--invite-tip-time'), '0.8s');
+    const edit = { ...themes.defaults('copy1'), text: '#123456', gap: 22, fontScale: 1.4, motion: 'off' };
+    context.applyUiConfig({ theme: 'copy1', themeOverrides: { copy1: edit } });
+    assert.equal(document.body.dataset.nameFrame, 'nature');
+    assert.equal(document.body.dataset.nameAppear, 'fade');
+    assert.equal(values.get('--invite-tip-time'), '0.5s');
     assert.equal(values.get('--text01'), '#123456');
     assert.equal(values.get('--shop-gap'), '22px');
     assert.equal(values.get('--shop-font-scale'), '1.4');
     assert.equal(document.body.dataset.shopMotion, 'off');
-    context.applyTheme('forest-mist');
-    context.applyUiConfig({ theme: 'forest-mist', themeOverrides: { candy: edit } });
-    assert.match(attributes.href, /forest-mist\.css/);
-    assert.equal(values.has('--text01'), false);
-    assert.equal(values.has('--shop-gap'), false);
+    context.applyTheme('copy2');
+    context.applyUiConfig({ theme: 'copy2', themeOverrides: { copy1: edit } });
+    assert.equal(values.get('--text01'), themes.defaults('copy2').text);
+    assert.equal(values.get('--shop-gap'), themes.defaults('copy2').gap + 'px');
     assert.equal(document.body.dataset.shopMotion, 'normal');
     const layout = { ...themes.layoutDefaults(), searchHeight: 80, itemLayout: 'full', imageHeight: 140, imageWidth: 75,
         headerFont: 'serif', scrollTextSize: 28, scrollColor: '#112233' };
-    context.applyUiConfig({ theme: 'forest-mist', themeOverrides: { 'forest-mist': { ...themes.defaults('forest-mist'), layout } } });
+    context.applyUiConfig({ theme: 'copy2', themeOverrides: { copy2: { ...themes.defaults('copy2'), layout } } });
     assert.equal(values.get('--shop-search-height'), '80px');
     assert.equal(values.get('--shop-grid-columns'), '1fr');
     assert.equal(values.get('--shop-image-height'), '140px');
@@ -79,20 +87,20 @@ test('theme palettes, edits and reset apply and clear shop appearance properties
     assert.equal(values.get('--shop-header-font'), themes.fonts.serif);
     assert.equal(values.get('--shop-scroll-size'), 'calc(28px * var(--user-text-scale, 1))');
     assert.equal(values.get('--shop-scroll-color'), '#112233');
-    context.applyUiConfig({ theme: 'candy', themeOverrides: { candy: { ...themes.defaults('candy'),
+    context.applyUiConfig({ theme: 'copy1', themeOverrides: { copy1: { ...themes.defaults('copy1'),
         layout: { ...themes.layoutDefaults(), placeholderColor: '#123456' } } } });
     assert.equal(values.get('--shop-placeholder-color'), '#123456');
     assert.equal(document.body.dataset.shopPlaceholderColor, 'custom');
-    context.applyUiConfig({ theme: 'candy' });
+    context.applyUiConfig({ theme: 'copy1' });
     assert.equal(document.body.dataset.shopPlaceholderColor, undefined);
-    context.applyUiConfig({ theme: 'forest-mist' });
+    context.applyUiConfig({ theme: 'copy2' });
     assert.equal(values.has('--shop-search-height'), false);
     assert.equal(values.has('--shop-grid-columns'), false);
-    context.applyTheme('default');
-    assert.equal(attributes.href, '');
+    context.applyTheme('removed-theme');
+    assert.equal(document.body.dataset.theme, 'main');
 });
 
-test('editor switches saved presets, validates edits and resets only the selected preset', () => {
+test('editor switches saved presets, validates edits and resets only the selected preset', async () => {
     const elements = {};
     function element(id) {
         return elements[id] ||= {
@@ -101,19 +109,19 @@ test('editor switches saved presets, validates edits and resets only the selecte
         };
     }
     const select = element('themeSelect');
-    select.value = 'candy';
+    select.value = 'copy1';
     const buttons = [{ style: {} }, { style: {} }];
     const preview = element('themePreview');
     preview.querySelector = () => ({ style: {}, children: [{ style: {} }, { style: {} }] });
     preview.querySelectorAll = () => buttons;
-    const window = { shopThemes: themes, confirm: () => true };
+    const window = { shopThemes: themes, uiConfirm: () => true };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/theme-editor'), 'utf8'), {
         window, document: { getElementById: element }
     });
 
-    const candy = { ...themes.defaults('candy'), text: '#123456' };
-    const forest = { ...themes.defaults('forest-mist'), gap: 20 };
-    window.themeEditor.load({ themeOverrides: { candy, 'forest-mist': forest } });
+    const first = { ...themes.defaults('copy1'), text: '#123456' };
+    const second = { ...themes.defaults('copy2'), gap: 20 };
+    window.themeEditor.load({ themeOverrides: { copy1: first, copy2: second } });
     assert.equal(element('theme-text').value, '#123456');
     element('theme-fontScale').value = '140';
     element('theme-fontScale').handlers.input();
@@ -124,19 +132,19 @@ test('editor switches saved presets, validates edits and resets only the selecte
     element('theme-layout-searchHeight').value = '80';
     element('theme-layout-searchHeight').handlers.input();
     assert.equal(window.themeEditor.edit().values.layout.searchHeight, 80);
-    window.confirm = () => false;
-    select.value = 'forest-mist';
-    select.handlers.change();
-    assert.equal(select.value, 'candy');
-    window.confirm = () => true;
-    select.value = 'forest-mist';
-    select.handlers.change();
+    window.uiConfirm = () => false;
+    select.value = 'copy2';
+    await select.handlers.change();
+    assert.equal(select.value, 'copy1');
+    window.uiConfirm = () => true;
+    select.value = 'copy2';
+    await select.handlers.change();
     assert.equal(element('theme-gap').value, 20);
     element('resetThemeEdit').handlers.click();
     assert.equal(window.themeEditor.edit().values, null);
     assert.equal(element('theme-gap').value, 14);
-    select.value = 'candy';
-    select.handlers.change();
+    select.value = 'copy1';
+    await select.handlers.change();
     assert.equal(element('theme-text').value, '#123456');
     element('theme-gap').value = '99';
     element('theme-gap').handlers.input();
@@ -144,7 +152,7 @@ test('editor switches saved presets, validates edits and resets only the selecte
 });
 
 test('older theme edits remain valid without a motion setting', () => {
-    const edit = themes.defaults('aurora');
+    const edit = themes.defaults('main');
     delete edit.motion;
     assert.equal(themes.validEdit(edit), true);
     assert.equal(themes.validEdit({ ...edit, motion: 'invalid' }), false);
@@ -171,7 +179,7 @@ test('personal color override can be disabled without losing the theme button co
         removeProperty: key => properties.delete(key)
     };
     const element = { textContent: '', hidden: false };
-    const edit = themes.defaults('candy');
+    const edit = themes.defaults('copy1');
     const document = {
         body: { style, dataset: {}, classList: { toggle() {} } },
         getElementById: () => ({ dataset: {}, setAttribute() {} })
@@ -179,7 +187,7 @@ test('personal color override can be disabled without losing the theme button co
     const context = {
         document, window: { shopThemes: themes }, setInterval, clearInterval, setTimeout, clearTimeout,
         personalConfig: { ...require('../module/tools/personalSettings').defaults,
-            appearance: { theme: 'candy', themeOverrides: { candy: edit } }, scroll: {},
+            appearance: { theme: 'copy1', themeOverrides: { copy1: edit } }, scroll: {},
             useCustomColors: true, primaryColor: '#112233', backgroundColor: '#445566' },
         appearanceSignature: '', language: 'en', $: () => element
     };

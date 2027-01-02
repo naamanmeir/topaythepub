@@ -364,7 +364,7 @@
                     return;
                 }
                 const sendsMessage = rule.groups?.flat().some(action => action.kind === 'message');
-                if (!window.confirm(`להפעיל לבדיקה את ${rule.name}?${sendsMessage ? ' הבדיקה תשלח הודעות בפועל.' : ''}`)) return;
+                if (!await window.uiConfirm(`להפעיל לבדיקה את ${rule.name}?${sendsMessage ? ' הבדיקה תשלח הודעות בפועל.' : ''}`)) return;
                 testButton.disabled = true;
                 try {
                     await post('test', { id: rule.id, ...(requiresCustomer ? { customerId } : {}) });
@@ -386,7 +386,7 @@
                 const unit = devices.find(item => item.reference === reference);
                 stopButton.textContent = references.length > 1 ? `עצירת בקר ${unit?.id || reference}` : 'עצירת הבקר וניקוי התור';
                 stopButton.addEventListener('click', async () => {
-                    if (!window.confirm('לעצור את הבקר ולבטל את כל רצפי הפעולות המשתמשים בו?')) return;
+                    if (!await window.uiConfirm('לעצור את הבקר ולבטל את כל רצפי הפעולות המשתמשים בו?', { danger: true })) return;
                     stopButton.disabled = true;
                     try {
                         await post('stop', { id: reference });
@@ -403,7 +403,7 @@
             remove.type = 'button';
             remove.textContent = 'מחיקה';
             remove.addEventListener('click', async () => {
-                if (!window.confirm(`למחוק את האינטראקציה ${rule.name}?`)) return;
+                if (!await window.uiConfirm(`למחוק את האינטראקציה ${rule.name}?`, { danger: true })) return;
                 try {
                     await post('delete', { id: rule.id });
                     if (editing === rule.id) edit(null);
@@ -659,12 +659,12 @@
     trigger.addEventListener('change', updateTriggerFields);
     for (const [checkbox, kind] of [[hardwareDestination, 'device'], [spotifyDestination, 'spotify'],
         [messageDestination, 'message'], [audioDestination, 'audio']]) {
-        checkbox.addEventListener('change', () => {
+        checkbox.addEventListener('change', async () => {
             const matching = Array.from(steps.children).filter(step =>
                 kind === 'device' ? !['spotify', 'message', 'audio'].includes(step.querySelector('[name="type"]').value) :
                     step.querySelector('[name="type"]').value === kind);
             if (!checkbox.checked && matching.length) {
-                if (!window.confirm('ביטול היעד יסיר את הפעולות שלו. להמשיך?')) {
+                if (!await window.uiConfirm('ביטול היעד יסיר את הפעולות שלו. להמשיך?')) {
                     checkbox.checked = true;
                     return;
                 }

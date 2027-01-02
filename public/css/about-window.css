@@ -1,0 +1,147 @@
+/* The about window, in the pub's wood-and-leaves style. Colours follow the theme. */
+.aboutWindow {
+    box-sizing: border-box;
+    width: min(420px, 94vw);
+    max-height: 92svh;
+    padding: 0;
+    overflow: visible;
+    border: 4px solid #7a4a22;
+    border-radius: 28px 12px;
+    background: var(--bg03);
+    color: var(--text01);
+    box-shadow: 0 0 0 4px #5cb338, 0 18px 40px rgb(0 0 0 / 45%);
+    text-align: center;
+    animation: aboutIn 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+.aboutWindow[open] { display: flex; flex-direction: column; }
+.aboutWindow::backdrop { background: rgb(10 30 15 / 60%); }
+.aboutWindow > * { flex: none; }
+.aboutWindow button { font: inherit; cursor: pointer; touch-action: manipulation; }
+.aboutX {
+    position: absolute;
+    z-index: 2;
+    top: -14px;
+    inset-inline-end: -8px;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    background: #d9534f;
+    color: #fff;
+    box-shadow: 0 4px 10px rgb(0 0 0 / 35%);
+    font-weight: 800;
+}
+.aboutSign {
+    margin: 10px 44px 0;
+    padding: 4px 10px;
+    border: 3px solid #5a3415;
+    border-radius: 10px;
+    background: repeating-linear-gradient(0deg, #a86b34 0 9px, #96592a 9px 11px);
+    color: #fff;
+    text-shadow: 0 2px 2px rgb(0 0 0 / 60%);
+}
+.aboutSign h2 { margin: 0; font-size: 1.35rem; }
+.aboutScene {
+    position: relative;
+    height: 170px;
+    margin: 10px 10px 0;
+    overflow: hidden;
+    border-radius: 16px;
+    background: linear-gradient(#aee2ff 0 68%, #7cc04a 68% 100%);
+    direction: ltr;
+}
+.aboutScene > * { position: absolute; }
+.aboutSun { top: 8px; right: 12px; font-size: 1.8rem; animation: aboutSpin 14s linear infinite; }
+.aboutTree { left: 50%; bottom: 16px; translate: -50% 0; font-size: 140px; line-height: 1; }
+.aboutWindow .aboutApple {
+    width: 44px;
+    height: 44px;
+    margin: -8px 0 0 -22px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 1.6rem;
+    animation: aboutSwing 2.4s ease-in-out calc(var(--i) * -0.5s) infinite;
+    transition: top 0.6s cubic-bezier(0.5, 0, 1, 0.6), rotate 0.6s;
+}
+.aboutWindow .aboutApple.is-picked { top: 74% !important; rotate: 200deg; animation: none; cursor: default; }
+.aboutScore {
+    left: 8px;
+    bottom: 6px;
+    margin: 0;
+    padding: 1px 10px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 90%);
+    color: #24421c;
+    font-size: 0.85rem;
+    font-weight: 700;
+    direction: rtl;
+}
+[dir="ltr"] .aboutScore { direction: ltr; }
+.aboutScene.is-done .aboutTree { animation: aboutShake 0.35s ease-in-out 4; }
+.aboutWindow .aboutTalk {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 2px 10px;
+    min-height: 92px;
+    margin: 10px 10px 0;
+    padding: 8px 12px;
+    border: 3px solid #7a4a22;
+    border-radius: 16px;
+    background: var(--bg01);
+    color: var(--text01);
+    text-align: start;
+}
+.aboutWho { grid-row: span 2; font-size: 2.6rem; }
+.aboutLines { font-weight: 700; }
+.aboutNext { justify-self: end; font-size: 0.8rem; opacity: 0.75; }
+.aboutNext::after { content: " ◂"; }
+[dir="ltr"] .aboutNext::after { content: " ▸"; }
+.aboutLinks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 10px 0; }
+.aboutWindow .aboutLinks > * {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px;
+    margin: 0;
+    padding: 6px 2px;
+    border: 2px solid #1f6f3a;
+    border-radius: 14px 6px;
+    background: linear-gradient(160deg, #5cb338, #1f6f3a);
+    box-shadow: 0 4px 0 #174f2a;
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.aboutLinks b { font-size: 1.5rem; }
+.aboutWindow .aboutLinks > *:active { translate: 0 3px; box-shadow: 0 1px 0 #174f2a; }
+.aboutWindow .aboutDone {
+    min-height: 46px;
+    margin: 14px 10px 10px;
+    border: 2px solid var(--border01);
+    border-radius: 999px;
+    background: var(--bg01);
+    color: var(--text01);
+    font-weight: 800;
+}
+/* Short screens keep everything reachable. */
+@media (max-height: 640px) {
+    .aboutWindow { overflow-y: auto; margin-block: auto; }
+    .aboutScene { height: 130px; }
+    .aboutTree { font-size: 105px; }
+    .aboutX { top: 6px; inset-inline-end: 6px; }
+}
+@keyframes aboutIn { from { opacity: 0; scale: 0.7; } }
+@keyframes aboutSpin { to { rotate: 360deg; } }
+@keyframes aboutSwing { 50% { rotate: 12deg; } }
+@keyframes aboutShake { 25% { rotate: -4deg; } 75% { rotate: 4deg; } }
+body[data-shop-motion="off"] .aboutWindow, body[data-shop-motion="off"] .aboutWindow *,
+html:is([data-power="eco"], [data-power="saver"]) .aboutWindow * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    .aboutWindow, .aboutWindow * { animation: none !important; transition: none !important; }
+}

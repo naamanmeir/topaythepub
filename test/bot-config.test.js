@@ -84,6 +84,7 @@ test('only admins may access settings and writes require a same-origin JSON requ
 test('new configurations default to Google while older saved providers are preserved', () => {
     const defaults = store.getSettings();
     assert.equal(defaults.chatbot.provider, 'google');
+    assert.equal(defaults.chatbot.fastReplies, true);
     assert.equal(defaults.chatbot.huggingfaceModel, 'deepseek-ai/DeepSeek-V4.1-Flash');
     assert.equal(defaults.chatbot.grokModel, 'grok-4.7');
     assert.equal(defaults.webSearch.enabled, false);
@@ -120,6 +121,7 @@ test('new configurations default to Google while older saved providers are prese
     }), { mode: 0o600 });
     const legacy = store.getSettings();
     assert.equal(legacy.chatbot.provider, 'anthropic');
+    assert.equal(legacy.chatbot.fastReplies, true);
     assert.equal(legacy.webSearch.enabled, true);
     assert.equal(legacy.painter.provider, 'huggingface');
     assert.equal(legacy.painter.translateEnabled, false);
@@ -172,6 +174,29 @@ test('bot error history paginates, includes details, and redacts credentials', a
     assert.equal(second.errors[0].message, 'error-11');
     assert.equal(second.errors.at(-1).message, 'error-0');
     assert.equal(second.nextBefore, null);
+});
+
+test('painter follow-up settings persist, validate limits and reach the board', async () => {
+    const settings = store.getSettings();
+    assert.equal(settings.painter.followUpEnabled, false);
+    assert.equal(settings.painter.followUpScope, 'all');
+    settings.painter.followUpEnabled = true;
+    settings.painter.followUpPosts = 20;
+    settings.painter.followUpMinutes = 120;
+    settings.painter.followUpPrompt = 'Preserve the scene and apply the added request.';
+    assert.equal((await save({ settings, credentials: {}, clearCredentials: [] })).status, 200);
+    assert.deepEqual(store.getBoardSettings({}, 'he').painterFollowUp, {
+        enabled: true, scope: 'all', posts: 20, minutes: 120,
+        prompt: 'Preserve the scene and apply the added request.'
+    });
+    for (const [key, value] of [['followUpPosts', 0], ['followUpPosts', 21], ['followUpMinutes', 0],
+        ['followUpMinutes', 121], ['followUpScope', 'invalid'], ['followUpPrompt', ''], ['followUpPrompt', 'x'.repeat(2001)]]) {
+        const invalid = structuredClone(settings);
+        invalid.painter[key] = value;
+        assert.equal((await save({ settings: invalid, credentials: {}, clearCredentials: [] })).status, 400);
+    }
+    settings.painter.followUpEnabled = false;
+    store.save(settings, {}, []);
 });
 
 test('settings and write-only credentials persist and are applied immediately', async () => {
@@ -265,6 +290,7 @@ test('settings and write-only credentials persist and are applied immediately', 
             }
         }
     });
+
     const fsPromises = require('fs/promises');
     const originalMkdir = fsPromises.mkdir;
     const originalWriteFile = fsPromises.writeFile;
@@ -284,6 +310,30 @@ test('settings and write-only credentials persist and are applied immediately', 
     assert.equal(cleared.status, 200);
     assert.equal((await cleared.json()).credentials.openai.source, 'environment');
     assert.equal(store.getSecret('openai'), 'environment-test-key');
+});
+
+test('relevance rules persist through the automation API and invalid updates do not overwrite them', async () => {
+    const originalSettings = store.getSettings();
+    const settings = structuredClone(originalSettings);
+    settings.relevance = { enabled: true, minLevel: 30, minScore: 40, maxPerSource: 4,
+        rules: [{ source: 'facts', match: '#12', tags: ['hours', 'opening'], level: 80 }] };
+    try {
+        const response = await save({ settings, credentials: {}, clearCredentials: [] });
+        assert.equal(response.status, 200);
+        assert.deepEqual((await response.json()).settings.relevance, settings.relevance);
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(configDir, 'bots.json'))).settings.relevance, settings.relevance);
+        for (const invalid of [
+            { ...settings.relevance, minScore: 101 }, { ...settings.relevance, minLevel: -1 },
+            { ...settings.relevance, maxPerSource: 0 },
+            { ...settings.relevance, rules: [{ ...settings.relevance.rules[0], level: 101 }] },
+            { ...settings.relevance, rules: [{ ...settings.relevance.rules[0], tags: ['bad[tag]'] }] }
+        ]) {
+            assert.equal((await save({ settings: { ...settings, relevance: invalid }, credentials: {}, clearCredentials: [] })).status, 400);
+            assert.deepEqual(store.getSettings().relevance, settings.relevance);
+        }
+    } finally {
+        store.save(originalSettings, {}, []);
+    }
 });
 
 test('invalid input cannot overwrite configuration or expose credentials', async () => {
@@ -381,6 +431,7 @@ test('saved follow-up settings take effect on the next post without restarting',
     settings.chatbot.followUpPosts = 10;
     settings.chatbot.followUpMinutes = 2;
     settings.chatbot.followUpFocusEnabled = true;
+    settings.relevance.enabled = false;
     settings.forum.enabled = false;
     Date.now = () => now;
     global.fetch = async (url, options) => {
@@ -524,6 +575,7 @@ test('admin chat test uses the configured bot statelessly and reports failures',
         logger.error = message => logged.push(message);
         const settings = store.getSettings();
         settings.chatbot.provider = 'openai';
+        settings.relevance.enabled = false;
         store.save(settings, {}, []);
         global.fetch = async (url, options) => {
             if (String(url).startsWith(base)) return originalFetch(url, options);

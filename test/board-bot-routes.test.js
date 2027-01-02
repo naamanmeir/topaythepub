@@ -24,10 +24,11 @@ let busySettings = { chatbotBusy: { mode: 'during', delaySeconds: 5 }, painterBu
 let boardOverrides = {};
 let enabled = { chatbotEnabled: true, painterEnabled: true };
 let followUp = { enabled: false, scope: 'session', posts: 5, minutes: 10 };
+let painterSettings = { enabled: false, scope: 'all', posts: 5, minutes: 10, prompt: 'Apply the added request.' };
 let nextPostId = 0;
 let instructions = { enabled: true, helpTitle: 'Help', items: [{ command: '!wifi', message: 'Wifi is free' }, { command: '!wifi pass', message: 'Password is 1234' }, { command: '!hours', message: 'Open 9-5', send: false }] };
 mock('../module/tools/botConfigStore', {
-    getBoardSettings: ui => ({ ui: { ...ui, ...boardOverrides }, ...enabled, ...busySettings, chatbotFollowUp: followUp, lang: 'he', instructions }),
+    getBoardSettings: ui => ({ ui: { ...ui, ...boardOverrides }, ...enabled, ...busySettings, chatbotFollowUp: followUp, painterFollowUp: painterSettings, lang: 'he', instructions }),
     getSettings: () => ({ instructions }),
     redactSecrets: text => String(text)
 });
@@ -205,6 +206,131 @@ test('follow-up eligibility includes exact maximum time and recent-post boundari
     }
 });
 
+test('painter follow-ups combine requests from any user and take priority over implicit chat', async () => {
+    const initialChatCalls = chatCalls;
+    const initialPhotoCalls = photoCalls;
+    try {
+        await submit('local', 'דייויד שלום', 'painter-a');
+        await submit('local', 'צייר ציור של חתול', 'painter-a');
+        // Enabling follow-ups also applies to a recently delivered painting.
+        painterSettings = { ...painterSettings, enabled: true, prompt: 'Keep the previous scene.' };
+        followUp = { enabled: true, scope: 'all', posts: 20, minutes: 10 };
+        await submit('local', 'make it blue', 'painter-b');
+        assert.deepEqual(calls.at(-1), [
+            'image', 2, 'Keep the previous scene.\n\nPrevious image description:\nחתול\n\nAdditional request:\nmake it blue', undefined
+        ]);
+        await submit('local', 'add a hat', 'painter-c');
+        assert.deepEqual(calls.at(-1), [
+            'image', 2, 'Keep the previous scene.\n\nPrevious image description:\nחתול\n\nAdditional request:\nmake it blue\n\nAdditional request:\nadd a hat', undefined
+        ]);
+        assert.equal(chatCalls, initialChatCalls + 1);
+        await submit('local', 'דייויד hello', 'painter-c');
+        assert.equal(chatCalls, initialChatCalls + 2);
+        assert.equal(photoCalls, initialPhotoCalls + 3);
+        await submit('local', '!wifi', 'painter-c');
+        await waitFor(() => posts.some(row => row.post === 'David: Wifi is free'));
+        assert.equal(photoCalls, initialPhotoCalls + 3);
+        await submit('local', 'צייר מוצר שנראה כמו ציור של בירה', 'painter-c');
+        await submit('local', 'add foam', 'painter-b');
+        assert.deepEqual(calls.at(-1), [
+            'image', 2, 'Keep the previous scene.\n\nPrevious image description:\nציור של בירה\n\nAdditional request:\nadd foam', 1
+        ]);
+        enabled = { chatbotEnabled: true, painterEnabled: false };
+        await submit('local', 'do not paint', 'painter-b');
+        assert.equal(photoCalls, initialPhotoCalls + 5);
+    } finally {
+        enabled = { chatbotEnabled: true, painterEnabled: true };
+        painterSettings = { enabled: false, scope: 'all', posts: 5, minutes: 10, prompt: 'Apply the added request.' };
+        followUp = { enabled: false, scope: 'session', posts: 5, minutes: 10 };
+    }
+});
+
+test('painter follow-ups honor session, exact time and post boundaries without renewing on failure', async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    painterSettings = { enabled: true, scope: 'session', posts: 20, minutes: 1, prompt: 'Apply the added request.' };
+    try {
+        let count = photoCalls;
+        await submit('local', 'unrequested image', 'fresh-painter-session');
+        assert.equal(photoCalls, count);
+        await submit('local', 'צייר תמונה של חתול', 'painter-boundary');
+        assert.equal(photoCalls, ++count);
+        await submit('local', 'another user', 'other-painter-session');
+        assert.equal(photoCalls, count);
+        now += 60000;
+        await submit('local', 'at the limit', 'painter-boundary');
+        assert.equal(photoCalls, ++count);
+        now += 60001;
+        await submit('local', 'too late', 'painter-boundary');
+        assert.equal(photoCalls, count);
+
+        painterSettings.posts = 1;
+        await submit('local', 'צייר תמונה של חתול', 'painter-boundary');
+        assert.equal(photoCalls, ++count);
+        await submit('local', 'displace reply', 'other-painter-session');
+        await submit('local', 'outside post window', 'painter-boundary');
+        assert.equal(photoCalls, count);
+        painterSettings.posts = 20;
+        await submit('local', 'צייר תמונה של חתול', 'painter-boundary');
+        assert.equal(photoCalls, ++count);
+        now += 59000;
+        imageFails = true;
+        await submit('local', 'failed addition', 'painter-boundary');
+        assert.equal(photoCalls, ++count);
+        imageFails = false;
+        await submit('local', 'successful addition', 'painter-boundary');
+        assert.equal(photoCalls, ++count);
+        assert.match(calls.at(-1)[2], /חתול\n\nAdditional request:\nsuccessful addition$/);
+        assert.doesNotMatch(calls.at(-1)[2], /failed addition/);
+        now += 59000;
+        imageFails = true;
+        await submit('local', 'another failed addition', 'painter-boundary');
+        assert.equal(photoCalls, ++count);
+        imageFails = false;
+        now += 2000;
+        await submit('local', 'failure did not renew', 'painter-boundary');
+        assert.equal(photoCalls, count);
+    } finally {
+        Date.now = realNow;
+        imageFails = false;
+        painterSettings = { enabled: false, scope: 'all', posts: 5, minutes: 10, prompt: 'Apply the added request.' };
+    }
+});
+
+test('painter follow-ups received while busy are not queued or added to the next description', async () => {
+    const current = gate();
+    const insert = gate();
+    painterSettings = { enabled: true, scope: 'all', posts: 20, minutes: 10, prompt: 'Apply the added request.' };
+    busySettings.painterBusy = { mode: 'ignore', delaySeconds: 5 };
+    try {
+        await submit('local', 'צייר תמונה של חתול', 'busy-painter');
+        const count = photoCalls;
+        photoGate = current;
+        await send('local', 'make it blue');
+        await waitFor(() => photobot.photobotIsBusy);
+        blockedInsert = insert;
+        const pending = send('local', 'add a hat rejected');
+        await waitFor(() => insert.entered);
+        current.release();
+        await waitFor(() => !photobot.photobotIsBusy);
+        insert.release();
+        await pending;
+        assert.equal(photoCalls, count + 1);
+        photoGate = undefined;
+        await submit('local', 'add a scarf');
+        assert.match(calls.at(-1)[2], /make it blue\n\nAdditional request:\nadd a scarf$/);
+        assert.doesNotMatch(calls.at(-1)[2], /hat/);
+    } finally {
+        current.release();
+        insert.release();
+        blockedInsert = undefined;
+        photoGate = undefined;
+        painterSettings = { enabled: false, scope: 'all', posts: 5, minutes: 10, prompt: 'Apply the added request.' };
+        busySettings.painterBusy = { mode: 'during', delaySeconds: 5 };
+    }
+});
+
 test('failed and busy chatbot requests do not renew follow-up windows', async () => {
     const realNow = Date.now;
     let now = realNow();
@@ -293,6 +419,18 @@ for (const route of ['local']) {
         assert.ok(posts.some(post => post.user === 75 && post.post === 'reply'));
         await submit(route, 'צייר תמונה של חתול');
         assert.ok(posts.some(post => post.user === 76 && post.img === '"../photobot/test.png"'));
+    });
+
+    test(`${route} board says when a bot is out of credit`, async () => {
+        posts.length = 0;
+        const original = chatbot.talkToDavid;
+        chatbot.talkToDavid = async () => { throw new Error('Google Gemini request failed (402): depleted'); };
+        try {
+            await submit(route, 'דייויד שלום');
+        } finally {
+            chatbot.talkToDavid = original;
+        }
+        assert.ok(posts.some(post => post.user === 75 && post.post.includes('נגמר לי הקרדיט')));
     });
 
     test(`${route} board uses configured commands and enable switches`, async () => {

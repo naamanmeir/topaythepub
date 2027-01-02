@@ -246,7 +246,7 @@ test('an image from another folder is copied to items only when the product is c
     let failure = true;
     const context = {
         imgSelect: '', creationImagePath: 'photobot/art.png', console: { error() {} },
-        window: { confirm: () => true },
+        window: { uiConfirm: () => true },
         document: { getElementById: id => elements[id] },
         updateSelectedImageLabel() {}, getItemImagesAsHtml() {}, getProducts() {},
         xhttp: { open: (method, url) => requests.push(url), send() {} },

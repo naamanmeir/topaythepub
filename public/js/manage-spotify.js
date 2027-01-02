@@ -172,7 +172,7 @@
         }
     });
     document.getElementById('spotifyDisconnect').addEventListener('click', async () => {
-        if (!window.confirm('ניתוק Spotify ימחק את רשימות הלקוחות ואת היסטוריית בקשות השירים. להמשיך?')) return;
+        if (!await window.uiConfirm('ניתוק Spotify ימחק את רשימות הלקוחות ואת היסטוריית בקשות השירים. להמשיך?', { danger: true })) return;
         try {
             await api('disconnect', {});
             settingsLoaded = false;

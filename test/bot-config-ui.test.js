@@ -17,6 +17,7 @@ test('instruction rows can move up and down while preserving their order', () =>
             previousElementSibling: { get: () => rows.children[rows.children.indexOf(row) - 1] || null },
             nextElementSibling: { get: () => rows.children[rows.children.indexOf(row) + 1] || null }
         });
+
         rows.children.push(row);
         return row;
     });
@@ -29,6 +30,48 @@ test('instruction rows can move up and down while preserving their order', () =>
     assert.equal(context.movePairRow(rows, items[2], 'up'), true);
     assert.deepEqual(rows.children.map(row => row.value), ['third', 'first', 'second']);
     assert.equal(context.movePairRow(rows, items[1], 'down'), false);
+});
+
+test('relevance rule editor preserves saved tags and levels and supports adding and removing rows', () => {
+    const walk = root => [root, ...root.children.flatMap(walk)];
+    function element(tag) {
+        return {
+            tagName: tag.toUpperCase(), children: [], dataset: {}, listeners: {},
+            append(...items) {
+                for (const item of items) { item.parent = this; this.children.push(item); }
+            },
+            addEventListener(type, handler) { this.listeners[type] = handler; },
+            querySelectorAll(selector) {
+                return walk(this).filter(item => selector === '.botRelevanceRule' && item.className?.split(' ').includes('botRelevanceRule'));
+            },
+            querySelector(selector) {
+                const key = selector.match(/data-rule="([^"]+)"/)?.[1];
+                return walk(this).find(item => item.dataset.rule === key);
+            },
+            remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+        };
+    }
+    let dirtyEvents = 0;
+    const context = { Event: class {}, document: {
+        createElement: element, addEventListener() {},
+        getElementById: () => ({ dispatchEvent() { dirtyEvents++; } })
+    } };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/bot-config.js'), 'utf8'), context);
+    context.fixture = { settings: { relevance: { rules: [
+        { source: 'facts', match: '#12', tags: ['hours', 'opening'], level: 80 }
+    ] } } };
+    vm.runInNewContext('botConfigData = fixture; editor = buildRelevanceRulesField({ key: "relevance" }, { key: "rules", type: "relevanceRules", label: "Rules" })', context);
+    assert.deepEqual(JSON.parse(JSON.stringify(context.readRelevanceRules(context.editor))), context.fixture.settings.relevance.rules);
+    context.editor.children.at(-1).listeners.click();
+    const rows = context.editor.querySelectorAll('.botRelevanceRule');
+    rows[1].querySelector('[data-rule="match"]').value = 'opening hours';
+    rows[1].querySelector('[data-rule="tags"]').value = 'schedule, hours';
+    rows[1].querySelector('[data-rule="level"]').value = '0';
+    rows[0].children.at(-1).listeners.click();
+    assert.deepEqual(JSON.parse(JSON.stringify(context.readRelevanceRules(context.editor))), [
+        { source: 'all', match: 'opening hours', tags: ['schedule', 'hours'], level: 0 }
+    ]);
+    assert.equal(dirtyEvents, 2);
 });
 
 test('chatbot settings are grouped without dropping fields or their values', () => {
@@ -162,7 +205,7 @@ test('fact editor can reorder all rows and edit the first fact', async () => {
             else if (url.endsWith('/1')) Object.assign(facts.find(item => item.id === 1), body);
             return { ok: true, json: async () => ({ facts: facts.map(item => ({ ...item })) }) };
         },
-        confirm: () => true
+        window: { uiConfirm: () => true }
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/bot-config.js'), 'utf8'), context);
 

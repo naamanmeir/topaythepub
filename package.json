@@ -18,6 +18,8 @@
       "./public/*",
       "./module/*",
       "./data/audio/**",
+      "./test/**",
+      "./docs/**",
       "./config/ui-config.json",
       "./config/ports.json*"
     ]

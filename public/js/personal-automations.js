@@ -76,7 +76,7 @@ async function loadPersonalAutomations() {
             remove.type = 'button';
             remove.textContent = 'מחיקה';
             remove.onclick = async () => {
-                if (!confirm('למחוק את כלל ההודעות האוטומטיות?')) return;
+                if (!await window.uiConfirm('למחוק את כלל ההודעות האוטומטיות?', { danger: true })) return;
                 remove.disabled = true;
                 try {
                     await personalManageRequest('automations/delete', { id: rule.id });

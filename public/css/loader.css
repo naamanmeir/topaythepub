@@ -26,6 +26,26 @@
     height: var(--loader-size, 64px);
 }
 .pageLoaderArt img { width: 100%; height: 100%; object-fit: contain; }
+.pageLoaderBar {
+    position: relative;
+    overflow: hidden;
+    width: 170px;
+    max-width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text04, #6f9f7c) 25%, transparent);
+}
+.pageLoaderBar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #8bd05a, var(--loader-color, #2f8a3a));
+    transform-origin: left center;
+    scale: var(--loader-progress, 0.08) 1;
+    transition: scale 0.35s ease;
+}
+[dir="rtl"] .pageLoaderBar::before { transform-origin: right center; }
 /* Animated nature drawings, from views/partials/loader-art.ejs. */
 .loaderScene { width: 100%; height: 100%; overflow: visible; --loader-cycle: calc(var(--loader-duration) * 2.8); }
 .loaderFoliage { fill: var(--loader-color, #4f9d3a); }
@@ -115,6 +135,26 @@
 @keyframes loaderFlap { 50% { transform: scaleX(0.45); } }
 @keyframes loaderFlicker { from { transform: scale(1, 0.9) skewX(-4deg); } to { transform: scale(0.92, 1.1) skewX(4deg); } }
 @keyframes loaderGlow { from { transform: scale(0.8); opacity: 0.12; } to { transform: scale(1.1); opacity: 0.35; } }
+.loaderScene :is(.loaderBeat, .loaderLift, .loaderHop, .loaderTwinkle, .loaderDance, .loaderLights) { transform-box: fill-box; transform-origin: center; }
+.loaderBeat { animation: loaderBeat var(--loader-duration) ease-in-out infinite; }
+.loaderLift { animation: loaderLift calc(var(--loader-duration) * 2) ease-out infinite both; animation-delay: calc(var(--loader-duration) * var(--i) / 2); }
+.loaderHop { animation: loaderHop var(--loader-duration) ease-in-out infinite; animation-delay: calc(var(--loader-duration) * var(--i) / 6); }
+.loaderTwinkle { animation: loaderTwinkle calc(var(--loader-duration) * 1.5) ease-in-out infinite; animation-delay: calc(var(--loader-duration) * var(--i) / -5); }
+.loaderScene .loaderDance { transform-origin: center bottom; animation: loaderDance var(--loader-duration) ease-in-out infinite; animation-delay: calc(var(--loader-duration) * var(--i) / -3); }
+.loaderLights { animation: loaderSpin calc(var(--loader-duration) * 6) linear infinite; }
+.loaderWave { animation: loaderWave calc(var(--loader-duration) * (1.4 + var(--i) * 0.5)) linear infinite; }
+@keyframes loaderBeat { 15%, 45% { transform: scale(1.14); } 30%, 60% { transform: scale(1); } }
+@keyframes loaderLift { 0% { transform: translateY(8px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-22px); opacity: 0; } }
+@keyframes loaderHop { 40% { transform: translateY(-9px); } }
+@keyframes loaderTwinkle { 0%, 100% { transform: scale(0.35); opacity: 0.35; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes loaderDance { 0%, 100% { transform: rotate(-9deg); } 25%, 75% { transform: rotate(0) translateY(-6px); } 50% { transform: rotate(9deg); } }
+@keyframes loaderWave { to { transform: translateX(-20px); } }
+.pageLoader[data-animation="heartbeat"] img { animation: loaderBeat var(--loader-duration) ease-in-out infinite; }
+.pageLoader[data-animation="dance"] img { transform-origin: 50% 100%; animation: loaderDance calc(var(--loader-duration) * 1.5) ease-in-out infinite; }
+.pageLoader[data-animation="hop"] img { animation: loaderHop var(--loader-duration) ease-in-out infinite; }
+.pageLoader[data-animation="spin"] img { animation: loaderSpin calc(var(--loader-duration) * 2) linear infinite; }
+.pageLoader[data-animation="disco"] img { animation: loaderDisco calc(var(--loader-duration) * 3) linear infinite; }
+@keyframes loaderDisco { 50% { filter: hue-rotate(180deg) saturate(2); transform: scale(1.12) rotate(8deg); } 100% { filter: hue-rotate(360deg); } }
 
 .loaderPreview { display: flex; align-items: center; justify-content: center; min-height: 240px; overflow: hidden; }
 .loaderImages { max-height: 220px; overflow-y: auto; }
@@ -131,17 +171,25 @@
     left: 50%;
     translate: -50% -50%;
     pointer-events: none;
-    transition: opacity 0.35s ease, visibility 0s linear 0.35s;
-    animation: loaderGiveUp 0s linear 10s forwards;
+    transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+    animation: kioskFadeIn 0.35s ease backwards, loaderGiveUp 0s linear 10s forwards;
 }
 .page-ready .shop-page .pageLoader { opacity: 0; visibility: hidden; }
-.shop-page :is(#divTopMenu, #divSideMenu, #productsDiv) { transition: opacity 0.35s ease; }
-/* The name field fades in last, after the menus and products. */
-.shop-page #searchBoxDiv { transition: opacity 0.45s ease 0.35s; }
-html:not(.page-ready) .shop-page :is(#divTopMenu, #divSideMenu, #productsDiv, #searchBoxDiv) {
+/* Everything that arrives while loading stays unseen, then fades in from the top of the page down.
+   Only opacity moves: a moving box would carry the buttons placed against the page along with it. */
+html:not(.page-ready) .shop-page :is(#divHeader, #openSideMenu, #divFloatMenu, #divTopMenu, #divSideMenu,
+    #searchBoxDiv, .coachSlot, #guideHint, #productsDiv, #divFooter) {
     opacity: 0;
     animation: loaderReveal 0s linear 10s forwards;
 }
+html:not(.page-ready) .shop-page::before { opacity: 0; }
+.page-ready .shop-page :is(#divHeader, #openSideMenu, #divFloatMenu, #divSideMenu) { animation: kioskFadeIn 0.6s ease backwards; }
+.page-ready .shop-page #divTopMenu { animation: kioskFadeIn 0.6s ease 0.1s backwards; }
+.page-ready .shop-page #searchBoxDiv { animation: kioskFadeIn 0.6s ease 0.2s backwards; }
+.page-ready .shop-page :is(.coachSlot, #guideHint) { animation: kioskFadeIn 0.6s ease 0.3s backwards; }
+.page-ready .shop-page #productsDiv { animation: kioskFadeIn 0.7s ease 0.4s backwards; }
+.page-ready .shop-page #divFooter { animation: kioskFadeIn 0.7s ease 0.5s backwards; }
 html:not(.page-ready) .shop-page :is(#divContent, #divTopMenu, #openSideMenu) { pointer-events: none; }
+@keyframes kioskFadeIn { from { opacity: 0; } }
 @keyframes loaderGiveUp { to { visibility: hidden; } }
 @keyframes loaderReveal { to { opacity: 1; } }

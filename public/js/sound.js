@@ -9,6 +9,7 @@
     };
     let settings = { ...defaults };
     let settingsRequest = 0;
+    let soundCacheKey = `${Date.now()}`;
     let enabled = true;
     let context;
     let activeTone;
@@ -66,6 +67,7 @@
             }
             if (request === settingsRequest) {
                 settings = Object.fromEntries(Object.keys(defaults).map(key => [key, next[key]]));
+                soundCacheKey = `${Date.now()}-${request}`;
             }
         } catch (error) {
             console.error('Unable to load sound settings:', error);
@@ -96,7 +98,7 @@
         if (choice.startsWith('file:')) {
             const prefix = location.pathname.startsWith('/personal') ? '/personal/api/sound/' : '/events/sound/';
             stop();
-            playClip(prefix + choice.slice(5), false);
+            playClip(`${prefix}${choice.slice(5)}?v=${soundCacheKey}`, false);
             return;
         }
         const tone = choice.slice(5);

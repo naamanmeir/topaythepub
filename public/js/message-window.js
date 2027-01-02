@@ -9,6 +9,7 @@ function openMessageWindow(message, className, options) {
     messageWindow = windowElement;
     windowElement.className = 'messageWindow';
     windowElement.setAttribute('role', 'alert');
+    windowElement.messageOnClose = options.onClose;
     const text = document.createElement(options.card ? 'div' : 'p');
     if (options.card) {
         windowElement.classList.add('card');
@@ -89,6 +90,9 @@ function closeMessageWindow() {
     closing.style.opacity = '0';
     setTimeout(() => {
         closing.remove();
-        if (messageWindow === closing) messageWindow = undefined;
+        if (messageWindow === closing) {
+            messageWindow = undefined;
+            closing.messageOnClose?.();
+        }
     }, 600);
 }

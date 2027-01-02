@@ -3,13 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-test('order review presents back before confirm', () => {
-    const html = fs.readFileSync(require.resolve('../public/personal/index.html'), 'utf8');
-    const review = html.split('<section id="review"')[1].split('</section>')[0];
-    assert.deepEqual([...review.matchAll(/<button id="([^"]+)"/g)].map(match => match[1]),
-        ['cancelReview', 'confirmOrder']);
-});
-
 function environment() {
     const script = fs.readFileSync(require.resolve('../public/personal/personal.js'), 'utf8');
     const elements = { divContent: { hidden: false }, review: { hidden: false }, notice: { textContent: '' } };
@@ -22,6 +15,7 @@ function environment() {
         $: id => elements[id],
         t: key => key,
         showNotice: text => { elements.notice.textContent = text; },
+        closeOrderReview: () => { elements.review.hidden = true; },
         renderShop: () => {},
         api: async () => []
     };

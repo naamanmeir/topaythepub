@@ -164,4 +164,101 @@
     </g>
     <path class="loaderFlame" style="--i:1" d="M50 47q10 12 6 20q-6 8-12 0q-4-8 6-20z" fill="#ff7043"/>
 </svg>
+<% } else if (style === 'blossom') { %>
+<svg class="loaderScene loaderTree" viewBox="0 0 100 100">
+    <ellipse cx="50" cy="93" rx="34" ry="5" fill="#8bbd5a"/>
+    <path class="loaderRise" d="M44 93C48 80 48 68 46 58L32 45l4-3 12 10-1-18h6l-1 16 13-12 4 4-15 15c-2 12-1 22 4 34z" fill="#8a5a33"/>
+    <g class="loaderPetals">
+        <% [[31, 42, 15], [69, 40, 16], [50, 25, 19], [38, 29, 13], [60, 43, 12], [50, 44, 10]].forEach(([x, y, r], order) => { %>
+        <circle class="loaderGrow" style="--i:<%= order + 1 %>" cx="<%= x %>" cy="<%= y %>" r="<%= r %>" opacity="0.92"/>
+        <% }); %>
+    </g>
+    <g fill="#fff"><% [[33, 37], [50, 18], [64, 32], [45, 40], [70, 47]].forEach(([x, y], order) => { %>
+        <circle class="loaderGrow" style="--i:<%= order + 7 %>" cx="<%= x %>" cy="<%= y %>" r="3.5"/>
+    <% }); %></g>
+    <g fill="#f06292"><% [[24, 52], [58, 58], [76, 48]].forEach(([x, y]) => { %>
+        <ellipse class="loaderFall" cx="<%= x %>" cy="<%= y %>" rx="4" ry="2.5"/>
+    <% }); %></g>
+</svg>
+<% } else if (style === 'waves') { %>
+<svg class="loaderScene" viewBox="0 0 100 100" style="overflow:hidden">
+    <circle cx="70" cy="28" r="12" fill="#ffd54a"/>
+    <g class="loaderFly">
+        <path d="M30 50q14-18 30 0q-16 18-30 0z" fill="#ff8a65"/>
+        <path d="M32 50l-12-10v20z" fill="#ff8a65"/>
+        <circle cx="52" cy="47" r="2.5" fill="#222"/>
+    </g>
+    <% ['#8fd3f4', '#4aa3df', '#2678b8'].forEach((color, row) => { %>
+    <path class="loaderWave" style="--i:<%= row %>" d="M-20 <%= 62 + row * 11 %>q10-10 20 0t20 0t20 0t20 0t20 0t20 0t20 0V100H-20z" fill="<%= color %>"/>
+    <% }); %>
+</svg>
+<% } else if (style === 'night') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="46" fill="#1b1f4b"/>
+    <path class="loaderFly" d="M62 24a24 24 0 1 0 14 38a20 20 0 0 1-14-38z" fill="#ffe8a3"/>
+    <g fill="#fff"><% [[24, 30], [40, 16], [74, 24], [80, 48], [20, 56], [66, 78], [32, 76]].forEach(([x, y], order) => { %>
+        <path class="loaderTwinkle" style="--i:<%= order %>" d="M<%= x %> <%= y - 6 %>q1 5 6 6q-5 1-6 6q-1-5-6-6q5-1 6-6z"/>
+    <% }); %></g>
+</svg>
+<% } else if (style === 'hearts') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <path class="loaderBeat" d="M50 82C14 58 12 36 28 28q14-6 22 10q8-16 22-10c16 8 14 30-22 54z" fill="var(--loader-color, #e5484d)"/>
+    <g fill="#f48fb1"><% [[12, 70, 0], [82, 66, 1], [22, 30, 2], [76, 24, 3]].forEach(([x, y, order]) => { %>
+        <path class="loaderLift" style="--i:<%= order %>" d="M<%= x + 5 %> <%= y + 10 %>c-9-6-9-12-4-13q3-1 4 3q1-4 4-3c5 1 5 7-4 13z"/>
+    <% }); %></g>
+</svg>
+<% } else if (style === 'together') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <ellipse cx="50" cy="91" rx="46" ry="4" fill="#8bbd5a"/>
+    <path d="M22 66q14-10 28 0q14-10 28 0" fill="none" stroke="#8a5a33" stroke-width="4" stroke-linecap="round"/>
+    <% ['#e5484d', '#4aa8d8', '#77b255'].forEach((color, order) => { const x = 22 + order * 28; %>
+    <g class="loaderHop" style="--i:<%= order %>">
+        <path d="M<%= x %> 46l-12 30h24z" fill="<%= color %>"/>
+        <path d="M<%= x - 5 %> 74l-4 14M<%= x + 5 %> 74l4 14" stroke="<%= color %>" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="<%= x %>" cy="38" r="10" fill="#ffd8b0"/>
+        <path d="M<%= x - 5 %> 39q5 6 10 0" fill="none" stroke="#4a2a17" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <% }); %>
+    <path class="loaderBeat" d="M50 26c-16-10-14-22-6-22q5 0 6 6q1-6 6-6c8 0 10 12-6 22z" fill="#e5484d"/>
+</svg>
+<% } else if (style === 'smile') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <g class="loaderSun" stroke="#f7b32b" stroke-width="6" stroke-linecap="round">
+        <path d="M50 3v10M50 87v10M3 50h10M87 50h10M17 17l7 7M76 76l7 7M83 17l-7 7M24 76l-7 7"/>
+    </g>
+    <g class="loaderBeat">
+        <circle cx="50" cy="50" r="30" fill="#ffd23f"/>
+        <path d="M39 38v8M61 38v8" stroke="#5b3b12" stroke-width="5" stroke-linecap="round"/>
+        <path d="M34 57q16 20 32 0" fill="none" stroke="#5b3b12" stroke-width="5" stroke-linecap="round"/>
+        <g fill="#ff9f7a"><circle cx="30" cy="55" r="5"/><circle cx="70" cy="55" r="5"/></g>
+    </g>
+</svg>
+<% } else if (style === 'disco') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <g class="loaderLights" opacity="0.55">
+        <path d="M50 50L2 22V44z" fill="#ff2e93"/><path d="M50 50L98 22V44z" fill="#00e5ff"/>
+        <path d="M50 50L12 96h24z" fill="#ffe600"/><path d="M50 50L88 96H64z" fill="#7c4dff"/>
+    </g>
+    <path d="M50 0v26" stroke="#6b7280" stroke-width="3"/>
+    <circle cx="50" cy="50" r="25" fill="#aab8d0"/>
+    <g fill="none" stroke="#6b7794" stroke-width="2">
+        <path d="M27 40h46M25 50h50M27 60h46"/>
+        <ellipse cx="50" cy="50" rx="9" ry="25"/><ellipse cx="50" cy="50" rx="18" ry="25"/>
+    </g>
+    <g fill="#fff"><% [[40, 36], [62, 56], [38, 62], [60, 34]].forEach(([x, y], order) => { %>
+        <path class="loaderTwinkle" style="--i:<%= order * 2 %>" d="M<%= x %> <%= y - 7 %>q1 6 7 7q-6 1-7 7q-1-6-7-7q6-1 7-7z"/>
+    <% }); %></g>
+</svg>
+<% } else if (style === 'dancers') { %>
+<svg class="loaderScene" viewBox="0 0 100 100">
+    <% ['#ff2e93', '#7c4dff', '#00b8d4'].forEach((color, order) => { const x = 20 + order * 30; %>
+    <g class="loaderDance" style="--i:<%= order %>" stroke="<%= color %>" stroke-width="6" stroke-linecap="round" fill="none">
+        <path d="M<%= x %> 42v26l-9 24M<%= x %> 68l9 24M<%= x %> 50l-12-14M<%= x %> 50l13 8"/>
+        <circle cx="<%= x %>" cy="29" r="8" fill="<%= color %>" stroke="none"/>
+    </g>
+    <% }); %>
+    <g class="loaderLift" style="--i:1" fill="#f7b32b" stroke="#f7b32b" stroke-width="2.5">
+        <ellipse cx="46" cy="18" rx="4" ry="3"/><path d="M50 18V4l8 4" fill="none"/>
+    </g>
+</svg>
 <% } %>

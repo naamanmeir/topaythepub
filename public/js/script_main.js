@@ -5,8 +5,6 @@ const timerRefreshContentTime = 9995000;
 const timerRefreshElementsTime = 9995000;
 const timerRefreshCssTime = 9995000;
 // const logOutTime = 60000;
-const closeSideMenuTimeoutTime = 10000;
-const sideMenuSlideTime = "0.6s";
 const windowFadeTime = 800;
 
 let autoLogoutTime = 90000;
@@ -29,7 +27,6 @@ const divSideMenu = document.getElementById("divSideMenu");
 const divFloatMenu = document.getElementById("divFloatMenu");
 const divContent = document.getElementById("divContent");
 const divMessageBoard = document.getElementById("divMessageBoard");
-const divAbout = document.getElementById("divAbout");
 const divFooter = document.getElementById("divFooter");
 
 divFullPage.style.opacity = "1";
@@ -37,6 +34,7 @@ divFullPage.style.opacity = "1";
 const openSideMenu = document.getElementById("openSideMenu");
 
 let appendedScriptObjectContent;
+let sideMenuController;
 
 window.addEventListener('load', loadUtiliti, true);
 function loadUtiliti() {
@@ -167,38 +165,15 @@ function displaySideMenu(content) {
     divSideMenu.className = "sideMenu";
     divSideMenu.inert = true;
     window.viewPrefs?.mount();
-    openSideMenu.addEventListener("click",openSideMenuFunc);
+    sideMenuController ||= window.setupSideMenu(divSideMenu, openSideMenu);
 };
 
-function openSideMenuFunc(){    
-    divSideMenu.inert = false;
-    openSideMenu.setAttribute('aria-expanded', 'true');
-    divSideMenu.style.transition = `all ${sideMenuSlideTime}`;
-    divSideMenu.style.width = "10rem";
-    divSideMenu.style.borderWidth = "2px";
-    let closeSideMenu = document.getElementById("closeSideMenu");
-    closeSideMenu.addEventListener("click",closeSideMenuFunc);
-    openSideMenu.removeEventListener("click",openSideMenuFunc);
-    openSideMenu.addEventListener("click",closeSideMenuFunc);
-    divContent.addEventListener('click',() =>{
-        closeSideMenuFunc();
-    });
-    setTimeout(closeSideMenuFunc,closeSideMenuTimeoutTime);
+function openSideMenuFunc(){
+    sideMenuController?.open();
 };
 
-function closeSideMenuFunc(){    
-    if (divSideMenu.contains(document.activeElement)) {
-        openSideMenu.focus();
-    }
-    divSideMenu.inert = true;
-    openSideMenu.setAttribute('aria-expanded', 'false');
-    divSideMenu.style.width = "0px";
-    divSideMenu.style.borderWidth = "0px";
-    openSideMenu.removeEventListener("click",closeSideMenuFunc);
-    openSideMenu.addEventListener("click",openSideMenuFunc);
-    divContent.removeEventListener('click',() =>{
-        closeSideMenuFunc();
-    });
+function closeSideMenuFunc(){
+    sideMenuController?.close();
 };
 
 function displayFloatMenu(content) {
@@ -243,23 +218,10 @@ function populateAbout() {
     getRequest("./app/about", displayAbout);
 };
 function displayAbout(content) {
-    closeSideMenuFunc();  
-    divAbout.className = "divAbout";
-    divAbout.innerHTML = content;
-    divFullPage.addEventListener('click',() =>{
-        closeAbout();
-    });
-    window.addEventListener('popstate', function() {
-        closeAbout();
-    });
-};
-function closeAbout(){
-    divAbout.className = "divAboutClose";
-    divAbout.innerHTML = "";
+    closeSideMenuFunc();
     closeAppAttempt = 6;
-    divFullPage.removeEventListener('click',() =>{
-        closeAbout();
-})};
+    openAbout(content);
+};
 
 
 //------------------------SEND GET REQUEST TO: url WITH -> callback function AND APPENDED data----------------

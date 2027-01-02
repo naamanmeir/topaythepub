@@ -96,7 +96,7 @@
             if (r.ok) loadUsers(true);
         }));
         actions.appendChild(button('Delete', 'danger', async () => {
-            if (!confirm('Delete user "' + u.user + '"?')) return;
+            if (!await window.uiConfirm('Delete user "' + u.user + '"?', { danger: true })) return;
             const r = await api('/users/' + u.userId + '/delete', {});
             show(r.ok ? r.message : r.error, r.ok);
             if (r.ok) loadUsers(true);
@@ -129,7 +129,7 @@
     });
 
     restartButton.addEventListener('click', async () => {
-        if (!confirm('Restart the application now? Active connections will be interrupted.')) return;
+        if (!await window.uiConfirm('Restart the application now? Active connections will be interrupted.', { danger: true })) return;
         restartButton.disabled = true;
         restartStatus.textContent = 'Requesting restart...';
         const result = await api('/restart', {});
@@ -205,7 +205,7 @@
         timeZoneSelect.value = result.timeZone;
         timeStatus.textContent = '';
         showClock();
-        if (!clockTimer) clockTimer = setInterval(showClock, 1000);
+        if (!clockTimer) clockTimer = setInterval(() => { if (!document.hidden) showClock(); }, 1000);
     }
 
     timeZoneSelect.addEventListener('change', () => {

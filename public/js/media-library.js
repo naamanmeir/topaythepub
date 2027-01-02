@@ -66,7 +66,9 @@
 
     function applyView() {
         const folder = $('mediaFolder').value;
+        const unused = $('mediaUsage').value === 'unused';
         const candidates = images.filter(image => !folder || image.path.startsWith(folder + '/'))
+            .filter(image => !unused || !describeUsage(image.usage))
             .map(image => ({ ...image, modified: Date.parse(image.modified), source: image }));
         view = window.filterAndSortImages(candidates, window.readImageFilters('media')).map(image => image.source);
         $('mediaCount').textContent = view.length + ' מתוך ' + images.length + ' תמונות';
@@ -155,8 +157,8 @@
             await request('/manage/media/remove', { path });
         } catch (error) {
             if (error.code !== 'in_use') throw error;
-            if (!confirm('התמונה ' + name + ' בשימוש (' + describeUsage(error.usage) +
-                '). מחיקה תסיר אותה מהמקומות האלה. להמשיך?')) return false;
+            if (!await window.uiConfirm('התמונה ' + name + ' בשימוש (' + describeUsage(error.usage) +
+                '). מחיקה תסיר אותה מהמקומות האלה. להמשיך?', { danger: true })) return false;
             await request('/manage/media/remove', { path, force: true });
         }
         return true;
@@ -245,7 +247,7 @@
     });
     $('mediaViewerDelete').addEventListener('click', async () => {
         const image = currentImage();
-        if (!confirm('למחוק את ' + image.name + '?')) return;
+        if (!await window.uiConfirm('למחוק את ' + image.name + '?', { danger: true })) return;
         try {
             if (!(await removeImage(image.path, image.name))) return;
             say('התמונה נמחקה');
@@ -287,7 +289,7 @@
     $('mediaMoveSelected').addEventListener('click', () => transferSelected('/manage/media/move', 'הועברו'));
     $('mediaCopySelected').addEventListener('click', () => transferSelected('/manage/media/duplicate', 'הועתקו'));
     $('mediaDeleteSelected').addEventListener('click', async () => {
-        if (!confirm('למחוק ' + selected.size + ' תמונות?')) return;
+        if (!await window.uiConfirm('למחוק ' + selected.size + ' תמונות?', { danger: true })) return;
         let removed = 0;
         const failed = [];
         for (const path of Array.from(selected)) {
@@ -306,6 +308,18 @@
     });
     $('mediaSearch').addEventListener('input', applyView);
     for (const id of ['mediaFolder', 'mediaType', 'mediaSort']) $(id).addEventListener('change', applyView);
+    // A hidden selection must never reach the bulk delete after switching what is shown.
+    $('mediaUsage').addEventListener('change', () => { selected.clear(); applyView(); });
+    window.showMediaFiles = async ({ folder = '', unused = false } = {}) => {
+        selected.clear();
+        $('mediaSearch').value = '';
+        $('mediaType').value = '';
+        $('mediaSort').value = 'size-desc';
+        $('mediaUsage').value = unused ? 'unused' : '';
+        await load();
+        $('mediaFolder').value = folder;
+        applyView();
+    };
     $('mediaRefreshButton').addEventListener('click', () => load());
     $('mediaUploadButton').addEventListener('click', () => $('mediaFile').click());
     $('mediaFile').addEventListener('change', async () => {

@@ -1,7 +1,7 @@
 function openStaffTable(table, title) {
     const tableWindow = window.open('', title, 'width=1000,height=800');
     if (!tableWindow) {
-        window.alert('לא ניתן לפתוח את הטבלה. יש לאפשר חלונות קופצים.');
+        window.uiAlert('לא ניתן לפתוח את הטבלה. יש לאפשר חלונות קופצים.');
         return;
     }
 

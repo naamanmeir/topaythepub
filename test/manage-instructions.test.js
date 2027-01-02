@@ -50,6 +50,7 @@ test('management navigation has the requested right-to-left order and destinatio
         ['משתמשים', 'clients'],
         ['אספקה', 'supply'],
         ['עיצוב חנות', 'shopTheme'],
+        ['ערכות שמורות', 'uiPresets'],
         ['ספריית מדיה', 'media'],
         ['הודעות', 'messages'],
         ['אפליקציה אישית', 'personalSettings'],
@@ -69,7 +70,7 @@ test('management navigation has the requested right-to-left order and destinatio
         }));
     assert.deepEqual(groups.slice(0, 4), [
         { label: 'חנות', targets: ['products', 'clients', 'supply'] },
-        { label: 'עיצוב', targets: ['shopTheme', 'media'] },
+        { label: 'עיצוב', targets: ['shopTheme', 'uiPresets', 'media'] },
         { label: 'תקשורת', targets: ['messages', 'personalSettings', 'qrLogin', 'interactions', 'chatbot', 'hardware'] },
         { label: 'ניהול וכספים', targets: ['accounting', 'manage'] }
     ]);

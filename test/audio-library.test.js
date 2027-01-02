@@ -63,6 +63,52 @@ test('library serializes concurrent uploads, persists settings and only exposes 
     }
 });
 
+test('duration limits and replacement preserve IDs, reject stale edits and leave presets unchanged', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audio-replace-'));
+    try {
+        const library = createAudioLibrary(directory);
+        const { revision } = require('../module/tools/audioLibrary');
+        const data = wav();
+        const longer = Buffer.alloc(44 + 61 * 8000);
+        data.copy(longer, 0, 0, 44);
+        longer.writeUInt32LE(longer.length - 8, 4);
+        longer.writeUInt32LE(longer.length - 44, 40);
+        assert.equal((await library.list()).maxDuration, 60);
+        await assert.rejects(library.add(longer, 'Long'), /60 seconds/);
+        await library.setMaxDuration(300);
+        const file = await library.add(longer, 'Long');
+        const maximum = Buffer.alloc(44 + 300 * 8000);
+        data.copy(maximum, 0, 0, 44);
+        maximum.writeUInt32LE(maximum.length - 8, 4);
+        maximum.writeUInt32LE(maximum.length - 44, 40);
+        const atLimit = await library.add(maximum, 'Maximum');
+        assert.deepEqual(await library.read(atLimit.id), maximum);
+        const tooLong = Buffer.alloc(44 + 301 * 8000);
+        data.copy(tooLong, 0, 0, 44);
+        tooLong.writeUInt32LE(tooLong.length - 8, 4);
+        tooLong.writeUInt32LE(tooLong.length - 44, 40);
+        await assert.rejects(library.add(tooLong, 'Too long'), /300 seconds/);
+        const changed = Buffer.from(longer);
+        changed[44] = 123;
+        await assert.rejects(library.replace(file.id, changed, '0'.repeat(64)), { code: 'AUDIO_CHANGED' });
+        assert.deepEqual(await library.read(file.id), longer);
+        await library.saveEvents({ ...defaults, order: `file:${file.id}` });
+        assert.deepEqual(await library.replace(file.id, changed, revision(longer)), { id: file.id, name: 'Long' });
+        assert.deepEqual(await library.readSaved(file.id), changed);
+        assert.equal((await library.list()).events.order, `file:${file.id}`);
+        const preset = (await library.list()).files.find(entry => entry.preset);
+        await assert.rejects(library.replace(preset.id, data, revision(await library.read(preset.id))), /preset/);
+        await library.setMaxDuration(1);
+        assert.deepEqual(await library.read(file.id), changed);
+        await assert.rejects(library.replace(file.id, changed, revision(changed)), /1 seconds/);
+        assert.equal((await createAudioLibrary(directory).list()).maxDuration, 1);
+        assert.throws(() => library.setMaxDuration(301), TypeError);
+    } finally {
+        for (const file of await fs.readdir(directory)) await fs.unlink(path.join(directory, file));
+        await fs.rmdir(directory);
+    }
+});
+
 test('renaming, manual ordering and archiving preserve existing saved audio', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audio-edit-'));
     try {

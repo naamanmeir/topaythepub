@@ -1,0 +1,512 @@
+/* The product cards, as set on the design page (product-cards.js). The doubled attribute outranks shop.css. */
+[data-cards-color] { --card-edge: var(--text04, #4f9d5d); }
+[data-cards-color="green"] { --card-edge: #4f9d5d; }
+[data-cards-color="orange"] { --card-edge: #f08c00; }
+[data-cards-color="pink"] { --card-edge: #e0699f; }
+[data-cards-color="blue"] { --card-edge: #2f9bff; }
+[data-cards-color="gold"] { --card-edge: #d4a017; }
+
+[data-cards][data-cards] :is(#productsDiv, .cardsPreview) > .item { touch-action: manipulation; --edge: var(--card-edge); }
+[data-cards-image-pinch="on"] :is(#productsDiv, .cardsPreview) > .item img { touch-action: pan-x pan-y; pointer-events: auto; }
+.item[data-image-pinching="on"] { animation-play-state: paused !important; transition: none !important; }
+.productImageZoom { position: absolute; display: block; margin: 0; overflow: hidden; pointer-events: none; background-repeat: no-repeat; }
+[data-cards-color="rainbow"][data-cards] :is(#productsDiv, .cardsPreview) > .item:nth-child(5n+1) { --edge: #e8590c; }
+[data-cards-color="rainbow"][data-cards] :is(#productsDiv, .cardsPreview) > .item:nth-child(5n+2) { --edge: #f0b400; }
+[data-cards-color="rainbow"][data-cards] :is(#productsDiv, .cardsPreview) > .item:nth-child(5n+3) { --edge: #37a34a; }
+[data-cards-color="rainbow"][data-cards] :is(#productsDiv, .cardsPreview) > .item:nth-child(5n+4) { --edge: #2f80ed; }
+[data-cards-color="rainbow"][data-cards] :is(#productsDiv, .cardsPreview) > .item:nth-child(5n) { --edge: #9b51e0; }
+
+[data-cards]:not([data-cards-look="theme"]) :is(#divContent > #productsDiv, .cardsPreview) { gap: var(--card-gap); }
+[data-cards][data-cards-columns="1"] :is(#divContent > #productsDiv, .cardsPreview) { grid-template-columns: minmax(0, 1fr); }
+[data-cards][data-cards-columns="2"] :is(#divContent > #productsDiv, .cardsPreview) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-cards][data-cards-columns="3"] :is(#divContent > #productsDiv, .cardsPreview) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+[data-cards][data-cards-columns="4"] :is(#divContent > #productsDiv, .cardsPreview) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Room around the cards for their rings, shadows and count. */
+[data-cards]:not([data-cards-look="theme"]) :is(#divContent > #productsDiv, .cardsPreview) { padding: 8px 6px 18px; }
+
+/* Border styles */
+[data-cards][data-cards]:not([data-cards-look="theme"]) :is(#productsDiv, .cardsPreview) > .item {
+    border: var(--card-border) solid var(--edge);
+    border-radius: var(--card-radius);
+    box-shadow: 0 5px 14px rgb(0 0 0 / 16%);
+    transition: translate 0.08s, box-shadow 0.15s;
+}
+[data-cards][data-cards][data-cards-look="leaf"] :is(#productsDiv, .cardsPreview) > .item {
+    border-radius: var(--card-radius) 6px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--edge) 16%, var(--bg03, #fff)), var(--bg03, #fff) 55%);
+}
+[data-cards][data-cards][data-cards-look="raised"] :is(#productsDiv, .cardsPreview) > .item {
+    box-shadow: 0 6px 0 color-mix(in srgb, var(--edge) 70%, #000), 0 10px 16px rgb(0 0 0 / 22%);
+}
+[data-cards][data-cards][data-cards-look="raised"] :is(#productsDiv, .cardsPreview) > .item:active {
+    translate: 0 5px;
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--edge) 70%, #000), 0 3px 6px rgb(0 0 0 / 22%);
+}
+[data-cards][data-cards][data-cards-look="sticker"] :is(#productsDiv, .cardsPreview) > .item {
+    border-color: #fff;
+    box-shadow: 0 0 0 2px var(--edge), 0 7px 14px rgb(0 0 0 / 25%);
+    rotate: -1.2deg;
+}
+[data-cards][data-cards][data-cards-look="sticker"] :is(#productsDiv, .cardsPreview) > .item:nth-child(even) { rotate: 1.2deg; }
+[data-cards][data-cards][data-cards-look="wood"] :is(#productsDiv, .cardsPreview) > .item {
+    border-color: #8a5428;
+    background: #fff4dc;
+    box-shadow: inset 0 0 0 3px var(--edge), 0 6px 0 #5c3515, 0 10px 14px rgb(0 0 0 / 25%);
+    --itemName: #4a2a0c;
+    --itemPrice: #7a4a10;
+}
+[data-cards][data-cards][data-cards-look="neon"] :is(#productsDiv, .cardsPreview) > .item {
+    background: #161a2b;
+    box-shadow: 0 0 8px var(--edge), 0 0 18px color-mix(in srgb, var(--edge) 60%, transparent), inset 0 0 10px color-mix(in srgb, var(--edge) 45%, transparent);
+    --itemName: #fff;
+    --itemPrice: #ffe27a;
+}
+[data-cards][data-cards][data-cards-look="sketch"] :is(#productsDiv, .cardsPreview) > .item {
+    border-style: dashed;
+    border-radius: var(--card-radius) 8px var(--card-radius) 12px / 10px var(--card-radius) 14px var(--card-radius);
+    box-shadow: 4px 5px 0 color-mix(in srgb, var(--edge) 30%, transparent);
+}
+
+/* Name and price */
+[data-cards][data-cards][data-cards] :is(#productsDiv, .cardsPreview) > .item itemName {
+    font-size: calc(var(--shop-item-size, calc(1.05rem * var(--shop-font-scale, 1))) * var(--card-text, 1));
+}
+[data-cards][data-cards][data-cards] :is(#productsDiv, .cardsPreview) > .item itemPrice {
+    font-size: calc(var(--shop-item-size, calc(1rem * var(--shop-font-scale, 1))) * var(--card-text, 1));
+}
+[data-cards][data-cards][data-cards-price="tag"] :is(#productsDiv, .cardsPreview) > .item itemPrice:not(:empty) {
+    border-radius: 6px 999px 999px 6px;
+    background: var(--edge);
+    color: #fff;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 45%);
+    padding-inline: 18px;
+}
+[data-cards][data-cards][data-cards-price="plain"] :is(#productsDiv, .cardsPreview) > .item itemPrice { background: none; padding-inline: 0; }
+[data-cards][data-cards][data-cards] :is(#productsDiv, .cardsPreview) > .item itemPrice { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+/* Narrow cards: less padding and smaller marks, so words and prices stay whole. */
+[data-cards][data-cards]:is([data-cards-columns="3"], [data-cards-columns="4"]) :is(#productsDiv, .cardsPreview) > .item { padding: 6px; }
+[data-cards][data-cards][data-cards]:is([data-cards-columns="3"], [data-cards-columns="4"]) :is(#productsDiv, .cardsPreview) > .item itemPrice { padding-inline: 6px; }
+[data-cards][data-cards]:is([data-cards-columns="3"], [data-cards-columns="4"]) :is(#productsDiv, .cardsPreview) > .item > .itemAdd:not(:empty) { font-size: 20px; }
+[data-cards][data-cards][data-cards-add="corner"]:is([data-cards-columns="3"], [data-cards-columns="4"]) :is(#productsDiv, .cardsPreview) > .item > .itemAdd { right: 2px; top: 2px; width: 24px; height: 24px; }
+
+/* Picture shape */
+[data-cards][data-cards][data-cards-picture="round"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item img {
+    width: 92%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 50%;
+}
+[data-cards][data-cards][data-cards-picture="square"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item img { height: auto; aspect-ratio: 1; }
+[data-cards][data-cards][data-cards-picture="wide"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item img { height: auto; aspect-ratio: 2; }
+/* The placeholder of a card without a picture keeps the same shape. */
+[data-cards][data-cards][data-cards-picture="round"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { width: 92%; height: auto; aspect-ratio: 1; border-radius: 50%; }
+[data-cards][data-cards][data-cards-picture="square"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { height: auto; aspect-ratio: 1; }
+[data-cards][data-cards][data-cards-picture="wide"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { height: auto; aspect-ratio: 2; }
+
+/* The "add" mark */
+.item > .itemAdd { display: none; }
+[data-cards][data-cards-add="corner"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--edge);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+    color: #fff;
+    font: 700 26px/1 Arial, sans-serif;
+    pointer-events: none;
+}
+[data-cards][data-cards-add="bar"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd {
+    display: block;
+    align-self: stretch;
+    grid-column: 1 / -1;
+    margin-top: 10px;
+    padding: 6px;
+    border-radius: 999px;
+    background: var(--edge);
+    color: #fff;
+    font: 800 1rem/1.4 var(--main-font, sans-serif);
+    text-shadow: 0 1px 2px rgb(0 0 0 / 45%);
+    pointer-events: none;
+}
+[data-cards][data-cards-add="bar"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd::after { content: " " var(--card-add-text); }
+html[dir="rtl"] [data-cards] :is(#productsDiv, .cardsPreview) > .item > .itemAdd { direction: rtl; text-align: center; }
+
+/* How many were picked; with removal on, tapping it takes one back. */
+[data-cards][data-cards][data-cards-badge="big"] :is(#productsDiv, .cardsPreview) > .item > .itemCount {
+    top: -8px;
+    left: -6px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 46px;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 4px 12px;
+    border: 3px solid #fff;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 35%);
+    font-size: 1.6rem;
+    animation: cardCount 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+[data-cards][data-cards][data-cards-badge="big"] :is(#productsDiv, .cardsPreview) > .item > .itemCount:empty { display: none; }
+[data-cards][data-cards][data-cards-badge="big"][data-shop-image="background"] #productsDiv > .item > .itemCount { top: 6px; left: 6px; }
+[data-cards][data-cards-remove="on"] :is(#productsDiv, .cardsPreview) > .item > .itemCount::after {
+    content: "−";
+    margin-inline-start: 6px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #c4462a;
+    color: #fff;
+}
+[data-cards-remove="on"]:not([data-cards-steps="on"]) :is(#productsDiv, .cardsPreview) > .item > .itemCount { pointer-events: auto; cursor: pointer; }
+
+/* The count takes the mark's place on a chosen card, so the two never collide. */
+[data-cards][data-cards][data-cards-add="corner"] :is(#productsDiv, .cardsPreview) > .item:has(> .itemCount:not(:empty)) > .itemAdd { visibility: hidden; }
+
+/* Chosen products stand out. */
+[data-cards][data-cards][data-cards-selected="on"] :is(#productsDiv, .cardsPreview) > .item:has(> .itemCount:not(:empty)) {
+    border-color: var(--edge);
+    background: color-mix(in srgb, var(--edge) 28%, var(--bg03, #fff));
+    outline: 4px solid var(--edge);
+    outline-offset: 2px;
+}
+[data-cards][data-cards][data-cards-look="neon"][data-cards-selected="on"] :is(#productsDiv, .cardsPreview) > .item:has(> .itemCount:not(:empty)) {
+    background: color-mix(in srgb, var(--edge) 35%, #161a2b);
+}
+
+/* Minus, count and plus along the bottom of the card. */
+.item > .itemDec { display: none; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item {
+    --step: var(--card-add-size, 42px);
+    padding-bottom: calc(var(--step) + 14px);
+}
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"]:is([data-cards-columns="3"], [data-cards-columns="4"]) :is(#productsDiv, .cardsPreview) > .item { --step: var(--card-add-size, 30px); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item > :is(.itemDec.itemDec, .itemAdd.itemAdd) {
+    visibility: visible;
+    position: absolute;
+    top: auto;
+    bottom: 7px;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: var(--step);
+    height: var(--step);
+    margin: 0;
+    padding: 0;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+    color: #fff;
+    font: 800 calc(var(--step) * 0.7)/1 Arial, sans-serif;
+    text-shadow: none;
+}
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd.itemAdd { right: 7px; left: auto; background: #2f8f46; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd.itemAdd::after { content: none; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item > .itemDec.itemDec { left: 7px; right: auto; background: #c4462a; cursor: pointer; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item:not(:has(> .itemCount:not(:empty))) > .itemDec.itemDec { opacity: 0.35; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item > .itemCount.itemCount {
+    top: auto;
+    bottom: 7px;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--step);
+    min-height: var(--step);
+    height: var(--step);
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--itemName, #223);
+    font-size: calc(var(--step) * 0.62);
+}
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item > .itemCount.itemCount:empty { display: none; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item > .itemCount.itemCount::after { content: none; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"][data-shop-image="background"] #productsDiv > .item:has(img) > .itemCount.itemCount { color: #fff; text-shadow: 0 1px 4px #000; }
+/* Four in a row leaves no room between the buttons, so the count sits above them. */
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"][data-cards-columns="4"] :is(#productsDiv, .cardsPreview) > .item { padding-bottom: calc(var(--step) * 2 + 12px); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"][data-cards-columns="4"] :is(#productsDiv, .cardsPreview) > .item > .itemCount.itemCount { bottom: calc(var(--step) + 9px); }
+
+/* Optional overrides leave the theme and existing compact layouts alone. */
+[data-cards][data-cards][data-cards][data-cards][data-cards-card-padding="on"] :is(#productsDiv, .cardsPreview) > .item { padding: min(var(--card-card-padding), 12%); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-card-padding="on"][data-cards-steps="on"] :is(#productsDiv, .cardsPreview) > .item { padding-bottom: calc(var(--step) + 14px + var(--card-card-padding)); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"]:is([data-cards-columns="4"], [data-cards-add-size="on"]) :is(#productsDiv, .cardsPreview) > .item { padding-bottom: calc(var(--step) * 2 + 12px + var(--card-card-padding, 0px)); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"][data-cards-add-size="on"] :is(#productsDiv, .cardsPreview) > .item > .itemCount.itemCount { bottom: calc(var(--step) + 9px); min-width: min(var(--step), calc(100% - 12px)); max-width: calc(100% - 12px); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-card-min-height="on"] :is(#productsDiv, .cardsPreview) > .item { min-height: var(--card-card-min-height); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-content-gap="on"] :is(#productsDiv, .cardsPreview) > .item { gap: var(--card-content-gap); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-content-gap="on"] :is(#productsDiv, .cardsPreview) > .item > img { margin-bottom: 0; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-content-gap="on"] :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { margin-bottom: 0; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-content-gap="on"] :is(#productsDiv, .cardsPreview) > .item > itemPrice { top: 0; margin-bottom: 0; }
+[data-cards][data-cards][data-cards][data-cards-align]:not([data-cards-align="theme"]) :is(#productsDiv, .cardsPreview) > .item { text-align: var(--card-align); align-items: var(--card-align); }
+[data-cards][data-cards][data-cards][data-cards-align]:not([data-cards-align="theme"]) :is(#productsDiv, .cardsPreview) > .item > :is(itemName, itemPrice) { justify-self: var(--card-align); text-align: var(--card-align); }
+
+[data-cards][data-cards][data-cards][data-cards-image-width="on"] :is(#productsDiv, .cardsPreview) > .item > img,
+[data-cards][data-cards][data-cards][data-cards-image-width="on"] :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { width: var(--card-image-width); }
+[data-cards][data-cards][data-cards][data-cards-image-width="on"][data-shop-items="full"][data-cards-image-placement="theme"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item { grid-template-columns: min(var(--card-image-width), 75%) minmax(0, 1fr); }
+[data-cards][data-cards][data-cards][data-cards-image-width="on"][data-shop-items="full"][data-cards-image-placement="theme"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item > img,
+[data-cards][data-cards][data-cards][data-cards-image-width="on"][data-shop-items="full"][data-cards-image-placement="theme"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { width: 100%; }
+[data-cards][data-cards][data-cards][data-shop-image="background"][data-cards-image-width="on"] #productsDiv > .item > img { left: calc((100% - var(--card-image-width)) / 2); }
+[data-cards][data-cards][data-cards][data-cards-image-height="on"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item > img,
+[data-cards][data-cards][data-cards][data-cards-image-height="on"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { height: var(--card-image-height); aspect-ratio: auto; }
+[data-cards][data-cards][data-cards][data-cards-image-padding="on"] :is(#productsDiv, .cardsPreview) > .item > img { padding: min(var(--card-image-padding), 12%); box-sizing: border-box; }
+[data-cards][data-cards][data-cards][data-cards-image-radius="on"] :is(#productsDiv, .cardsPreview) > .item > img,
+[data-cards][data-cards][data-cards][data-cards-image-radius="on"] :is(#productsDiv, .cardsPreview) > .item:not(:has(img))::before { border-radius: var(--card-image-radius); }
+[data-cards][data-cards][data-cards][data-cards-image-fit]:not([data-cards-image-fit="theme"]) :is(#productsDiv, .cardsPreview) > .item > img { object-fit: var(--card-image-fit); }
+[data-cards-image-position] :is(#productsDiv, .cardsPreview) > .item > img { object-position: var(--card-image-position); }
+[data-cards][data-cards][data-cards][data-cards-image-placement]:not([data-cards-image-placement="theme"], [data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item { display: flex; }
+[data-cards][data-cards][data-cards][data-cards-image-placement="top"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item > img { order: -1; }
+[data-cards][data-cards][data-cards][data-cards-image-placement="bottom"]:not([data-shop-image="background"]) :is(#productsDiv, .cardsPreview) > .item > img { order: 2; margin-top: 8px; }
+[data-cards][data-cards][data-cards][data-cards-image-placement="bottom"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd { order: 3; }
+
+[data-cards][data-cards][data-cards][data-cards-name-size="on"] :is(#productsDiv, .cardsPreview) > .item itemName { font-size: var(--card-name-size); }
+[data-cards][data-cards][data-cards][data-cards-price-size="on"] :is(#productsDiv, .cardsPreview) > .item itemPrice { font-size: var(--card-price-size); }
+[data-cards][data-cards][data-cards][data-cards-text-colors="on"] :is(#productsDiv, .cardsPreview) > .item itemName { color: var(--card-name-color); }
+[data-cards][data-cards][data-cards][data-cards-text-colors="on"] :is(#productsDiv, .cardsPreview) > .item itemPrice { color: var(--card-price-color); }
+[data-cards][data-cards][data-cards][data-cards-text-colors="on"]:not([data-cards-price="plain"]) :is(#productsDiv, .cardsPreview) > .item itemPrice { background: var(--card-price-background-color); }
+[data-cards][data-cards][data-cards][data-cards-price-position="after"] :is(#productsDiv, .cardsPreview) > .item itemPrice { margin-top: 6px; top: 0; align-self: auto; }
+[data-cards][data-cards][data-cards][data-cards-price-position="bottom"] :is(#productsDiv, .cardsPreview) > .item itemPrice { margin-top: auto; align-self: auto; top: 0; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-content-gap="on"][data-cards-price-position="after"] :is(#productsDiv, .cardsPreview) > .item itemPrice { margin-top: 0; }
+[data-cards][data-cards][data-cards][data-cards][data-cards-content-gap="on"][data-cards-image-placement="bottom"] :is(#productsDiv, .cardsPreview) > .item > img { margin-top: 0; }
+[data-cards][data-cards][data-cards][data-cards-price-position="above"] :is(#productsDiv, .cardsPreview) > .item itemPrice { order: 0; grid-row: 1; top: 0; margin-top: 0; }
+[data-cards][data-cards][data-cards][data-cards-price-position="above"] :is(#productsDiv, .cardsPreview) > .item itemName { order: 1; grid-row: 2; }
+
+[data-cards][data-cards][data-cards][data-cards][data-cards-add-colors="on"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd.itemAdd { background: var(--card-add-color); color: var(--card-add-text-color); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-add-font-size="on"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd.itemAdd { font-size: var(--card-add-font-size); }
+[data-cards][data-cards][data-cards][data-cards-add-size="on"][data-cards-add="corner"]:not([data-cards-steps="on"]) :is(#productsDiv, .cardsPreview) > .item > .itemAdd { width: min(var(--card-add-size), calc(100% - 12px)); height: var(--card-add-size); }
+[data-cards][data-cards][data-cards][data-cards-add-size="on"][data-cards-add="bar"]:not([data-cards-steps="on"]) :is(#productsDiv, .cardsPreview) > .item > .itemAdd { min-height: var(--card-add-size); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-steps="on"][data-cards-add-size="on"] :is(#productsDiv, .cardsPreview) > .item > :is(.itemDec.itemDec, .itemAdd.itemAdd) { max-width: calc(50% - 10px); }
+[data-cards][data-cards][data-cards][data-cards-add-position]:not([data-cards-add-position="theme"], [data-cards-steps="on"])[data-cards-add="corner"] :is(#productsDiv, .cardsPreview) > .item > .itemAdd { inset: var(--card-add-top) var(--card-add-right) var(--card-add-bottom) var(--card-add-left); }
+[data-cards][data-cards][data-cards][data-cards][data-cards][data-cards-badge-colors="on"] :is(#productsDiv, .cardsPreview) > .item > .itemCount.itemCount { background: var(--card-badge-color); color: var(--card-badge-text-color); }
+[data-cards][data-cards][data-cards][data-cards][data-cards-badge-font-size="on"] :is(#productsDiv, .cardsPreview) > .item > .itemCount.itemCount { font-size: var(--card-badge-font-size); }
+[data-cards][data-cards][data-cards][data-cards-badge-size="on"]:not([data-cards-steps="on"]) :is(#productsDiv, .cardsPreview) > .item > .itemCount { min-width: min(var(--card-badge-size), calc(100% - 12px)); min-height: var(--card-badge-size); }
+[data-cards][data-cards][data-cards][data-cards-badge-position]:not([data-cards-badge-position="theme"], [data-cards-steps="on"]) :is(#productsDiv, .cardsPreview) > .item > .itemCount { inset: var(--card-badge-top) var(--card-badge-right) var(--card-badge-bottom) var(--card-badge-left); }
+
+/* Calling for a tap, while nothing is chosen. */
+[data-cards][data-cards-attention="wave"] :is(#divContent:not([data-guide="pick"], .needItems) > #productsDiv, .cardsPreview):not(:has(.itemCount:not(:empty))) > .item {
+    animation: cardWave 6s ease-in-out 1.5s infinite;
+}
+[data-cards][data-cards-attention="glow"] :is(#divContent:not([data-guide="pick"], .needItems) > #productsDiv, .cardsPreview):not(:has(.itemCount:not(:empty))) > .item {
+    animation: cardGlow 3s ease-in-out infinite;
+}
+[data-cards][data-cards-attention="add"] :is(#productsDiv, .cardsPreview):not(:has(.itemCount:not(:empty))) > .item > .itemAdd {
+    animation: cardAdd 2.4s ease-in-out infinite;
+}
+[data-cards][data-cards-attention] :is(#productsDiv, .cardsPreview) > .item:nth-child(3n+2),
+[data-cards][data-cards-attention] :is(#productsDiv, .cardsPreview) > .item:nth-child(3n+2) > .itemAdd { animation-delay: 1.7s; }
+[data-cards][data-cards-attention] :is(#productsDiv, .cardsPreview) > .item:nth-child(3n),
+[data-cards][data-cards-attention] :is(#productsDiv, .cardsPreview) > .item:nth-child(3n) > .itemAdd { animation-delay: 1.9s; }
+
+@keyframes cardWave {
+    0%, 14%, 100% { transform: none; }
+    4% { transform: translateY(-7px) scale(1.04) rotate(-1.5deg); }
+    9% { transform: translateY(0) scale(0.98) rotate(1deg); }
+}
+@keyframes cardGlow { 50% { filter: drop-shadow(0 0 9px var(--card-edge)); } }
+@keyframes cardAdd {
+    0%, 40%, 100% { scale: 1; }
+    15% { scale: 1.3; }
+    28% { scale: 0.92; }
+}
+@keyframes cardCount { from { scale: 0.3; } }
+
+.cardFloat {
+    position: fixed;
+    z-index: 9000;
+    translate: -50% -50%;
+    pointer-events: none;
+    color: #fff;
+    font: 900 2rem/1 var(--main-font, sans-serif);
+    text-shadow: 0 0 4px #1f4d2b, 0 2px 6px rgb(0 0 0 / 60%);
+    direction: ltr;
+}
+img.cardFloat { width: 84px; height: 84px; object-fit: contain; }
+
+html:is([data-power="eco"], [data-power="saver"]) [data-cards][data-cards-attention] :is(#productsDiv, .cardsPreview) :is(.item, .itemAdd) { animation: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    [data-cards][data-cards][data-cards] :is(#productsDiv, .cardsPreview) :is(.item, .itemAdd, .itemCount) { animation: none; }
+}
+
+/* The product list's scrollbar (product-scroll.js), in place of the browser's. */
+[data-cards-scroll]:not([data-cards-scroll="theme"]) :is(#divContent > #productsDiv, .cardsPreview) { scrollbar-width: none; }
+[data-cards-scroll]:not([data-cards-scroll="theme"]) :is(#divContent > #productsDiv, .cardsPreview)::-webkit-scrollbar { display: none; }
+[data-cards][data-cards][data-cards][data-cards-scroll]:not([data-cards-scroll="theme"]) :is(#divContent > #productsDiv, .cardsPreview) {
+    padding-inline-end: calc(var(--card-scroll-rail-width, calc(var(--card-scroll) + 8px)) + 4px);
+}
+[data-cards][data-cards][data-cards][data-cards-scroll]:not([data-cards-scroll="theme"]) :is(#divContent > #productsDiv, .cardsPreview)[data-scroll-side="left"] {
+    padding-left: calc(var(--card-scroll-rail-width) + 4px);
+    padding-right: 6px;
+}
+[data-cards][data-cards][data-cards][data-cards-scroll]:not([data-cards-scroll="theme"]) :is(#divContent > #productsDiv, .cardsPreview)[data-scroll-side="right"] {
+    padding-right: calc(var(--card-scroll-rail-width) + 4px);
+    padding-left: 6px;
+}
+.scrollRail {
+    position: absolute;
+    z-index: 5;
+    width: var(--card-scroll-rail-width, calc(var(--card-scroll, 16px) + 8px));
+    opacity: var(--card-scroll-opacity, 1);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+.scrollRail:is([hidden], .empty) { visibility: hidden; }
+.scrollRail.held { cursor: grabbing; }
+.scrollRail::before {
+    content: "";
+    position: absolute;
+    inset: var(--card-scroll-track-inset, 4px) 0;
+    width: var(--card-scroll-track-width, var(--card-scroll-track-default, 6px));
+    max-width: 100%;
+    opacity: var(--card-scroll-track-opacity, 1);
+    margin-inline: auto;
+    border-radius: 999px;
+    background: var(--card-scroll-track, color-mix(in srgb, var(--card-edge, #4f9d5d) 28%, transparent));
+}
+.scrollThumb {
+    position: relative;
+    box-sizing: border-box;
+    width: var(--card-scroll, 16px);
+    margin-inline: auto;
+    border: var(--card-scroll-border-width, 2px) solid var(--card-scroll-border, #fff);
+    border-radius: 999px;
+    background: var(--card-scroll-thumb, var(--card-edge, #4f9d5d));
+    opacity: var(--card-scroll-thumb-opacity, 1);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+}
+[data-cards-scroll-show="scroll"] .scrollRail { opacity: var(--card-scroll-idle-opacity, 0.35); transition: opacity 0.3s; }
+[data-cards-scroll-show="scroll"] .scrollRail:is(.active, .held) { opacity: var(--card-scroll-opacity, 1); }
+
+/* A stem with little leaves, and a big leaf to hold. */
+[data-cards-scroll="vine"] .scrollRail::before {
+    --card-scroll-track-default: 100%;
+    border-radius: 0;
+    background:
+        radial-gradient(ellipse 5px 3px at 28% 30%, var(--card-scroll-decor, #6fae4f) 95%, transparent) 0 0 / 100% 34px,
+        radial-gradient(ellipse 5px 3px at 72% 70%, var(--card-scroll-decor, #8cc63f) 95%, transparent) 0 0 / 100% 34px,
+        linear-gradient(var(--card-scroll-track, #5f8a3c), var(--card-scroll-track, #5f8a3c)) center / var(--card-scroll-track-width, 3px) 100% no-repeat;
+}
+[data-cards-scroll="vine"] .scrollThumb {
+    border-radius: 50% / 24%;
+    background: linear-gradient(90deg, transparent calc(50% - 1px), var(--card-scroll-decor, #d9f2b4) 0 calc(50% + 1px), transparent 0),
+        linear-gradient(150deg, var(--card-scroll-thumb, #9ad35a), var(--card-scroll-thumb-dark, #3f8f3a) 70%);
+}
+[data-cards-scroll="rope"] .scrollRail::before {
+    background: repeating-linear-gradient(135deg, var(--card-scroll-track, #b5793a) 0 4px, var(--card-scroll-track-dark, #6e451d) 4px 6px);
+}
+[data-cards-scroll="rope"] .scrollThumb {
+    border-color: var(--card-scroll-border, #f3dcb2);
+    border-radius: 10px;
+    background: repeating-linear-gradient(45deg, var(--card-scroll-thumb, #c98d4b) 0 6px, var(--card-scroll-thumb-dark, #7a4d22) 6px 9px);
+}
+[data-cards-scroll="pill"] .scrollRail::before { --card-scroll-track-default: var(--card-scroll, 16px); }
+[data-cards-scroll="pill"] .scrollThumb {
+    background: linear-gradient(var(--card-scroll-decor, #fff9) 0 0) center / 55% 2px no-repeat,
+        linear-gradient(var(--card-scroll-decor, #fff9) 0 0) center calc(50% - 6px) / 55% 2px no-repeat,
+        linear-gradient(var(--card-scroll-decor, #fff9) 0 0) center calc(50% + 6px) / 55% 2px no-repeat,
+        var(--card-scroll-thumb, var(--card-edge, #4f9d5d));
+    box-shadow: inset 0 -4px 0 rgb(0 0 0 / 25%), 0 3px 8px rgb(0 0 0 / 30%);
+}
+[data-cards-scroll="glow"] .scrollRail::before { background: var(--card-scroll-track, #161a2b); }
+[data-cards-scroll="glow"] .scrollThumb {
+    background: color-mix(in srgb, var(--card-scroll-thumb, var(--card-edge, #2f9bff)) 70%, #fff);
+    box-shadow: 0 0 8px 2px var(--card-scroll-thumb, var(--card-edge, #2f9bff));
+}
+
+[data-cards-scroll-shape="round"] .scrollThumb { border-radius: 999px; }
+[data-cards-scroll-shape="square"] .scrollThumb { border-radius: 0; }
+[data-cards-scroll-shape="custom"] .scrollThumb { border-radius: var(--card-scroll-radius); }
+[data-cards-scroll-shadow="none"] .scrollThumb { box-shadow: none; }
+[data-cards-scroll-shadow="soft"] .scrollThumb { box-shadow: 0 2px var(--card-scroll-shadow-size) rgb(0 0 0 / 30%); }
+[data-cards-scroll-shadow="glow"] .scrollThumb { box-shadow: 0 0 var(--card-scroll-shadow-size) var(--card-scroll-thumb, var(--card-edge)); }
+[data-cards-scroll-decor]:not([data-cards-scroll-decor="style"]) .scrollThumb { background: var(--card-scroll-thumb, var(--card-edge, #4f9d5d)); }
+[data-cards-scroll-decor="none"] .scrollRail::before { background: var(--card-scroll-track, color-mix(in srgb, var(--card-edge, #4f9d5d) 28%, transparent)); }
+.scrollThumb::after {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    max-height: calc(100% - 2 * var(--card-scroll-border-width, 2px));
+    color: var(--card-scroll-decor, #fff);
+    pointer-events: none;
+}
+[data-cards-scroll-decor="grip"] .scrollThumb::after {
+    content: "";
+    width: min(60%, var(--card-scroll-decor-size));
+    height: var(--card-scroll-decor-size);
+    background: repeating-linear-gradient(currentColor 0 2px, transparent 2px 5px);
+}
+[data-cards-scroll-decor="dots"] .scrollThumb::after {
+    content: "";
+    width: 60%;
+    height: var(--card-scroll-decor-size);
+    background: radial-gradient(circle, currentColor 2px, transparent 2.5px) center / 8px 8px;
+}
+[data-cards-scroll-decor="leaf"] .scrollThumb::after {
+    content: "";
+    width: min(65%, var(--card-scroll-decor-size));
+    height: var(--card-scroll-decor-size);
+    border-radius: 80% 0;
+    rotate: -30deg;
+    background: currentColor;
+}
+[data-cards-scroll-decor="emoji"] .scrollThumb::after {
+    content: var(--card-scroll-symbol);
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: var(--card-scroll-decor-size);
+    line-height: 1;
+}
+/* The preview is kept short, so that there is something to scroll. */
+#productCardsPreview, #productScrollbarPreview { position: relative; }
+#productScrollbarPreview { max-width: 420px; margin-inline: auto; }
+#productScrollbarPreview > .cardsPreview { height: 240px; overflow-y: auto; }
+[data-cards-scroll]:not([data-cards-scroll="theme"]).cardsPreview { max-height: 330px; overflow-y: auto; }
+
+/* The design page's preview has no shop stylesheet, so the card's layout is repeated here. */
+.cardsPreview {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    max-width: 420px;
+    margin: 10px auto;
+    padding: 8px;
+}
+.cardsPreview > .item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 0;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid #bbb;
+    border-radius: 16px;
+    background: var(--bg03, #fff);
+    color: #223;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+}
+.cardsPreview > .item img { order: -1; width: 100%; aspect-ratio: 1.15; object-fit: var(--shop-image-fit, cover); margin-bottom: 8px; border-radius: 12px; background: rgb(136 180 145 / 14%); }
+.cardsPreview > .item itemName { display: block; color: var(--itemName, #223); font-weight: 700; }
+.cardsPreview > .item itemPrice { display: block; margin-top: 6px; padding: 3px 14px; border-radius: 999px; background: rgb(127 127 127 / 14%); color: var(--itemPrice, #276a3a); font-weight: 700; }
+.cardsPreview > .item .itemCount { position: absolute; top: 8px; left: 8px; min-width: 34px; padding: 4px; border-radius: 999px; background: #2f8f46; color: #fff; font-weight: 700; }
+.cardsPreview > .item .itemCount:empty { display: none; }
+.cardsPresets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.cardsPresets > span { display: inline-flex; gap: 2px; }
+.cardsPresets button[aria-pressed="true"] { outline: 3px solid #2f8f46; }

@@ -1,5 +1,138 @@
-/* The configurable border of the scrolling-messages bar (shopThemes.applyBorder) */
+/* The configurable look and border of the scrolling-messages bar (shopThemes.applyBorder) */
 @property --sb-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+/* Looks come first, so that a custom border below replaces theirs. */
+:is(#display, #scrollBorderPreview):is([data-look="nice"], [data-look="leaf"], [data-look="chalk"], [data-look="candy"], [data-look="note"]) {
+    --sb-inner: var(--bg02, #fff);
+    --sb-text: var(--text01, #25302c);
+    --sb-accent: var(--text04, #26765a);
+    position: relative;
+    box-sizing: border-box;
+    width: calc(100% - 12px);
+    height: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 20px);
+    margin-inline: auto;
+    border: 2px solid var(--sb-accent);
+    border-radius: 999px;
+    background: var(--sb-pattern, none), var(--sb-fill, var(--sb-inner));
+    box-shadow: 0 4px 0 var(--sb-accent);
+    color: var(--sb-text);
+}
+:is(#display, #scrollBorderPreview)[data-look="leaf"] {
+    --sb-inner: #f4f9e8;
+    --sb-text: #2f4a24;
+    --sb-accent: #5f8a3c;
+    --sb-pattern: linear-gradient(90deg, #5f8a3c26, transparent 30% 70%, #5f8a3c26);
+    border-radius: 24px 6px;
+}
+:is(#display, #scrollBorderPreview)[data-look="chalk"] {
+    --sb-inner: #263b33;
+    --sb-text: #f4f1e6;
+    --sb-accent: #a9774a;
+    border-width: 4px;
+    border-radius: 12px;
+}
+:is(#display, #scrollBorderPreview)[data-look="candy"] {
+    --sb-inner: #fff0f7;
+    --sb-text: #7a1f52;
+    --sb-accent: #e0559a;
+    --sb-pattern: repeating-linear-gradient(45deg, #ff8cc433 0 10px, transparent 10px 20px);
+    border-style: dashed;
+}
+:is(#display, #scrollBorderPreview)[data-look="note"] {
+    --sb-inner: #fff3a8;
+    --sb-text: #4a3b00;
+    --sb-accent: #d9bd45;
+    border-width: 0 0 2px;
+    border-radius: 4px 4px 16px 4px;
+    box-shadow: 0 4px 8px #0003;
+    rotate: -0.5deg;
+}
+:is(#display, #scrollBorderPreview)[data-look="plain"] { background-color: var(--sb-fill); }
+#display.displayAnnouncement[data-look]:not([data-look="plain"]) { --sb-pattern: linear-gradient(#ffc44047, #ffc44047); }
+#display[data-look]:not([data-look="plain"]) .displayPs {
+    color: var(--shop-scroll-color, var(--scroll-text-color, var(--sb-text)));
+    font-style: normal;
+    padding-bottom: 0;
+}
+/* The badge stays put, and the messages pass under it. */
+:is(#display, #scrollBorderPreview)[data-icon] { position: relative; }
+:is(#display, #scrollBorderPreview)[data-icon]::before {
+    content: attr(data-icon);
+    position: absolute;
+    z-index: 2;
+    inset-block: 0;
+    inset-inline-start: 3px;
+    display: grid;
+    place-items: center;
+    width: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 6px);
+    aspect-ratio: 1;
+    margin-block: auto;
+    border: 2px solid var(--sb-accent, var(--text04, #26765a));
+    border-radius: 50%;
+    box-sizing: border-box;
+    background: var(--sb-fill, var(--sb-inner, var(--bg02, #fff)));
+    font-size: var(--shop-scroll-size, var(--scroll-text-size, 18px));
+    line-height: 1;
+}
+#display.displayStage[data-icon] .displayMessage {
+    left: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 12px);
+    right: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 12px);
+}
+#display[data-message-toggle="on"] { min-height: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 12px); }
+#display[data-message-toggle="on"]::before { display: none; }
+#display > #displayMessagesToggle {
+    position: absolute;
+    z-index: 3;
+    left: 3px;
+    right: auto;
+    top: 50%;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 6px);
+    height: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 6px);
+    padding: 0;
+    border: 2px solid var(--sb-accent, var(--text04, #26765a));
+    border-radius: 50%;
+    background: var(--sb-fill, var(--sb-inner, var(--bg02, #fff)));
+    color: var(--sb-text, var(--text01, #25302c));
+    font-size: var(--shop-scroll-size, var(--scroll-text-size, 18px));
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#display > #displayMessagesToggle:focus-visible { outline: 3px solid var(--text01, #25302c); outline-offset: 2px; }
+#display.displayStage[data-message-toggle="on"] .displayMessage {
+    left: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 12px);
+    right: calc(var(--shop-scroll-size, var(--scroll-text-size, 18px)) * 1.6 + 12px);
+}
+#display[data-messages-muted="on"] {
+    width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    margin-left: 6px !important;
+    margin-right: auto !important;
+    border-width: 1px !important;
+    border-style: solid !important;
+    border-radius: 16px !important;
+    rotate: none !important;
+    background: var(--user-color, var(--text04, #26765e)) !important;
+    border-color: var(--user-color, var(--text04, #26765e)) !important;
+    animation: none !important;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 15%);
+}
+#display[data-messages-muted="on"] .displayMessage { visibility: hidden; }
+#display[data-messages-muted="on"] > #displayMessagesToggle {
+    left: 1px;
+    width: 28px;
+    height: 28px;
+    box-sizing: border-box;
+    font-size: 16px;
+    background: color-mix(in srgb, #fff 85%, var(--user-color, var(--text04, #26765e)));
+    color: #25302c;
+}
 :is(#display, #scrollBorderPreview).customBorder {
     box-sizing: border-box;
     width: calc(100% - 2 * var(--sb-margin));
@@ -15,23 +148,96 @@
 :is(#display, #scrollBorderPreview).customBorder:is([data-border-style="gradient"], [data-border-animation="run"]) {
     border-style: solid;
     border-color: transparent;
-    background: linear-gradient(var(--bg02, #fff), var(--bg02, #fff)) padding-box,
+    background: linear-gradient(var(--sb-fill, var(--sb-inner, var(--bg02, #fff))), var(--sb-fill, var(--sb-inner, var(--bg02, #fff)))) padding-box,
         linear-gradient(90deg, var(--sb-color), var(--sb-color2), var(--sb-color)) border-box;
 }
 :is(#display, #scrollBorderPreview).customBorder[data-border-animation="run"] {
-    background: linear-gradient(var(--bg02, #fff), var(--bg02, #fff)) padding-box,
+    background: linear-gradient(var(--sb-fill, var(--sb-inner, var(--bg02, #fff))), var(--sb-fill, var(--sb-inner, var(--bg02, #fff)))) padding-box,
         conic-gradient(from var(--sb-angle), var(--sb-color), var(--sb-color2), var(--sb-color)) border-box;
     animation: sbRun var(--sb-speed) linear infinite;
 }
+/* Running rings of named colors, painted like the gradient. */
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="rainbow"] { --sb-ring: #ff3b30, #ff9500, #ffd60a, #34c759, #0a84ff, #af52de, #ff3b30; }
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="disco"] { --sb-ring: #ff2e93 0 25%, #00e5ff 0 50%, #ffe600 0 75%, #7c4dff 0; }
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="nature"] { --sb-ring: #2f7d46, #b7e07a, #8a5a36, #5fae4a, #ffd54a, #2f7d46; }
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="love"] { --sb-ring: #d81b60, #ffb3cd, #ff5c8d, #fff0f5, #d81b60; }
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="happy"] { --sb-ring: #ffd23f, #ff7a45, #ff5fa2, #7bd389, #ffd23f; }
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="ocean"] { --sb-ring: #01579b, #4fc3f7, #b2ebf2, #00897b, #01579b; }
+:is(#display, #scrollBorderPreview).customBorder:is([data-border-animation="rainbow"], [data-border-animation="disco"],
+    [data-border-animation="nature"], [data-border-animation="love"], [data-border-animation="happy"], [data-border-animation="ocean"]) {
+    border-style: solid;
+    border-color: transparent;
+    background: linear-gradient(var(--sb-fill, var(--sb-inner, var(--bg02, #fff))), var(--sb-fill, var(--sb-inner, var(--bg02, #fff)))) padding-box,
+        conic-gradient(from var(--sb-angle), var(--sb-ring)) border-box;
+    animation: sbRun var(--sb-speed) linear infinite;
+}
+:is(#display, #scrollBorderPreview).customBorder[data-border-animation="heartbeat"] { animation: sbHeartbeat var(--sb-speed) ease-in-out infinite; }
 :is(#display, #scrollBorderPreview).customBorder[data-border-animation="pulse"] { animation: sbPulse var(--sb-speed) ease-in-out infinite; }
 :is(#display, #scrollBorderPreview).customBorder[data-border-animation="blink"] { animation: sbBlink var(--sb-speed) steps(1) infinite; }
 :is(#display, #scrollBorderPreview).customBorder[data-border-animation="colors"] { animation: sbColors var(--sb-speed) ease-in-out infinite; }
 @keyframes sbRun { to { --sb-angle: 360deg; } }
+@keyframes sbHeartbeat {
+    15%, 45% { box-shadow: 0 0 calc(var(--sb-glow) + 16px) 3px var(--sb-color); }
+    30%, 60% { box-shadow: 0 0 var(--sb-glow) var(--sb-color); }
+}
 @keyframes sbPulse { 50% { box-shadow: 0 0 calc(var(--sb-glow) + 14px) 2px var(--sb-color); } }
 @keyframes sbBlink { 50% { border-color: transparent; box-shadow: none; } }
 @keyframes sbColors { 50% { border-color: var(--sb-color2); box-shadow: 0 0 var(--sb-glow) var(--sb-color2); } }
+#display[data-message-toggle="on"]:not(.customBorder) { margin-left: 6px; margin-right: auto; }
+#display[data-message-toggle="on"]:not(.customBorder):is([data-look="plain"], :not([data-look])) { margin-left: 0; }
+#display[data-message-toggle="on"].customBorder { margin-left: var(--sb-margin); margin-right: auto; }
+#messageGreetingRow { position: relative; display: flow-root; flex: none; width: 100%; min-width: 0; }
+#messageGreetingRow > #display[data-messages-muted="on"] { position: absolute; top: 8px; left: 0; right: auto; }
+#messageGreetingRow:has(> #display[data-messages-muted="on"]:not([hidden])) > #divTopMenu { padding-left: 44px; }
+#messageGreetingRow:has(> #display[data-messages-muted="on"]:not([hidden])) .topMenuDiv:has(#userIndic .logged) {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+}
+#messageGreetingRow:has(> #display[data-messages-muted="on"]:not([hidden])) #userPageButton {
+    width: 36px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+    justify-content: center;
+}
+#messageGreetingRow:has(> #display[data-messages-muted="on"]:not([hidden])) #userIndic p.indicHint.logged {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 32px;
+}
+#messageGreetingRow:has(> #display[data-messages-muted="on"]:not([hidden])) #userIndic p.indicHint.logged::before {
+    display: inline-block;
+    vertical-align: middle;
+    margin-inline-end: 5px;
+}
+body:has(#messageGreetingRow > #display[data-messages-muted="on"]:not([hidden])) .searchClear:is([data-state="disconnect"], [data-state="exit"]) {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+}
+html[dir="rtl"] body:has(#messageGreetingRow > #display[data-messages-muted="on"]:not([hidden])) .searchClear:is([data-state="disconnect"], [data-state="exit"]) {
+    inset-inline-end: 44px;
+}
+#display[data-mute-motion="on"] {
+    --message-toggle-duration: .24s;
+    transition-property: width, height, min-height, margin-top, margin-left, margin-right, margin-bottom, border-width, border-radius;
+    transition-duration: var(--message-toggle-duration);
+    transition-timing-function: ease-out;
+}
+html[data-power="eco"] #display[data-mute-motion="on"] { --message-toggle-duration: .16s; }
+#display[data-mute-motion="on"] > #displayMessagesToggle {
+    transition-property: width, height, font-size;
+    transition-duration: var(--message-toggle-duration);
+    transition-timing-function: ease-out;
+}
+:is(html[data-power="saver"], html.power-rest, body[data-shop-motion="off"]) #display[data-message-toggle="on"],
+:is(html[data-power="saver"], html.power-rest, body[data-shop-motion="off"]) #display > #displayMessagesToggle { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-    :is(#display, #scrollBorderPreview).customBorder { height: auto; animation: none !important; }
+    :is(#display, #scrollBorderPreview):is([data-look], .customBorder) { height: auto; animation: none !important; }
+    #display[data-message-toggle="on"], #display > #displayMessagesToggle { transition: none !important; }
 }
 #scrollBorderPreview {
     display: flex;

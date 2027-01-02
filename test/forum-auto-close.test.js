@@ -23,7 +23,8 @@ test('forum timeout defaults and saved values survive configuration reloads', ()
         const module = { exports: {} };
         const context = {
             module, __dirname: '/app/module/tools',
-            require: name => name === 'fs' ? configFs : require(name)
+            require: name => name === 'fs' ? configFs :
+                require(name.startsWith('.') ? path.join(__dirname, '../module/tools', name) : name)
         };
         vm.runInNewContext(fs.readFileSync(require.resolve('../module/tools/uiConfigStore'), 'utf8'), context);
         return module.exports;

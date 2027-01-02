@@ -99,6 +99,30 @@ test('personal message dismissal is audited without message text or identifiers 
     }
 });
 
+test('personal game scores use HTTP action auditing without round contents', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-game-audit-'));
+    const file = path.join(dir, 'audit.jsonl');
+    const audit = createAuditLog(file);
+    try {
+        const response = new EventEmitter();
+        response.statusCode = 200;
+        audit.middleware({ method: 'POST', originalUrl: '/personal/api/game-score?private=value',
+            session: { personalClientId: 7 }, auditOutcome: 'succeeded',
+            body: { customerId: 7, game: 'picking', round: { events: ['private-round-data'] } } },
+        response, () => {});
+        response.emit('finish');
+        const { entries } = await audit.list();
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].action, '/personal/api/game-score');
+        assert.deepEqual(entries[0].actor, { customerId: 7 });
+        assert.equal(entries[0].outcome, 'succeeded');
+        assert.doesNotMatch(JSON.stringify(entries), /private|round|events|picking/);
+    } finally {
+        await fs.rm(file, { force: true });
+        await fs.rmdir(dir);
+    }
+});
+
 test('automation changes are audited without message content', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audit-'));
     const audit = createAuditLog(path.join(dir, 'audit.jsonl'));
@@ -114,6 +138,28 @@ test('automation changes are audited without message content', async () => {
         assert.equal(entries.length, 1);
         assert.equal(entries[0].action, '/manage/personal/automations');
         assert.doesNotMatch(JSON.stringify(entries), /private message text/);
+    } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('relevance rule edits use the existing configuration audit without recording rules or tags', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-relevance-audit-'));
+    const audit = createAuditLog(path.join(dir, 'audit.jsonl'));
+    try {
+        const response = new EventEmitter();
+        response.statusCode = 200;
+        audit.middleware({
+            method: 'POST', originalUrl: '/manage/bot-config',
+            body: { settings: { relevance: { rules: [{ match: 'private keyword', tags: ['private-tag'], level: 90 }] } } },
+            session: { userid: 'manager' }
+        }, response, () => {});
+        response.emit('finish');
+        const { entries } = await audit.list();
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].action, '/manage/bot-config');
+        assert.equal(entries[0].status, 200);
+        assert.doesNotMatch(JSON.stringify(entries), /private|rules|tags|level/);
     } finally {
         await fs.rm(dir, { recursive: true, force: true });
     }

@@ -55,6 +55,7 @@
         if (event.target.matches?.('.userInfoPop[open]')) event.target.querySelector('input:not([disabled])')?.focus();
     }, true);
     document.addEventListener('click', event => {
+        if (event.target.closest?.('.uiDialog')) return;
         document.querySelectorAll('.userInfoPop[open]').forEach(pop => {
             if (!pop.contains(event.target)) pop.open = false;
         });

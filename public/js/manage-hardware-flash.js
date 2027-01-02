@@ -87,7 +87,7 @@ button.addEventListener('click', async () => {
         status.textContent = 'אחד משדות ההגדרה ארוך מדי או מכיל תווי בקרה. בדקו את השדות ונסו שוב.';
         return;
     }
-    if (!window.confirm('ההתקנה תחליף את התוכנה וטבלת המחיצות. פרטי ההגדרה, כולל סיסמאות, יהיו גלויים ברשת ההגדרה המקומית. השתמשו רק בדגם שנבחר וללא Secure Boot או Flash Encryption. להמשיך?')) return;
+    if (!await window.uiConfirm('ההתקנה תחליף את התוכנה וטבלת המחיצות. פרטי ההגדרה, כולל סיסמאות, יהיו גלויים ברשת ההגדרה המקומית. השתמשו רק בדגם שנבחר וללא Secure Boot או Flash Encryption. להמשיך?', { danger: true })) return;
     result.textContent = '';
     button.disabled = true;
     boardSelect.disabled = true;

@@ -94,7 +94,7 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
     let timerId = 0;
     const context = {
         document: { getElementById: id => elements[id], createElement: element, activeElement: null },
-        window: { setInterval() {}, confirm: () => confirmChange },
+        window: { setInterval() {}, uiConfirm: () => confirmChange },
         Option: function (text, value) { this.text = text; this.value = value; },
         setTimeout: fn => { timers.set(++timerId, fn); return timerId; },
         clearTimeout: id => timers.delete(id),
@@ -145,7 +145,7 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
     assert.equal(elements.interactionSteps.children[0].querySelector('[name="type"]').options.find(option => option.value === 'spotify').disabled, true);
     confirmChange = false;
     elements.interactionHardware.checked = false;
-    elements.interactionHardware.handlers.change();
+    await elements.interactionHardware.handlers.change();
     assert.equal(elements.interactionHardware.checked, true);
     assert.equal(elements.interactionSteps.children.length, 1);
     confirmChange = true;
@@ -281,7 +281,7 @@ test('interaction editor saves ordered steps and numeric filters', async () => {
     elements.interactionAddHardware.handlers.click();
     elements.interactionSteps.children[2].querySelector('[name="parallel"]').value = 'yes';
     elements.interactionSpotify.checked = false;
-    elements.interactionSpotify.handlers.change();
+    await elements.interactionSpotify.handlers.change();
     assert.equal(elements.interactionSteps.children.length, 2);
     assert.equal(elements.interactionSteps.children[0].querySelector('[name="pin"]').value, '23');
     assert.equal(elements.interactionSteps.children[1].querySelector('[name="parallel"]').value, 'no');

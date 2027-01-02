@@ -12,11 +12,20 @@ const clientEvents = require('./router_client_events');
 const uiConfigStore = require('../module/tools/uiConfigStore');
 const loaderConfig = require('../module/tools/loaderConfig');
 const touchAnimationConfig = require('../module/tools/touchAnimationConfig');
+const forumLookConfig = require('../module/tools/forumLookConfig');
+const nameInviteConfig = require('../module/tools/nameInviteConfig');
+const productCardsConfig = require('../module/tools/productCardsConfig');
+const userWindowConfig = require('../module/tools/userWindowConfig');
+const usageCoachConfig = require('../module/tools/usageCoachConfig');
+const uiElementsConfig = require('../module/tools/uiElementsConfig');
+const gameRegistry = require('../public/js/game-registry');
+const powerSaver = require('../public/js/power-saver');
 const themeScenes = require('../module/tools/themeScenes');
 const audioLibrary = require('../module/tools/audioLibrary');
 const shopThemes = require('../public/js/theme-presets');
 const botConfigStore = require('../module/tools/botConfigStore');
 const botErrors = require('../module/tools/botErrors');
+const botAlerts = require('../module/tools/botAlerts');
 const botFacts = require('../module/tools/facts');
 const adminEvents = require('../module/tools/adminEvents');
 const systemTime = require('../module/tools/systemTime');
@@ -196,6 +205,7 @@ routerManage.post('/bot-test', requireBotAdmin, async (req, res) => {
     try {
         const settings = botConfigStore.getSettings().chatbot;
         const reply = await chatbot.talkToDavid(message.trim(), { history });
+        botAlerts.resolve('chatbot');
         res.set('Cache-Control', 'no-store').json({ reply, provider: settings.provider, ms: Date.now() - started });
     } catch (error) {
         botErrors.logBotError('chatbot-test', error);
@@ -209,6 +219,9 @@ const validFactLevel = value => Number.isSafeInteger(value) && value >= 0 && val
 const validFactOrder = value => Array.isArray(value) && value.every(id => Number.isSafeInteger(id) && id > 0)
     && new Set(value).size === value.length;
 const writeGuard = (req, res, next) => (isSameOrigin(req) && (req.method === 'DELETE' || req.is('application/json')) ? next() : res.status(403).json({ error: 'Invalid request origin' }));
+
+routerManage.use('/presets', (req, res, next) => (req.method === 'GET' ? next() : writeGuard(req, res, next)),
+    require('./router_manage_presets'));
 
 async function respondFacts(res, action) {
     try {
@@ -274,6 +287,26 @@ routerManage.patch('/bot-facts/:id/enabled', requireBotAdmin, writeGuard, (req, 
 routerManage.delete('/bot-facts/:id', requireBotAdmin, writeGuard, (req, res) => {
     if (!validFactId(req.params.id)) return res.status(400).json({ error: 'Invalid fact' });
     respondFacts(res, () => db.dbRemoveFactById(Number(req.params.id)));
+});
+
+routerManage.get('/bot-alerts', requireBotAdmin, (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store').json({ alerts: botAlerts.list() });
+    } catch (error) {
+        console.error('Unable to load bot alerts:', error.message);
+        res.status(500).json({ error: 'Unable to load bot alerts' });
+    }
+});
+
+routerManage.post('/bot-alerts/dismiss', requireBotAdmin, writeGuard, (req, res) => {
+    const provider = req.body && req.body.provider;
+    try {
+        if (typeof provider !== 'string' || !botAlerts.dismiss(provider)) return res.status(404).json({ error: 'Unknown alert' });
+        res.json({ ok: true });
+    } catch (error) {
+        console.error('Unable to dismiss bot alert:', error.message);
+        res.status(500).json({ error: 'Unable to dismiss bot alert' });
+    }
 });
 
 routerManage.get('/bot-errors', requireBotAdmin, async (req, res) => {
@@ -421,11 +454,42 @@ routerManage.post('/ui-config', async (req, res) => {
     if (Object.hasOwn(req.body || {}, 'themeOverrides')) {
         return res.status(400).json({ error: 'Use themeEdit to change theme settings' });
     }
+    if (Object.hasOwn(req.body || {}, 'userThemesHidden') && !(Array.isArray(req.body.userThemesHidden) &&
+        req.body.userThemesHidden.every(name => Object.hasOwn(shopThemes.presets, name)))) {
+        return res.status(400).json({ error: 'Invalid user theme list' });
+    }
     if (Object.hasOwn(req.body || {}, 'loader') && !loaderConfig.valid(req.body.loader)) {
         return res.status(400).json({ error: 'Invalid loader settings' });
     }
     if (Object.hasOwn(req.body || {}, 'touchAnimation') && !touchAnimationConfig.valid(req.body.touchAnimation)) {
         return res.status(400).json({ error: 'Invalid animation settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'forumLook') && !forumLookConfig.valid(req.body.forumLook)) {
+        return res.status(400).json({ error: 'Invalid forum look settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'nameInvite') && !nameInviteConfig.valid(req.body.nameInvite)) {
+        return res.status(400).json({ error: 'Invalid name invitation settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'productCards') && !productCardsConfig.valid(req.body.productCards)) {
+        return res.status(400).json({ error: 'Invalid product card settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'productCardSets') && !productCardsConfig.validPresets(req.body.productCardSets)) {
+        return res.status(400).json({ error: 'Invalid product card presets' });
+    }
+    if (Object.hasOwn(req.body || {}, 'userWindow') && !userWindowConfig.valid(req.body.userWindow)) {
+        return res.status(400).json({ error: 'Invalid user window settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'uiElements') && !uiElementsConfig.valid(req.body.uiElements)) {
+        return res.status(400).json({ error: 'Invalid element pack settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'usageCoach') && !usageCoachConfig.valid(req.body.usageCoach)) {
+        return res.status(400).json({ error: 'Invalid usage guide settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'gaming') && !gameRegistry.valid(req.body.gaming)) {
+        return res.status(400).json({ error: 'Invalid game settings' });
+    }
+    if (Object.hasOwn(req.body || {}, 'power') && !powerSaver.valid(req.body.power)) {
+        return res.status(400).json({ error: 'Invalid power saving settings' });
     }
     if (Object.hasOwn(req.body || {}, 'scrollBorder') && !shopThemes.validBorder(req.body.scrollBorder)) {
         return res.status(400).json({ error: 'Invalid border settings' });

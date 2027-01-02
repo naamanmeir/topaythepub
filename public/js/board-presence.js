@@ -19,7 +19,6 @@ function setupForumPresence(board, url) {
     const input = board.querySelector('#postInput');
     const indicator = board.querySelector('.boardPresence');
     const defaultPlaceholder = input.placeholder;
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let id;
     let lastInput = 0;
     let active = false;
@@ -27,25 +26,6 @@ function setupForumPresence(board, url) {
     let idleTimer;
     let closed = false;
     let state = null;
-    let animationTimer;
-    let renderedMessages;
-    let messages = [];
-    let currentMessage;
-    let position = 0;
-
-    function animate() {
-        const characters = Array.from(currentMessage);
-        if (position < characters.length) {
-            input.placeholder = characters.slice(0, ++position).join('');
-            animationTimer = setTimeout(animate, 90 + Math.random() * 110);
-        } else {
-            animationTimer = setTimeout(() => {
-                currentMessage = messages[(messages.indexOf(currentMessage) + 1) % messages.length];
-                position = 0;
-                animate();
-            }, 1200);
-        }
-    }
 
     function render() {
         const parts = [];
@@ -53,26 +33,9 @@ function setupForumPresence(board, url) {
         else if (state?.others > 1) parts.push(indicator.dataset.many.replace('{count}', state.others));
         if (state?.chatbot) parts.push(indicator.dataset.chatbot);
         if (state?.painter) parts.push(state.painterMode === 2 ? indicator.dataset.painting : indicator.dataset.painter);
-        const key = JSON.stringify(parts);
-        if (key === renderedMessages) return;
-        renderedMessages = key;
-        indicator.textContent = parts.join(' · ');
-        messages = parts;
-        if (!parts.length) {
-            clearTimeout(animationTimer);
-            currentMessage = undefined;
-            input.placeholder = defaultPlaceholder;
-            return;
-        }
-        if (reducedMotion) {
-            input.placeholder = parts.join(' · ');
-            return;
-        }
-        if (parts.includes(currentMessage)) return;
-        clearTimeout(animationTimer);
-        currentMessage = parts[0];
-        position = 0;
-        animate();
+        const news = parts.join(' · ');
+        if (indicator.textContent !== news) indicator.textContent = news;
+        input.placeholder = news || defaultPlaceholder;
     }
 
     async function send(typing) {
@@ -155,7 +118,6 @@ function setupForumPresence(board, url) {
         close() {
             stop();
             closed = true;
-            clearTimeout(animationTimer);
             input.placeholder = defaultPlaceholder;
             if (boardPresenceUpdateEvents === receive) boardPresenceUpdateEvents = null;
             input.removeEventListener('input', onInput);

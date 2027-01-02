@@ -87,7 +87,7 @@ test('product and background filters hide images without changing selected image
 test('media library keeps its selection while filtering and sorting within a folder', async () => {
     const controls = {
         mediaSearch: { value: 'beer' }, mediaType: { value: 'png' },
-        mediaSort: { value: 'size-asc' }, mediaFolder: { value: 'photobot' }, mediaCount: {}
+        mediaSort: { value: 'size-asc' }, mediaFolder: { value: 'photobot' }, mediaCount: {}, mediaUsage: { value: '' }
     };
     const document = { getElementById: id => controls[id] };
     const window = await filters(document);

@@ -24,6 +24,7 @@ body.staff-panel {
 }
 
 /* Text can be selected on computers, but not on phones and other small or touch screens. */
+html { -webkit-tap-highlight-color: transparent; }
 html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 @media (max-width: 900px), (pointer: coarse) {
     html, body.staff-panel { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -157,6 +158,12 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 .staff-panel .pageSubnavGroup { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; padding-inline-end: 8px; border-inline-end: 1px solid #d5e0d9; }
 .staff-panel .pageSubnavItems { display: flex; gap: 4px; }
 .staff-panel .pageSubnavLabel { color: #52665a; font-size: .75rem; white-space: nowrap; }
+.staff-panel .pageSubnavGrouped { flex-wrap: wrap; overflow: visible; }
+.staff-panel .pageSubnavGrouped .pageSubnavGroup { display: contents; }
+.staff-panel .pageSubnavCategory { min-height: 40px; padding: 6px 10px; white-space: nowrap; font-weight: 700; }
+.staff-panel .pageSubnavGroup.is-current > .pageSubnavCategory { background: #216f5c; border-color: #216f5c; color: #fff; }
+.staff-panel .pageSubnavGrouped .pageSubnavItems { display: none; flex: 1 0 100%; min-width: 0; order: 1; overflow-x: auto; scrollbar-width: thin; }
+.staff-panel .pageSubnavGrouped .pageSubnavGroup.is-current > .pageSubnavItems { display: flex; }
 .staff-panel .supply-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0 12px; }
 .staff-panel .supply-form label { display: flex; flex-direction: column; min-width: 120px; flex: 1 1 140px; }
 .staff-panel .supply-table { min-width: 620px; }
@@ -217,6 +224,7 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 .staff-panel .backgroundFields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .staff-panel .backgroundField { display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px; }
 .staff-panel .backgroundField .textboxNumber { width: 100%; }
+#touchPresets button[aria-pressed="true"] { outline: 3px solid #f28c18; }
 .staff-panel .backgroundSave { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .staff-panel .backgroundThumbSelect { display: block; width: 100%; min-height: 0; padding: 0; border: 0; }
 .staff-panel .backgroundThumbSelect:focus-visible { outline-offset: -3px; }
@@ -484,25 +492,80 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 .broadcastTargets li { padding: 6px 0; }
 .broadcastTargets label { display: flex; align-items: center; gap: 6px; min-height: 2.5rem; }
 .staff-panel .audioLibraryManager { display: grid; gap: 8px; width: 100%; min-width: 0; }
+.staff-panel .audioLibraryManager button.audioIconButton {
+    display: inline-flex; align-items: center; justify-content: center;
+    box-sizing: border-box; width: 44px; min-width: 44px; min-height: 44px;
+    padding: 4px; font-size: 1.15rem; line-height: 1; white-space: nowrap;
+}
+.staff-panel .audioLibraryManager button.audioIconButton[hidden] { display: none; }
+.staff-panel .audioLimitRow, .staff-panel .audioEditorActions, .staff-panel .audioEditorRange, .staff-panel .audioMeterRow, .staff-panel .audioEditorZoom, .staff-panel .audioEditorEffects {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.staff-panel .audioLimitRow input, .staff-panel .audioEditorRange input { width: 90px; }
+.staff-panel .audioEditor { display: grid; gap: 10px; padding: 12px; border: 1px solid #c8d7ce; border-radius: 8px; min-width: 0; }
+.staff-panel .audioEditor[hidden] { display: none; }
+.staff-panel .audioEditorPlayback { display: grid; gap: 4px; min-width: 0; }
+.staff-panel .audioEditorTransport { display: flex; align-items: center; gap: 8px; }
+.staff-panel .audioEditorWave { position: relative; overflow: hidden; border-radius: 4px; }
+.staff-panel .audioEditor canvas { display: block; width: 100%; height: 160px; background: #10251e; border-radius: 4px; touch-action: none; cursor: crosshair; }
+.staff-panel .audioPlayhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #ffd868; transform: translateX(-50%); pointer-events: none; z-index: 1; }
+.staff-panel .audioPlayhead[hidden] { display: none; }
+.staff-panel .audioEditor meter { width: min(220px, 45vw); }
+.staff-panel .audioEditorZoom { justify-content: center; }
+.staff-panel .audioEditorZoom button { min-width: 44px; min-height: 44px; }
+.staff-panel .audioEditorZoom span { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
+.staff-panel .audioEditorEffects { padding-block: 4px; }
+.staff-panel .audioEditorEffects label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.staff-panel .audioEditorEffects label[hidden] { display: none; }
+.staff-panel .audioEditorEffects select { max-width: 100%; }
+.staff-panel .audioEditorEffects input[type="number"] { width: 65px; }
+.staff-panel .audioEffectRack { display: grid; gap: 6px; flex: 1 1 100%; min-width: 0; }
+.staff-panel .audioEffectRack:empty { display: none; }
+.staff-panel .audioEffectRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.staff-panel .audioEffectRow span { flex: 1 1 100px; overflow-wrap: anywhere; }
+.staff-panel .audioEffectRow label { flex: 1 1 120px; }
+.staff-panel .audioEffectRow input[type="range"] { flex: 1 1 80px; min-width: 0; }
+.staff-panel .audioEffectRow button.audioIconButton { flex: 0 0 44px; }
+.staff-panel [data-editor-touch-mode][aria-pressed="true"] { outline: 3px solid #358a62; }
 .staff-panel .audioLibraryManager > input, .staff-panel .audioLibraryManager > select { box-sizing: border-box; max-width: 100%; min-width: 0; }
 .staff-panel .mediaScroll.audioScroll { max-height: min(60vh, 480px); overscroll-behavior: contain; }
-.staff-panel .mediaGrid.audioGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
-.staff-panel .audioLibraryItem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.staff-panel .mediaGrid.audioGrid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.staff-panel .audioLibraryItem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; min-width: 0; overflow-wrap: anywhere; }
 .staff-panel .audioLibraryItem[hidden], .staff-panel [data-audio-selection-bar][hidden] { display: none; }
-.staff-panel .audioLibraryItem input[type="text"] { flex: 1 1 100%; min-width: 0; }
-.staff-panel .audioLibraryItem input[type="checkbox"] { position: static; flex: 0 0 auto; width: 20px; height: 20px; }
+.staff-panel .audioLibraryItem input[type="text"] { order: -3; flex: 1 1 180px; min-width: 0; }
+.staff-panel .audioLibraryItem input[type="checkbox"] { order: -4; position: static; flex: 0 0 auto; width: 20px; height: 20px; }
 .staff-panel .audioLibraryItem button { min-height: 40px; }
-.staff-panel .audioLibraryItem audio { width: 100%; max-width: 100%; }
+.staff-panel .audioLibraryItem > button:not(.audioLibraryWave) { order: -2; }
+.staff-panel .audioLibraryItem audio { order: 1; width: 100%; max-width: 100%; }
+.staff-panel .audioLibraryPlayback { order: 0; display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; }
+.staff-panel .audioLibraryPlayback .audioClipPlay { flex: 0 0 44px; }
+.staff-panel .audioLibraryWave { position: relative; flex: 1 1 0; min-width: 0; padding: 0; overflow: hidden; background: #10251e; color: #d3f4df; border: 0; border-radius: 4px; cursor: pointer; }
+.staff-panel .audioLibraryWave canvas { display: block; width: 100%; height: 50px; }
+.staff-panel .audioLibraryWave .audioWaveText { position: absolute; inset-inline-end: 8px; bottom: 3px; padding: 1px 4px; background: #10251ed9; font-size: .75rem; }
+.staff-panel .audioInlineEditor { order: 2; flex: 1 1 100%; min-width: 0; }
+.staff-panel .audioInlineEditor:empty { display: none; }
+.staff-panel .audioEditorAdvanced summary { cursor: pointer; padding: 8px 0; }
 .staff-panel .audioSettingField { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .staff-panel .audioSettingField > label { grid-column: 1 / -1; }
 .staff-panel .audioSelectRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .staff-panel .audioSelectRow select { flex: 1; min-width: 0; }
-.staff-panel .audioPreviewButton { flex: 0 0 auto; min-width: 40px; min-height: 40px; padding: 4px 8px; }
+.staff-panel .audioPreviewButton { flex: 0 0 44px; width: 44px; min-width: 44px; min-height: 44px; padding: 4px; }
 @media (max-width: 600px) {
     .staff-panel .audioLibraryManager .row { flex-wrap: wrap; }
     .staff-panel .audioLibraryManager .row button { flex: 1 1 140px; min-width: 0; }
-    .staff-panel .audioLibraryItem input[type="text"], .staff-panel .audioLibraryItem audio { flex: 1 1 100%; width: 100%; }
-    .staff-panel .audioLibraryItem button { flex: 1 1 40%; }
+    .staff-panel .audioLibraryItem input[type="text"] { flex: 1 1 calc(100% - 35px); }
+    .staff-panel .audioLibraryItem audio { flex: 1 1 100%; width: 100%; }
+    .staff-panel .audioLibraryItem > button:not(.audioLibraryWave) { flex: 1 1 28%; min-height: 44px; }
+    .staff-panel .audioEditor { padding: 8px; }
+    .staff-panel .audioEditor canvas { height: 130px; }
+    .staff-panel .audioEditorActions button { flex: 1 1 40%; min-width: 0; min-height: 44px; }
+    .staff-panel .audioEditorEffects label:first-child { flex: 1 1 100%; }
+    .staff-panel .audioEditorEffects select { flex: 1; min-width: 0; }
+    .staff-panel .audioEditorEffects button { flex: 1 1 100%; min-height: 44px; }
+    .staff-panel .audioLibraryManager .row button.audioIconButton,
+    .staff-panel .audioLibraryItem > button.audioIconButton,
+    .staff-panel .audioEditorActions button.audioIconButton,
+    .staff-panel .audioEditorEffects button.audioIconButton { flex: 0 0 44px; min-width: 44px; }
 }
 @media (max-width: 600px) { .broadcastForm .row button { flex: 1 1 100%; } }
 .staff-panel .mediaToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -512,6 +575,22 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 .staff-panel .mediaMessage.is-error { color: #983d35; }
 .staff-panel .mediaScroll { max-height: 62vh; overflow-y: auto; padding: 4px; border: 1px solid #e0e9e2; background: #fff; }
 .staff-panel .mediaGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.staff-panel .storageTotals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.staff-panel .storageTotal { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid #dfe8e1; background: #f8faf8; }
+.staff-panel .storageDisk { width: 100%; height: 18px; }
+.staff-panel .storageCheck { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; padding: 8px 10px; border: 1px solid #eadfc4; background: #fdf9ee; color: #8a5a00; }
+.staff-panel .storageCheck ul { margin: 4px 0; overflow-wrap: anywhere; }
+.staff-panel .storageCategory { margin-bottom: 6px; padding: 8px 10px; border: 1px solid #dfe8e1; background: #fff; }
+.staff-panel .storageCategory > summary { display: grid; grid-template-columns: minmax(0, 1fr) 30% 7.5em 6em; align-items: center; gap: 10px; cursor: pointer; }
+.staff-panel .storageCategory meter { width: 100%; }
+.staff-panel .storageCategory > button { margin-top: 8px; }
+.staff-panel .storageFiles { max-height: 240px; margin: 8px 0 0; padding: 0 6px; overflow-y: auto; list-style: none; font-size: 0.8rem; }
+.staff-panel .storageFiles li { display: flex; gap: 10px; padding: 3px 0; border-top: 1px solid #eef2ef; }
+.staff-panel .storageFiles bdi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+    .staff-panel .storageCategory > summary { grid-template-columns: minmax(0, 1fr) auto; }
+    .staff-panel .storageCategory meter { display: none; }
+}
 .staff-panel .mediaCard { position: relative; margin: 0; padding: 6px; border: 1px solid #dfe8e1; border-radius: 2px; background: #fff; }
 .staff-panel .mediaCard.is-selected { border-color: #216f5c; box-shadow: 0 0 0 2px rgba(33, 111, 92, 0.35); }
 .staff-panel .mediaCheck { position: absolute; top: 10px; inset-inline-start: 10px; z-index: 1; width: 20px; height: 20px; }
@@ -536,6 +615,16 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 .staff-panel .qrForm { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .staff-panel .qrForm label { display: flex; flex-direction: column; gap: 4px; }
 .staff-panel .qrForm label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; }
+.staff-panel .qrEntryTextForm > fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.staff-panel .qrEntryTextPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.staff-panel .qrEntryTextPair label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: #52665a; font-size: .9rem; }
+.staff-panel .qrEntryTextPair input, .staff-panel .qrEntryTextPair textarea { width: 100%; margin: 0; box-sizing: border-box; }
+.staff-panel .qrEntryTextPair textarea { min-height: 80px; resize: vertical; }
+.staff-panel .qrEntryTextSave { position: sticky; bottom: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 0; background: #fff; border-top: 1px solid #dfe8e1; z-index: 2; }
+.staff-panel .qrEntryTextSave button { margin: 0; }
+@media (max-width: 600px) {
+    .staff-panel .qrEntryTextPair { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
 .staff-panel #qrEditor[hidden], .staff-panel #qrBaseWarning[hidden], .staff-panel #qrStatusLine:empty { display: none; }
 .staff-panel #qrStatusLine { position: sticky; bottom: 8px; padding: 8px 12px; background: #fff; border: 1px solid #dfe8e1; }
 .staff-panel .qrEditorLayout { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
@@ -574,6 +663,8 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 .staff-panel .qrPickerGrid button { padding: 4px; }
 .staff-panel .qrPickerGrid img { width: 100%; height: 90px; object-fit: contain; }
 .staff-panel .qrTableWrap { overflow-x: auto; }
+.staff-panel #qrUsageSection .qrTableWrap { max-height: min(45vh, 360px); overflow: auto; }
+.staff-panel #qrUsageSection th { position: sticky; top: 0; background: #f9fbf9; z-index: 1; }
 .staff-panel td.qrOrderCell { background: #ffe27a; color: #3b2f00; font-weight: bold; }
 .staff-panel .qrDetail { width: min(900px, 95vw); max-height: 85vh; overflow: auto; }
 .staff-panel .qrDetail dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
@@ -583,9 +674,6 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
 .staff-panel .qrVisits { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .staff-panel .qrVisits th, .staff-panel .qrVisits td { padding: 6px 8px; border-bottom: 1px solid #dfe8e1; text-align: start; }
 
-.staff-panel .themeFilters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.staff-panel .themeFilters button { min-height: 40px; margin: 0; padding: 6px 12px; font-size: 0.9rem; }
-.staff-panel .themeFilters button.is-active { background: #216f5c; border-color: #216f5c; color: #fff; }
 .staff-panel .themeGallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 10px; align-items: start; }
 .staff-panel .themeCard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid #dfe8e1; border-radius: 6px; background: #fff; }
 .staff-panel .themeCard.is-active { border: 2px solid #216f5c; }
@@ -606,6 +694,28 @@ html, body.staff-panel { -webkit-user-select: text; user-select: text; }
     .staff-panel .themeGallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .staff-panel .themeCardActions { flex-direction: column; }
 }
+
+.staff-panel .presetPanel { margin: 0 0 12px; padding: 12px; border: 1px solid #dfe8e1; border-radius: 6px; background: #fff; }
+.staff-panel .presetPanel h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.staff-panel .presetFilter, .staff-panel .presetNew { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.staff-panel .presetFilter input, .staff-panel .presetNew label { flex: 1 1 200px; min-width: 0; margin: 0; }
+.staff-panel .presetNew input { width: 100%; }
+.staff-panel .presetPage { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.staff-panel .presetToggle { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; cursor: pointer; }
+.staff-panel .presetToggle input { flex: none; width: 20px; height: 20px; margin: 0; }
+.staff-panel .presetPageToggle { font-weight: 700; border-bottom: 1px solid #dfe8e1; }
+.staff-panel .presetChips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 6px; margin-top: 6px; }
+.staff-panel .presetChips .presetToggle { padding: 6px 8px; border: 1px solid #dfe8e1; border-radius: 6px; }
+.staff-panel .presetChips .presetToggle:has(input:checked) { border-color: #216f5c; background: #e8f2eb; }
+.staff-panel .presetChips small { display: block; color: #52665a; font-size: 0.78rem; }
+.staff-panel .presetList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 10px; margin-top: 10px; }
+.staff-panel .presetCard { min-width: 0; padding: 10px; border: 1px solid #dfe8e1; border-radius: 6px; overflow-wrap: anywhere; }
+.staff-panel .presetCard h4 { margin: 0; font-size: 1.05rem; }
+.staff-panel .presetTags { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.staff-panel .presetTags span { padding: 2px 8px; border-radius: 10px; background: #e8f2eb; font-size: 0.8rem; }
+.staff-panel .presetTags span.is-off { background: #f0f0f0; color: #777; }
+.staff-panel .presetActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.staff-panel .presetActions button { flex: 1 1 100px; min-height: 44px; margin: 0; }
 
 #qrPrintRoot { display: none; }
 @media print {

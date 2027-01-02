@@ -229,8 +229,8 @@
     element('reportReopen').addEventListener('click', () => { if (report) show(report); });
     element('reportPrepareClose').addEventListener('click', () => action(async () => { show(await request(base + '/preview?mode=open'), 'buyers'); status('סגרו את התצוגה ובדקו את היקף האיפוס לפני האישור.'); }));
     element('closeConfirm').addEventListener('change', controls);
-    element('reportClose').addEventListener('click', () => {
-        if (!window.confirm('לגבות ולאפס את כל היתרות וההזמנות הפתוחות? זו אינה רישום תשלום.')) return;
+    element('reportClose').addEventListener('click', async () => {
+        if (!await window.uiConfirm('לגבות ולאפס את כל היתרות וההזמנות הפתוחות? זו אינה רישום תשלום.', { danger: true })) return;
         action(async () => {
             const token = report.token;
             report = undefined;

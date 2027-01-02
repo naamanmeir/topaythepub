@@ -57,7 +57,7 @@ function setup(posts) {
             getElementById: id => id === 'displayMessagesTable' ? table : id === 'manageImageDialog' ? dialog : controls[id] || log,
             createElement: createRow
         },
-        window: { confirm: () => true },
+        window: { uiConfirm: () => true },
         console: { error() {} },
         fetch: async (url, options) => {
             requests.push({ url, options });
@@ -165,10 +165,10 @@ test('image-only posts can be saved and image removal requires confirmation', as
     const saved = JSON.parse(requests.find(request => request.url.endsWith('/post')).options.body);
     assert.equal(saved.postid, 7);
     assert.equal('post' in saved, false);
-    context.window.confirm = () => false;
+    context.window.uiConfirm = () => false;
     await context.removeDisplayMessageImage(table.children[0]);
     assert.equal(requests.some(request => request.url.endsWith('/remove-image')), false);
-    context.window.confirm = () => true;
+    context.window.uiConfirm = () => true;
     await context.removeDisplayMessageImage(table.children[0]);
     const removed = requests.find(request => request.url.endsWith('/remove-image'));
     assert.deepEqual(JSON.parse(removed.options.body), { postid: 7 });
@@ -319,10 +319,10 @@ test('bulk selection respects filters, keeps hidden selections and preserves unr
     controls.messageTypeFilter.value = 'pinned';
     context.applyDisplayMessageFilters();
     assert.match(controls.messageSelectedCount.textContent, /1 מוסתרות/);
-    context.window.confirm = () => false;
+    context.window.uiConfirm = () => false;
     await context.deleteSelectedDisplayMessages();
     assert.equal(requests.some(request => request.url.endsWith('/delete-many')), false);
-    context.window.confirm = () => true;
+    context.window.uiConfirm = () => true;
     context.fetch = async (url, options) => {
         requests.push({ url, options });
         return { ok: true, json: async () => ({ ok: true, deleted: 2 }) };

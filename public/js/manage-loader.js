@@ -69,6 +69,10 @@
             text.textContent = line || lines.find(item => item.trim())?.trim() || (english ? 'Loading…' : 'טוען…');
             loader.append(text);
         }
+        const bar = document.createElement('span');
+        bar.className = 'pageLoaderBar';
+        bar.style.setProperty('--loader-progress', 0.6);
+        loader.append(bar);
         field('loaderPreview').replaceChildren(loader);
     }
 

@@ -8,14 +8,24 @@
     <link rel="stylesheet" href="/css/manage.css">
     <link rel="stylesheet" href="/css/loader.css">
     <link rel="stylesheet" href="/css/scroll-border.css">
+    <link rel="stylesheet" href="/css/forum-look.css">
+    <link rel="stylesheet" href="/css/name-invite.css">
+    <link rel="stylesheet" href="/css/product-cards.css">
+    <link rel="stylesheet" href="/css/usage-coach.css">
+    <link rel="stylesheet" href="/css/ui-elements.css">
     <link rel="stylesheet" href="/css/staff.css">
     <link rel="stylesheet" href="/css/accountant.css">
+    <link rel="stylesheet" href="/css/ui-dialogs.css">
+    <script src="/js/ui-dialogs.js"></script>
+    <script src="/js/power-saver.js"></script>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
 
 <body class="fade-in staff-panel">
 
     <%- include('./partials/headerStatic'); %>
+
+        <div class="botAlertBanner" id="botAlertBanner" role="alert" hidden></div>
 
         <nav class="manageNav" id="navbar" aria-label="ניווט ניהול">
             <div class="manageNavInner">
@@ -32,6 +42,7 @@
                     <button type="button" class="manageNavCategory" aria-pressed="false">עיצוב</button>
                     <div class="manageNavItems">
                         <button class="manageNavBtn" data-target="shopTheme" onclick="navtab('shopTheme', this)">עיצוב חנות</button>
+                        <button class="manageNavBtn" data-target="uiPresets" onclick="navtab('uiPresets', this)">ערכות שמורות</button>
                         <button class="manageNavBtn" data-target="media" onclick="navtab('media', this)">ספריית מדיה</button>
                     </div>
                 </div>
@@ -175,6 +186,10 @@
                 </details>
                 <div class="mediaToolbar">
                     <%- include('./partials/image-filters', { prefix: 'media', defaultSort: 'date-desc', folder: true }); %>
+                    <select id="mediaUsage" aria-label="סינון לפי שימוש">
+                        <option value="">בשימוש ולא בשימוש</option>
+                        <option value="unused">לא בשימוש</option>
+                    </select>
                     <button type="button" class="outline" id="mediaRefreshButton">רענן</button>
                 </div>
                 <div class="mediaSelectionBar" id="mediaSelectionBar" hidden>
@@ -196,6 +211,19 @@
                 <summary>ספריית צלילים</summary>
                 <%- include('./partials/audio-settings'); %>
                 <%- include('./partials/audio-library', { audioPrefix: 'media-audio' }); %>
+            </details>
+
+            <details class="staff-section" id="storageSection">
+                <summary>נפח אחסון</summary>
+                <div class="mediaToolbar">
+                    <button type="button" class="outline" id="storageRefresh">רענן</button>
+                    <span class="hintText" id="storageTime"></span>
+                </div>
+                <p class="mediaMessage" id="storageMessage" role="status" aria-live="polite"></p>
+                <div class="storageTotals" id="storageTotals"></div>
+                <meter class="storageDisk" id="storageDisk" min="0" max="1" high="0.85" optimum="0" hidden aria-label="תפוסת הדיסק"></meter>
+                <div id="storageChecks"></div>
+                <div id="storageCategories"></div>
             </details>
 
             <details class="staff-section" id="imageDeliverySection">
@@ -425,6 +453,11 @@
                                 <option value="flip">היפוך</option>
                                 <option value="bounce">קפיצה</option>
                                 <option value="typewriter">מכונת כתיבה</option>
+                                <option value="drop">נופלת מלמעלה</option><option value="swing">נדנדה</option>
+                                <option value="spin">סחרור</option><option value="grow">צומחת</option>
+                                <option value="breeze">ברוח כמו עלים</option><option value="heartbeat">דופק אהבה</option>
+                                <option value="dance">ריקוד ביחד</option><option value="hop">קפיצות שמחה</option>
+                                <option value="disco">דיסקו</option>
                                 <option value="mix">הפתעה (אפקט אקראי)</option>
                             </select>
                         </label>
@@ -451,6 +484,15 @@
                         <label>הפסקה בין הודעות (שניות)
                             <input class="messageDuration" type="number" id="scrollGapSec" min="0" max="10" step="0.1" value="0.3">
                         </label>
+                    </div>
+                    <div class="messageControlBar" data-ticker-single>
+                        <label>משפט ארוך: המתנה לפני גלילה (שניות)
+                            <input class="messageDuration" type="number" id="scrollLongStartSec" min="0" max="10" step="0.5" value="1">
+                        </label>
+                        <label>משפט ארוך: מהירות גלילה (20–200)
+                            <input class="messageDuration" type="number" id="scrollLongPxPerSec" min="20" max="200" step="10" value="60">
+                        </label>
+                        <span class="hintText">המשפט נגלל עד המילה האחרונה, ורק אז מתחיל זמן ההצגה. מספר גבוה = מהיר יותר</span>
                     </div>
                     <div class="messageControlBar">
                         <select class="select" id="scrollOrderMode" aria-label="סדר ההודעות">
@@ -502,6 +544,11 @@
                                 <option value="zoom">זום</option>
                                 <option value="flip">היפוך</option>
                                 <option value="typewriter">מכונת כתיבה</option>
+                                <option value="drop">נופלת מלמעלה</option><option value="swing">נדנדה</option>
+                                <option value="spin">סחרור</option><option value="grow">צומחת</option>
+                                <option value="breeze">ברוח כמו עלים</option><option value="heartbeat">דופק אהבה</option>
+                                <option value="dance">ריקוד ביחד</option><option value="hop">קפיצות שמחה</option>
+                                <option value="disco">דיסקו</option>
                                 <option value="mix">הפתעה</option>
                             </select>
                         </label>
@@ -509,14 +556,17 @@
                             <input class="messageDuration" type="number" id="scrollEventSeconds" min="2" max="60" step="1" value="8">
                         </label>
                     </div>
-                    <h4>מסגרת</h4>
+                    <h4>מראה הפס</h4>
                     <div id="scrollBorderPreview">הודעה לדוגמה</div>
                     <div class="messageControlBar" id="scrollBorderFields">
-                        <% [['style', 'סגנון', [['default', 'לפי ערכת העיצוב'], ['none', 'ללא'], ['solid', 'רציף'], ['dashed', 'מקווקו'],
+                        <% [['look', 'סגנון הפס', [['nice', 'שלנו – עגול ונקי'], ['leaf', 'עלים'], ['chalk', 'לוח גיר'], ['candy', 'ממתק'], ['note', 'פתק'], ['plain', 'פשוט']]],
+                            ['icon', 'סמל', [['auto', 'לפי הסגנון'], ['none', 'ללא'], ['megaphone', '📣'], ['beer', '🍻'], ['leaf', '🌿'], ['star', '⭐'], ['party', '🎉'], ['heart', '❤️'], ['pin', '📌']]],
+                            ['fill', 'רקע', [['look', 'לפי הסגנון'], ['color', 'צבע מותאם']]],
+                            ['style', 'מסגרת', [['default', 'לפי הסגנון'], ['none', 'ללא'], ['solid', 'רציף'], ['dashed', 'מקווקו'],
                                 ['dotted', 'מנוקד'], ['double', 'כפול'], ['groove', 'חריץ'], ['ridge', 'בליטה'], ['inset', 'שקוע'],
                                 ['outset', 'מורם'], ['gradient', 'מעבר צבעים']]],
                             ['sides', 'צדדים', [['all', 'כל הצדדים'], ['block', 'למעלה ולמטה'], ['top', 'למעלה'], ['bottom', 'למטה'], ['inline', 'בצדדים']]],
-                            ['animation', 'אנימציה', [['none', 'ללא'], ['pulse', 'זוהר פועם'], ['blink', 'הבהוב'], ['colors', 'החלפת צבעים'], ['run', 'אור רץ']]]
+                            ['animation', 'אנימציה', [['none', 'ללא'], ['pulse', 'זוהר פועם'], ['blink', 'הבהוב'], ['colors', 'החלפת צבעים'], ['run', 'אור רץ'], ['heartbeat', 'דופק אהבה'], ['rainbow', 'קשת מסתובבת'], ['disco', 'דיסקו'], ['nature', 'טבע ועלים'], ['love', 'אהבה'], ['happy', 'שמח'], ['ocean', 'גלי ים']]]
                         ].forEach(([key, label, options]) => { %>
                         <label><%= label %>
                             <select class="select" data-border="<%= key %>">
@@ -524,7 +574,8 @@
                             </select>
                         </label>
                         <% }); %>
-                        <label>צבע <input type="color" data-border="color"></label>
+                        <label>צבע רקע <input type="color" data-border="fillColor"></label>
+                        <label>צבע מסגרת <input type="color" data-border="color"></label>
                         <label>צבע שני <input type="color" data-border="color2"></label>
                         <% [['width', 'עובי', 1, 20, 1], ['radius', 'עיגול פינות', 0, 40, 1], ['glow', 'זוהר', 0, 40, 1],
                             ['margin', 'רווח מהצדדים', 0, 60, 2], ['speed', 'מחזור אנימציה (שניות)', 0.5, 10, 0.5]].forEach(([key, label, min, max, step]) => { %>
@@ -611,7 +662,8 @@
                     <label for="audioBroadcastFile">קובץ שמע מהספרייה</label>
                     <div class="audioSelectRow">
                         <select id="audioBroadcastFile" required></select>
-                        <button type="button" class="audioPreviewButton" id="audioBroadcastPlay" aria-label="השמעת קובץ השמע שנבחר" disabled>▶</button>
+                        <button type="button" class="audioPreviewButton" id="audioBroadcastPlay" aria-label="השמעת קובץ השמע שנבחר" title="השמעת קובץ השמע שנבחר" disabled>▶</button>
+                        <button type="button" class="audioPreviewButton" id="audioBroadcastEdit" aria-label="עריכת השמע" title="עריכת השמע" disabled>✎</button>
                     </div>
                     <audio id="audioBroadcastPreview" controls preload="none" hidden></audio>
                     <fieldset class="broadcastAudience">
@@ -846,7 +898,6 @@
             <div class="themeEditor">
                 <details class="editorSection staff-section" id="themeGallerySection" data-default-tab>
                     <summary>ערכת תצוגה</summary>
-                    <div class="themeFilters" id="themeFilters" aria-label="סינון ערכות"></div>
                     <p class="hintText" id="themeGalleryStatus" role="status" aria-live="polite"></p>
                     <div class="themeGallery" id="themeGallery"></div>
                 </details>
@@ -855,22 +906,9 @@
                     <summary>עריכת ערכת תצוגה</summary>
                     <label>הערכה לעריכה
                         <select class="select" id="themeSelect">
-                            <optgroup label="קלאסי וטבעי">
-                            <option value="default">ברירת מחדל</option>
-                            <option value="aurora">Aurora</option>
-                            <option value="earth-bound">Earth Bound</option>
-                            <option value="forest-mist">Forest Mist</option>
-                            <option value="ocean">Ocean</option>
-                            </optgroup>
-                            <optgroup label="כהה">
-                            <option value="dark-night">Dark Night Disco</option>
-                            <option value="midnight">Midnight</option>
-                            </optgroup>
-                            <optgroup label="בהיר ומשעשע">
-                            <option value="sunshine">Sunshine</option>
-                            <option value="candy">Candy Pop</option>
-                            <option value="cosmic">Cosmic Circus</option>
-                            </optgroup>
+                            <option value="main">ראשי</option>
+                            <option value="copy1">עותק 1</option>
+                            <option value="copy2">עותק 2</option>
                         </select>
                     </label>
                     <div class="themeControls">
@@ -890,6 +928,9 @@
                                 <option value="rounded">Rounded</option>
                                 <option value="serif">Serif</option>
                                 <option value="mono">Monospace</option>
+                                <option value="suez">Suez One (שלט פאב)</option><option value="karantina">Karantina</option>
+                                <option value="fredoka">Fredoka</option><option value="amatic">Amatic SC</option>
+                                <option value="secular">Secular One</option>
                             </select>
                         </label>
                         <label>גודל טקסט (%) <input type="number" id="theme-fontScale" min="85" max="150" step="5"></label>
@@ -960,6 +1001,9 @@
                                 <option value="preset">גופן הערכה</option>
                                 <option value="sans">Sans</option><option value="rounded">Rounded</option>
                                 <option value="serif">Serif</option><option value="mono">Monospace</option>
+                                <option value="suez">Suez One (שלט פאב)</option><option value="karantina">Karantina</option>
+                                <option value="fredoka">Fredoka</option><option value="amatic">Amatic SC</option>
+                                <option value="secular">Secular One</option>
                             </select>
                         </label>
                         <% }); %>
@@ -1060,16 +1104,27 @@
                         <button class="green" type="button" onclick="saveThemeSelection('backgroundSaveStatus')">שמירה והחלה</button>
                         <span id="backgroundSaveStatus" role="status" aria-live="polite"></span>
                     </div>
+                    </div>
+                </details>
 
-                <details class="backgroundPanel" id="touchAnimationPanel">
+                <details class="editorSection staff-section" id="touchAnimationPanel">
                     <summary>אנימציית כותרת</summary>
+                    <details class="backgroundPanel" open>
+                    <summary>לחיצה ואנימציות</summary>
+                    <div class="backgroundSave" id="touchPresets" role="group" aria-label="סגנונות מוכנים"></div>
                     <div class="backgroundFields">
                         <% const touchStyles = [['flowers', 'פרחים'], ['tree', 'עץ'], ['butterflies', 'פרפרים'], ['petals', 'עלי כותרת'],
                             ['fireflies', 'גחליליות'], ['hearts', 'לבבות'], ['stars', 'כוכבים'], ['confetti', 'קונפטי'],
                             ['bubbles', 'בועות'], ['fireworks', 'זיקוקים'], ['rainbow', 'קשת'], ['snow', 'שלג'],
                             ['leaves', 'שלכת'], ['mushrooms', 'פטריות'], ['pines', 'אורנים'], ['bees', 'דבורים'],
                             ['ladybugs', 'חיפושיות'], ['dandelion', 'סביון'], ['balloons', 'בלונים'], ['bear', 'דוב'],
-                            ['sunshine', 'שמש'], ['birds', 'ציפורים'], ['spiral', 'קנוקנת']]; %>
+                            ['sunshine', 'שמש'], ['birds', 'ציפורים'], ['beers', 'כוסות בירה'], ['music', 'תווי נגינה'],
+                            ['campfire', 'מדורה'], ['rain', 'גשם'], ['spiral', 'קנוקנת'], ['sakura', 'עץ פורח'], ['grove', 'חורשה'],
+                            ['palms', 'דקלים'], ['mountains', 'הרים'], ['ocean', 'גלים ודגים'], ['aurora', 'זוהר צפוני'],
+                            ['heartTree', 'עץ אהבה'], ['lovebirds', 'ציפורי אהבה'], ['kisses', 'נשיקות'], ['friends', 'ביחד'],
+                            ['smileys', 'סמיילים'], ['party', 'מסיבה'], ['discoball', 'כדור דיסקו'], ['lasers', 'לייזרים'],
+                            ['equalizer', 'אקולייזר'], ['dancers', 'רוקדים'], ['pets', 'חיות'], ['sweets', 'מתוקים'],
+                            ['space', 'חלל'], ['magic', 'קסם']]; %>
                         <% touchStyles.forEach(([value, label]) => { %>
                         <label class="toggleGroup"><input type="checkbox" data-touch-style value="<%= value %>"> <span><%= label %></span></label>
                         <% }); %>
@@ -1083,14 +1138,17 @@
                         </label>
                         <% [['fadeIn', 'הופעה (שניות)', 0, 3, 0.1], ['duration', 'משך (שניות)', 1, 10, 0.5],
                             ['fadeOut', 'היעלמות (שניות)', 0, 5, 0.1], ['pressTime', 'לחיצה לעוצמה מלאה (שניות)', 0.3, 5, 0.1],
-                            ['spring', 'עוצמת קפיץ', 0, 1, 0.05], ['springTime', 'זמן קפיץ (שניות)', 0.3, 3, 0.1]].forEach(([key, label, min, max, step]) => { %>
+                            ['spring', 'עוצמת קפיץ', 0, 1, 0.05], ['springTime', 'זמן קפיץ (שניות)', 0.3, 3, 0.1],
+                            ['react', 'תגובה לאנימציה שבתנועה', 0, 2, 0.1]].forEach(([key, label, min, max, step]) => { %>
                         <label class="rangeGroup"><span><%= label %></span>
                             <input type="range" id="touch-<%= key %>" min="<%= min %>" max="<%= max %>" step="<%= step %>">
                             <span class="rangeValue"></span>
                         </label>
                         <% }); %>
                     </div>
-                    <h4>תגובה לתנועת האצבע</h4>
+                    </details>
+                    <details class="backgroundPanel">
+                    <summary>גרירה ושחרור</summary>
                     <div class="backgroundFields">
                         <% [['dragMode', 'בזמן הגרירה', [['trail', 'שובל'], ['follow', 'עוקבים אחרי האצבע'], ['off', 'כלום']]],
                            ['dragStyle', 'סוג אנימציית הגרירה', [['same', 'אקראי, שונה מהלחיצה'], ['mix', 'מעורב'], ...touchStyles]],
@@ -1113,12 +1171,342 @@
                         </label>
                         <% }); %>
                     </div>
+                    </details>
+                    <details class="backgroundPanel">
+                    <summary>ריבוי אצבעות</summary>
+                    <div class="backgroundFields">
+                        <label class="rangeGroup"><span>מספר אצבעות מרבי</span>
+                            <input type="range" id="touch-maxFingers" min="1" max="5" step="1">
+                            <span class="rangeValue"></span>
+                        </label>
+                        <label class="backgroundField" data-multi>אנימציה לאצבעות נוספות
+                            <select class="select" id="touch-multiStyle">
+                                <option value="different">שונה לכל אצבע</option><option value="same">כמו האצבע הראשונה</option>
+                            </select>
+                        </label>
+                        <label class="rangeGroup" data-multi><span>הגדלה לכל אצבע נוספת</span>
+                            <input type="range" id="touch-multiBoost" min="0" max="1" step="0.05">
+                            <span class="rangeValue"></span>
+                        </label>
+                    </div>
+                    </details>
+                    <details class="backgroundPanel" data-multi>
+                    <summary>הודעה ומשחק במגע</summary>
+                    <div id="touchNagFields"></div>
+                    <div class="backgroundSave" data-multi>
+                        <button type="button" id="touchNagTry">ניסיון להודעה</button>
+                        <button type="button" id="touchNagRandom">🎲 שיגעון אקראי</button>
+                    </div>
+                    </details>
                     <div class="backgroundSave">
                         <button type="button" id="touchTry" data-bloom-pad>ניסיון</button>
                         <button class="green" type="button" id="touchSave">שמירה</button>
+                        <button type="button" id="touchSaveTheme">שמירה עם הערכה הפעילה</button>
                         <span id="touchLog" role="status" aria-live="polite"></span>
                     </div>
                 </details>
+
+                <details class="editorSection staff-section" id="forumLookPanel">
+                    <summary>מראה הפורום</summary>
+                    <div id="forumLookPreview">
+                        <div class="forumPreview">
+                            <div class="mBoardHeader">🌿 🌸</div>
+                            <div class="posts">
+                                <div class="postDisplay oddPost"><p>מי בא לפאב הערב?</p></div>
+                                <div class="postDisplay evenPost"><p>See you at eight!</p></div>
+                                <div class="postDisplay chatbotPost"><p>יש בירה קרה 🍺</p></div>
+                                <div class="postDisplay systemPost"><p>הודעת מערכת</p></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="backgroundFields">
+                        <% [['style', 'צבעים', [['meadow', 'אחו חמים'], ['honey', 'דבש ועץ'], ['clay', 'אדמה וחימר'], ['forest', 'יער בערב'], ['ocean', 'ים'], ['love', 'אהבה'], ['happy', 'שמח'], ['night', 'לילה ודיסקו'], ['theme', 'לפי ערכת העיצוב']]],
+                            ['decor', 'קישוט', [['leaves', 'עלים'], ['flowers', 'פרחים'], ['trees', 'עצים'], ['hearts', 'לבבות'], ['together', 'ביחד'],
+                                ['happy', 'שמח'], ['disco', 'דיסקו'], ['sea', 'ים ודגים'], ['stars', 'כוכבים'], ['none', 'ללא']]],
+                            ['layout', 'סידור הודעות', [['start', 'בצד ימין'], ['chat', 'לסירוגין כמו צ׳אט'], ['center', 'במרכז']]],
+                            ['direction', 'כיוון טקסט', [['auto', 'אוטומטי לפי השפה'], ['rtl', 'מימין לשמאל'], ['ltr', 'משמאל לימין']]]
+                        ].forEach(([key, label, options]) => { %>
+                        <label class="backgroundField"><span><%= label %></span>
+                            <select class="select" data-forum="<%= key %>">
+                                <% options.forEach(([value, text]) => { %><option value="<%= value %>"><%= text %></option><% }); %>
+                            </select>
+                        </label>
+                        <% }); %>
+                        <% [['radius', 'עיגול בועות', 0, 28], ['gap', 'רווח בין הודעות', 2, 24]].forEach(([key, label, min, max]) => { %>
+                        <label class="backgroundField"><span><%= label %></span>
+                            <input type="range" data-forum="<%= key %>" min="<%= min %>" max="<%= max %>" step="1">
+                            <span></span>
+                        </label>
+                        <% }); %>
+                    </div>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="forumLookSave">שמירה</button>
+                        <button type="button" id="forumLookSaveTheme">שמירה עם הערכה הפעילה</button>
+                        <span id="forumLookLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="powerPanel">
+                    <summary>חיסכון בסוללה ובמעבד</summary>
+                    <div class="backgroundFields">
+                        <label class="backgroundField"><span>רמת החיסכון</span>
+                            <select class="select" id="powerMode"></select>
+                        </label>
+                        <label class="rangeGroup"><span>הקפאה ללא מגע (שניות, 0 = אף פעם)</span>
+                            <input type="range" id="powerIdle" min="0" max="300" step="10">
+                            <span class="rangeValue" id="powerIdleValue"></span>
+                        </label>
+                    </div>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="powerSave">שמירה</button>
+                        <span id="powerLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="userWindowPanel">
+                    <summary>👤 חלון המשתמש בחנות</summary>
+                    <% [
+                        ['buttons', 'גודל הכפתורים', [['small', 'קטנים'], ['medium', 'בינוניים'], ['large', 'גדולים']]],
+                        ['info', 'פרטי המשתמש', [['card', 'כרטיס'], ['tags', 'תגיות'], ['plain', 'טקסט נקי']]],
+                        ['history', 'היסטוריית רישומים', [['rows', 'שורות (פרטים וזמן יחד)'], ['table', 'טבלה מלאה']]],
+                        ['text', 'גודל טקסט בטבלה', [['normal', 'רגיל'], ['large', 'גדול']]],
+                        ['gameScoreDetails', 'תוצאות משחקים', [['best', 'שיא'], ['total', 'סך נקודות'], ['both', 'שיא וסך נקודות']]]
+                    ].forEach(([key, label, options]) => { %>
+                    <label><%= label %>
+                        <select data-window="<%= key %>">
+                            <% options.forEach(([value, text]) => { %><option value="<%= value %>"><%= text %></option><% }); %>
+                        </select>
+                    </label>
+                    <% }); %>
+                    <label><input type="checkbox" data-window="showId"> להציג מספר זיהוי</label>
+                    <label><input type="checkbox" data-window="showOrderId"> להציג מספר רישום בטבלה</label>
+                    <label><input type="checkbox" data-window="showGameScores"> להציג תוצאות משחקים</label>
+                    <label><input type="checkbox" data-window="showGameRounds"> להציג מספר סיבובים</label>
+                    <label><input type="checkbox" data-window="showGameLevel"> להציג שלב במשחק הקטיף</label>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="userWindowSave">שמירה</button>
+                        <button type="button" id="userWindowSaveTheme">שמירה עם הערכה הפעילה</button>
+                        <span id="userWindowLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="productCardsPanel">
+                    <summary>🛍️ כרטיסי המוצרים בחנות</summary>
+                    <h4>סגנונות מוכנים</h4>
+                    <div class="cardsPresets" id="productCardsBuiltIn"></div>
+                    <h4>הסגנונות שלי</h4>
+                    <div class="cardsPresets" id="productCardsOwn"></div>
+                    <div class="backgroundSave">
+                        <input type="text" id="productCardsName" maxlength="30" placeholder="שם לסגנון" aria-label="שם לסגנון">
+                        <button type="button" id="productCardsSaveAs">שמירה כסגנון שלי</button>
+                    </div>
+                    <div id="productCardsPreview">
+                        <div class="cardsPreview">
+                            <% [['בירה', 18, '🍺'], ['לימונדה', 12, '🍋'], ['פיצה', 35, '🍕'], ['בוטנים', 8, '🥜']].forEach(([name, price, emoji]) => { %>
+                            <button type="button" class="item">
+                                <itemName><%= name %></itemName>
+                                <itemPrice>₪<%= price %></itemPrice>
+                                <img alt="" src="data:image/svg+xml,<%= encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="76" font-size="72" text-anchor="middle">' + emoji + '</text></svg>') %>">
+                                <span class="itemDec" aria-label="הסרה">−</span>
+                                <span class="itemAdd" aria-hidden="true">+</span>
+                                <span class="itemCount"></span>
+                            </button>
+                            <% }); %>
+                        </div>
+                        <div class="backgroundSave"><span id="productCardsTarget">🧺 ההזמנה (לחצו על מוצר לנסות)</span></div>
+                    </div>
+                    <% [
+                        ['מסגרת', [['look', 'סגנון מסגרת'], ['color', 'צבע'], ['borderWidth', 'עובי מסגרת'], ['radius', 'עיגול פינות']]],
+                        ['סידור', [['columns', 'מוצרים בשורה'], ['gap', 'רווח בין מוצרים'], ['cardPadding', 'ריפוד הכרטיס (-1 = אוטומטי)'], ['cardMinHeight', 'גובה מינימלי (0 = אוטומטי)'], ['contentGap', 'רווח בין רכיבי הכרטיס (-1 = אוטומטי)'], ['align', 'יישור התוכן']]],
+                        ['תמונה', [['picture', 'צורת התמונה'], ['imageWidth', 'רוחב באחוזים (0 = לפי הסגנון)'], ['imageHeight', 'גובה (0 = לפי הסגנון)'], ['imagePadding', 'ריפוד התמונה (-1 = לפי הסגנון)'], ['imageRadius', 'עיגול פינות (-1 = לפי הצורה)'], ['imageFit', 'מילוי התמונה'], ['imagePosition', 'מיקוד החיתוך'], ['imagePlacement', 'מיקום התמונה'], ['imagePinchZoom', 'הגדלת תמונה בצביטה'], ['imagePinchMax', 'הגדלה מרבית'], ['imagePinchThreshold', 'סף צביטה בפיקסלים'], ['imagePinchResetMs', 'זמן חזרה לגודל הרגיל במ״ש']]],
+                        ['שם ומחיר', [['textSize', 'גודל שם ומחיר'], ['nameSize', 'גודל השם (0 = לפי הסגנון)'], ['priceSize', 'גודל המחיר (0 = לפי הסגנון)'], ['price', 'תצוגת מחיר'], ['pricePosition', 'מיקום המחיר'], ['textColors', 'צבעי טקסט מותאמים'], ['nameColor', 'צבע השם'], ['priceColor', 'צבע המחיר'], ['priceBackgroundColor', 'רקע המחיר']]],
+                        ['הוספה', [['add', 'סימן הוספה'], ['addText', 'טקסט בפס ההוספה (ריק = הוסף)'], ['addSize', 'גודל הכפתורים (0 = לפי הסגנון)'], ['addFontSize', 'גודל סימן ההוספה (0 = לפי הסגנון)'], ['addPosition', 'מיקום ההוספה ללא כפתורי − ו־+'], ['addColors', 'צבעי הוספה מותאמים'], ['addColor', 'רקע ההוספה'], ['addTextColor', 'צבע סימן ההוספה']]],
+                        ['מספר הנבחרים', [['badgeSize', 'גודל ללא כפתורי − ו־+ (0 = לפי הסגנון)'], ['badgeFontSize', 'גודל המספר (0 = לפי הסגנון)'], ['badgePosition', 'מיקום ללא כפתורי − ו־+'], ['badgeColors', 'צבעי מספר מותאמים'], ['badgeColor', 'רקע המספר'], ['badgeTextColor', 'צבע המספר']]],
+                        ['בחירה ומגע', [['badge', 'מספר הנבחרים'], ['selected', 'להדגיש מוצר שנבחר'], ['steps', 'כפתורי − ו־+ בכל מוצר'], ['remove', 'בלי הכפתורים: לחיצה על המספר מורידה אחד'], ['tap', 'תגובה לנגיעה'], ['attention', 'משיכת תשומת לב']]]
+                    ].forEach(([title, controls], index) => { %>
+                    <details class="staff-group" <%= index === 0 ? 'open' : '' %>>
+                    <summary><%= title %></summary>
+                    <div class="backgroundFields">
+                        <% controls.forEach(([key, label]) => { %>
+                        <% if (['borderWidth', 'radius', 'gap', 'textSize', 'cardPadding', 'cardMinHeight', 'contentGap',
+                            'imageWidth', 'imageHeight', 'imagePadding', 'imageRadius', 'imagePinchMax', 'imagePinchThreshold', 'imagePinchResetMs', 'nameSize', 'priceSize',
+                            'addSize', 'addFontSize', 'badgeSize', 'badgeFontSize'].includes(key)) { %>
+                        <label class="rangeGroup"><span><%= label %></span>
+                            <input type="range" data-card="<%= key %>">
+                            <span class="rangeValue"></span>
+                        </label>
+                        <% } else { %>
+                        <label class="backgroundField"><span><%= label %></span>
+                            <% if (['selected', 'steps', 'remove', 'textColors', 'addColors', 'badgeColors', 'imagePinchZoom'].includes(key)) { %><input type="checkbox" data-card="<%= key %>">
+                            <% } else if (key.endsWith('Color')) { %><input type="color" data-card="<%= key %>">
+                            <% } else if (key === 'addText') { %><input type="text" data-card="addText" maxlength="20">
+                            <% } else { %><select class="select" data-card="<%= key %>"></select><% } %>
+                        </label>
+                        <% } %>
+                        <% }); %>
+                    </div>
+                    </details>
+                    <% }); %>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="productCardsSave">שמירה</button>
+                        <button type="button" id="productCardsSaveTheme">שמירה עם הערכה הפעילה</button>
+                        <span id="productCardsLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="productScrollbarPanel">
+                    <summary>פס הגלילה ברשימת המוצרים</summary>
+                    <% [
+                        ['סגנון ומיקום', [['scrollbar', 'סגנון הפס'], ['scrollSide', 'צד הפס'], ['scrollShow', 'מתי הפס בולט']]],
+                        ['מידות', [['scrollSize', 'רוחב כפתור הגלילה'], ['scrollRailWidth', 'רוחב כל אזור הפס (0 = אוטומטי)'], ['scrollTrackWidth', 'עובי המסילה (0 = לפי הסגנון)'], ['scrollThumbMin', 'אורך מינימלי לכפתור'], ['scrollTrackInset', 'רווח בקצות המסילה']]],
+                        ['צורה וצל', [['scrollThumbShape', 'צורת הכפתור'], ['scrollRadius', 'עיגול פינות מותאם'], ['scrollBorderWidth', 'עובי המסגרת'], ['scrollShadow', 'צל הכפתור'], ['scrollShadowSize', 'גודל הצל']]],
+                        ['צבעים', [['scrollColors', 'צבעים מותאמים'], ['scrollThumbColor', 'צבע הכפתור'], ['scrollTrackColor', 'צבע המסילה'], ['scrollBorderColor', 'צבע המסגרת'], ['scrollDecorColor', 'צבע הקישוט']]],
+                        ['שקיפות', [['scrollOpacity', 'אטימות הפס הפעיל'], ['scrollIdleOpacity', 'אטימות במנוחה'], ['scrollThumbOpacity', 'אטימות הכפתור'], ['scrollTrackOpacity', 'אטימות המסילה']]],
+                        ['קישוטים', [['scrollDecor', 'קישוט הכפתור'], ['scrollEmoji', 'אימוג׳י או סמל'], ['scrollDecorSize', 'גודל הקישוט']]]
+                    ].forEach(([title, controls], index) => { %>
+                    <details class="backgroundPanel" <%= index === 0 ? 'open' : '' %>>
+                    <summary><%= title %></summary>
+                    <div class="backgroundFields">
+                        <% controls.forEach(([key, label]) => { %>
+                        <% if (['scrollSize', 'scrollRailWidth', 'scrollTrackWidth', 'scrollThumbMin', 'scrollTrackInset', 'scrollRadius', 'scrollBorderWidth', 'scrollShadowSize', 'scrollOpacity', 'scrollIdleOpacity', 'scrollThumbOpacity', 'scrollTrackOpacity', 'scrollDecorSize'].includes(key)) { %>
+                        <label class="rangeGroup"><span><%= label %></span>
+                            <input type="range" data-card="<%= key %>">
+                            <span class="rangeValue"></span>
+                        </label>
+                        <% } else { %>
+                        <label class="backgroundField"><span><%= label %></span>
+                            <% if (key.endsWith('Color')) { %><input type="color" data-card="<%= key %>">
+                            <% } else if (key === 'scrollColors') { %><input type="checkbox" data-card="<%= key %>">
+                            <% } else if (key === 'scrollEmoji') { %><input type="text" data-card="<%= key %>" maxlength="16">
+                            <% } else { %><select class="select" data-card="<%= key %>"></select><% } %>
+                        </label>
+                        <% } %>
+                        <% }); %>
+                    </div>
+                    </details>
+                    <% }); %>
+                    <div id="productScrollbarPreview">
+                        <div class="cardsPreview">
+                            <% for (let index = 1; index <= 12; index++) { %>
+                            <div class="item"><itemName>מוצר <%= index %></itemName><itemPrice>₪ <%= index * 5 %></itemPrice></div>
+                            <% } %>
+                        </div>
+                    </div>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="productScrollbarSave">שמירה</button>
+                        <button type="button" id="productScrollbarSaveTheme">שמירה עם הערכה הפעילה</button>
+                        <span id="productScrollbarLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="uiElementsPanel">
+                    <summary>🧩 חבילת סמלים ועיצוב</summary>
+                    <div id="uiElementsPreview" class="elementsPreview"></div>
+                    <% [
+                        ['בחירת חבילה — מחליפה הכל בבת אחת', [['pack', 'חבילה'], ['tone', 'גוון'], ['decorations', 'קישוטים'], ['menuIcons', 'סמלים בתפריט הצד']]],
+                        ['החלפת סמל בודד (ריק = לפי החבילה, - = בלי)', [['order', 'כפתור הזמנה'], ['cancel', 'כפתור ביטול'], ['yes', 'אישור הזמנה'], ['no', 'חזרה'], ['title', 'כותרת אישור'], ['cornerA', 'פינה בתיבת השם'], ['cornerB', 'פינה שנייה']]]
+                    ].forEach(([title, controls]) => { %>
+                    <h4><%= title %></h4>
+                    <div class="backgroundFields">
+                        <% controls.forEach(([key, label]) => { %>
+                        <label class="backgroundField"><span><%= label %></span>
+                            <% if (['pack', 'tone', 'decorations', 'menuIcons'].includes(key)) { %><select class="select" data-element="<%= key %>"></select>
+                            <% } else { %><input type="text" data-element="<%= key %>" maxlength="8"><% } %>
+                        </label>
+                        <% }); %>
+                    </div>
+                    <% }); %>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="uiElementsSave">שמירה</button>
+                        <button type="button" id="uiElementsSaveTheme">שמירה עם הערכה הפעילה</button>
+                        <span id="uiElementsLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="usageCoachPanel">
+                    <summary>🧭 הדרכה למשתמש</summary>
+                    <div id="usageCoachPreview"></div>
+                    <% [
+                        ['מראה ותנועה', [['enabled', 'הדרכה פעילה'], ['look', 'עיצוב'], ['motion', 'איך הוראה מופיעה'], ['size', 'גודל'], ['pointer', 'חץ שמצביע לכיוון הפעולה'], ['highlight', 'סימון מה ללחוץ']]],
+                        ['✍️ הוראות לכתיבת השם', [['nameGuide', 'להציג הוראות לכתיבת שם'], ['nameLook', 'עיצוב'], ['nameMotion', 'איך הוראה מופיעה'], ['nameSize', 'גודל'], ['nameLines', 'לפני שכותבים (כל שורה משפט, ריק = מובנה)'], ['chooseLines', 'בזמן הכתיבה (כל שורה משפט)'], ['nearText', 'כותרת ההצעות לשם דומה'], ['tapAbove', 'נגיעה מעל השדה פותחת מקלדת']]],
+                        ['התנהגות', [['reactions', 'תגובה לכל פעולה'], ['rotate', 'החלפת משפט (שניות)'], ['stuck', 'תזכורת כשלא נוגעים (שניות)']]],
+                        ['משפטים אחרי כניסה — כל שורה משפט (ריק = מובנה)', [['pickLines', 'בחירת מוצרים'], ['orderLines', 'יש מוצרים בסל']]]
+                    ].forEach(([title, controls]) => { %>
+                    <h4><%= title %></h4>
+                    <div class="backgroundFields">
+                        <% controls.forEach(([key, label]) => { %>
+                        <% if (['size', 'nameSize', 'rotate', 'stuck'].includes(key)) { %>
+                        <label class="rangeGroup"><span><%= label %></span>
+                            <input type="range" data-coach-field="<%= key %>">
+                            <span class="rangeValue"></span>
+                        </label>
+                        <% } else { %>
+                        <label class="backgroundField"><span><%= label %></span>
+                            <% if (['enabled', 'pointer', 'highlight', 'reactions', 'nameGuide', 'tapAbove'].includes(key)) { %><input type="checkbox" data-coach-field="<%= key %>">
+                            <% } else if (key.endsWith('Lines')) { %><textarea data-coach-field="<%= key %>" rows="3" maxlength="300" placeholder="ברירת מחדל"></textarea>
+                            <% } else if (key === 'nearText') { %><input type="text" data-coach-field="<%= key %>" maxlength="60" placeholder="אולי התכוונתם?">
+                            <% } else { %><select class="select" data-coach-field="<%= key %>"></select><% } %>
+                        </label>
+                        <% } %>
+                        <% }); %>
+                    </div>
+                    <% }); %>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="usageCoachSave">שמירה</button>
+                        <button type="button" id="usageCoachSaveTheme">שמירה עם הערכה הפעילה</button>
+                        <span id="usageCoachLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="nameInvitePanel">
+                    <summary>אנימציית שם המשתמש</summary>
+                    <div id="nameInvitePreview">
+                        <div><input type="search" class="searchBox" placeholder="נא להכניס שם" autocomplete="off"></div>
+                    </div>
+                    <% [
+                        ['מסגרת וגופן', [['frame', 'ערכת מסגרת'], ['font', 'גופן'], ['fontScale', 'גודל כתב']]],
+                        ['קישוטים ותנועה', [['motion', 'אנימציות בשדה'], ['effect', 'תנועת התיבה'], ['strength', 'עוצמת התנועה'], ['decor', 'קישוטים מסביב'], ['emojis', 'אימוג׳ים (ריק = לפי המסגרת)'], ['count', 'כמות'], ['size', 'גודל'], ['speed', 'מהירות התנועה'], ['color', 'צבע ההילה'], ['sparks', 'ניצוצות'], ['sparkInterval', 'זמן בין ניצוצות (שניות)']]],
+                        ['תגובה למגע', [['focusReact', 'בנגיעה בשדה'], ['react', 'בזמן הקלדה'], ['wake', 'קפיצה כשנוגעים במסך']]],
+                        ['תנועה במנוחה', [['delay', 'המתנה לפני התנועה (שניות)']]],
+                        ['הדרכה להזמנה (אחרי כניסה)', [['guide', 'סגנון ההדרכה'], ['guideDelay', 'המתנה לפני הופעה (שניות)'], ['guideItems', 'גם המוצרים זזים'], ['guidePickText', 'הזמנה לבחור מוצרים'], ['guideOrderText', 'הזמנה ללחוץ על הזמנה']]],
+                        ['משחק על תג המחובר (גוררים אותו)', [['pick', 'מה קוטפים'], ['pickCount', 'כמה (בשלב הראשון)'], ['pickLevels', 'שלבים שנעשים קשים יותר'], ['pickHearts', 'לבבות נגד תולעים (0 = בלי נזק)'], ['pickText', 'הודעה כשקוטפים הכל']]],
+                        ['הודעות ליד השדה', [['tips', 'עיצוב ההודעות'], ['tipSize', 'גודל ההודעות'], ['tipAppear', 'איך ההודעה מופיעה'], ['tipTime', 'משך ההופעה וההיעלמות (שניות)'], ['tipLeave', 'דעיכה בהיעלמות'], ['celebrate', 'התיבה מגיבה (ברוך הבא / שגיאה)'], ['inviteText', 'הזמנה לכתוב שם'], ['chooseText', 'בחירת שם מהרשימה'], ['notFoundText', 'השם לא נמצא'], ['needNameText', 'הזמנה בלי שם'], ['needItemsText', 'הזמנה בלי מוצרים']]]
+                    ].forEach(([title, controls]) => { %>
+                    <details class="backgroundPanel" <%= title === 'קישוטים ותנועה' ? 'open' : '' %>>
+                    <summary><%= title %></summary>
+                    <div class="backgroundFields">
+                        <% controls.forEach(([key, label]) => { %>
+                        <% if (['fontScale', 'count', 'size', 'speed', 'strength', 'sparkInterval', 'delay', 'tipSize', 'tipTime', 'guideDelay', 'pickCount', 'pickHearts'].includes(key)) { %>
+                        <label class="rangeGroup"><span><%= label %></span>
+                            <input type="range" data-invite="<%= key %>">
+                            <span class="rangeValue"></span>
+                        </label>
+                        <% } else { %>
+                        <label class="backgroundField"><span><%= label %></span>
+                            <% if (key === 'color') { %><input type="color" data-invite="color">
+                            <% } else if (['sparks', 'wake', 'tipLeave', 'celebrate', 'guideItems', 'pickLevels'].includes(key)) { %><input type="checkbox" data-invite="<%= key %>">
+                            <% } else if (key.endsWith('Text')) { %><input type="text" data-invite="<%= key %>" maxlength="100" placeholder="ברירת מחדל">
+                            <% } else if (key === 'emojis') { %><input type="text" data-invite="emojis" maxlength="60">
+                            <% } else { %><select class="select" data-invite="<%= key %>"></select><% } %>
+                        </label>
+                        <% } %>
+                        <% }); %>
+                    </div>
+                    </details>
+                    <% }); %>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="nameInviteSave">שמירה</button>
+                        <button type="button" id="nameInviteSaveTheme">שמירה עם הערכה הפעילה</button>
+                        <span id="nameInviteLog" role="status" aria-live="polite"></span>
+                    </div>
+                </details>
+
+                <details class="editorSection staff-section" id="gamesPanel">
+                    <summary>🎮 משחקים</summary>
+                    <div id="gamesFields"></div>
+                    <div class="backgroundSave">
+                        <button class="green" type="button" id="gamesSave">שמירה</button>
+                        <span id="gamesLog" role="status" aria-live="polite"></span>
                     </div>
                 </details>
 
@@ -1128,7 +1516,9 @@
                 <% const loaderScenes = [['tree', 'עץ צומח'], ['forest', 'יער אורנים'], ['sprout', 'נבט בשמש'],
                     ['flower', 'פרח פורח'], ['leaves', 'מעגל עלים'], ['mushrooms', 'פטריות צומחות'], ['rain', 'גשם על נבט'],
                     ['butterfly', 'פרפר בין פרחים'], ['beer', 'כוס בירה מתמלאת'], ['cheers', 'לחיים'],
-                    ['barrel', 'מזיגה מהחבית'], ['campfire', 'מדורה'], ['lantern', 'פנס של פונדק']]; %>
+                    ['barrel', 'מזיגה מהחבית'], ['campfire', 'מדורה'], ['lantern', 'פנס של פונדק'], ['blossom', 'עץ פורח'],
+                    ['waves', 'ים ודג'], ['night', 'ירח וכוכבים'], ['hearts', 'לב פועם'], ['together', 'ביחד'],
+                    ['smile', 'שמש מחייכת'], ['disco', 'כדור דיסקו'], ['dancers', 'רוקדים']]; %>
                 <% for (const [style] of loaderScenes) { %>
                 <template id="loaderArt-<%= style %>"><%- include('partials/loader-art', { style }) %></template>
                 <% } %>
@@ -1161,6 +1551,11 @@
                                 <option value="sway">ברוח</option>
                                 <option value="grow">צמיחה</option>
                                 <option value="float">ריחוף</option>
+                                <option value="heartbeat">דופק אהבה</option>
+                                <option value="dance">ריקוד</option>
+                                <option value="hop">קפיצות שמחה</option>
+                                <option value="spin">סיבוב</option>
+                                <option value="disco">דיסקו</option>
                             </select>
                         </label>
                         <label>תיקיית תמונות
@@ -1204,6 +1599,31 @@
 
             <div class="row linebreak"></div>
 
+        </div>
+
+        <div class="content column manage page" id="uiPresets" style="display: none;">
+            <p2>ערכות שמורות</p2>
+            <p class="hintText">בוחרים מה לכלול, נותנים שם ושומרים. בטעינה מוחלים רק הדברים המסומנים שנשמרו בערכה.</p>
+            <p id="presetStatus" role="status" aria-live="polite"></p>
+            <section class="presetPanel">
+                <h3>מה לכלול</h3>
+                <div class="presetFilter">
+                    <input type="search" id="presetGroupSearch" placeholder="חיפוש הגדרה…" aria-label="חיפוש הגדרה">
+                    <button type="button" id="presetSelectAll">בחירת הכל</button>
+                    <button type="button" id="presetSelectNone">ניקוי</button>
+                </div>
+                <div id="presetGroups"></div>
+                <p class="hintText" id="presetCount"></p>
+            </section>
+            <form class="presetPanel presetNew" id="presetForm">
+                <label>שם הערכה <input type="text" id="presetName" maxlength="60" required></label>
+                <button type="submit" class="green">שמירת ההגדרות הנוכחיות</button>
+            </form>
+            <section class="presetPanel">
+                <h3>הערכות שלי</h3>
+                <input type="search" id="presetSearch" placeholder="חיפוש ערכה…" aria-label="חיפוש ערכה">
+                <div class="presetList" id="presetList"></div>
+            </section>
         </div>
 
         <div class="content column manage page" id="personalSettings">
@@ -1781,15 +2201,34 @@
             <p2>כניסה בקוד QR</p2>
             <p id="qrLiveStatus" role="status" aria-live="polite">עדכון חי מושהה</p>
             <details class="staff-section" id="qrPageTitleSection">
-                <summary>כותרת דף הכניסה</summary>
-                <form id="qrPageTitleForm" class="qrForm">
+                <summary>טקסט דף הכניסה</summary>
+                <form id="qrPageTitleForm" class="qrEntryTextForm">
                     <fieldset id="qrPageTitleFields" disabled>
-                    <label>כותרת בעברית <input name="he" maxlength="120" placeholder="🍻 הקיוסק של הפאב"></label>
-                    <label>כותרת באנגלית <input name="en" maxlength="120" placeholder="🍻 Pub kiosk" dir="ltr"></label>
-                    <button type="submit" class="green">שמירת כותרת</button>
+                    <details class="qrFold" open>
+                        <summary>כותרת</summary>
+                        <div class="qrEntryTextPair">
+                            <label>עברית <input name="he" maxlength="120" placeholder="🍻 הקיוסק של הפאב"></label>
+                            <label>English <input name="en" maxlength="120" placeholder="🍻 Pub kiosk" dir="ltr"></label>
+                        </div>
+                    </details>
+                    <% [['invalid', 'קוד לא בתוקף'], ['paused', 'כניסה מושהית'], ['closed', 'מחוץ לשעות הפעילות'], ['full', 'מכסת כניסות מלאה'],
+                        ['busy', 'יותר מדי ניסיונות'], ['offline', 'אין חיבור לשרת'], ['failed', 'תקלה בכניסה']].forEach(([key, label]) => { %>
+                    <details class="qrFold">
+                        <summary><%= label %></summary>
+                        <div class="qrEntryTextPair">
+                            <label>עברית <textarea name="<%= key %>He" maxlength="1000" rows="3"
+                                <% if (key === 'invalid') { %>placeholder="קוד ה-QR כבר לא בתוקף, בקשו קוד חדש מהצוות"<% } %>></textarea></label>
+                            <label>English <textarea name="<%= key %>En" maxlength="1000" rows="3" dir="ltr"
+                                <% if (key === 'invalid') { %>placeholder="This QR code is no longer valid, please ask the staff for a new one"<% } %>></textarea></label>
+                        </div>
+                    </details>
+                    <% }); %>
+                    <div class="qrEntryTextSave">
+                        <button type="submit" class="green">שמירה</button>
+                        <span id="qrPageTitleStatus" role="status" aria-live="polite"></span>
+                    </div>
                     </fieldset>
                 </form>
-                <p id="qrPageTitleStatus" role="status" aria-live="polite"></p>
             </details>
             <details class="staff-section" id="qrNew">
                 <summary>+ קוד חדש</summary>
@@ -1882,17 +2321,6 @@
                 </div>
             </details>
             <details class="qrFold">
-                <summary>כניסות ושימוש</summary>
-                <p id="qrStats"></p>
-                <button type="button" id="qrRefresh">רענון</button>
-                <div class="qrTableWrap">
-                    <table class="qrVisits">
-                        <thead><tr><th>כניסה</th><th>פעילות אחרונה</th><th>מכשיר</th><th>כתובת IP</th><th>הזמנות</th><th>סכום</th><th>מצב</th><th></th></tr></thead>
-                        <tbody id="qrVisitList"></tbody>
-                    </table>
-                </div>
-            </details>
-            <details class="qrFold">
                 <summary>דף להדפסה ושיתוף</summary>
                 <div class="qrEditorLayout">
                     <form id="qrDesignForm" class="qrForm">
@@ -1945,6 +2373,17 @@
                     </div>
                 </div>
             </details>
+            <details class="qrFold" id="qrUsageSection">
+                <summary>כניסות ושימוש</summary>
+                <p id="qrStats"></p>
+                <button type="button" id="qrRefresh">רענון</button>
+                <div class="qrTableWrap" tabindex="0" role="region" aria-label="כניסות ושימוש">
+                    <table class="qrVisits">
+                        <thead><tr><th>כניסה</th><th>פעילות אחרונה</th><th>מכשיר</th><th>כתובת IP</th><th>הזמנות</th><th>סכום</th><th>מצב</th><th></th></tr></thead>
+                        <tbody id="qrVisitList"></tbody>
+                    </table>
+                </div>
+            </details>
             </div>
             <p id="qrStatusLine" role="status" aria-live="polite"></p>
             <dialog id="qrPicker" class="qrPicker">
@@ -1987,6 +2426,8 @@
             <script src="/js/manage-spotify.js"></script>
             <script src="/js/broadcast.js"></script>
             <script src="/js/audio-tone.js"></script>
+            <script src="/js/audio-playhead.js"></script>
+            <script src="/js/audio-editor.js"></script>
             <script src="/js/audio-manager.js"></script>
             <script src="/js/personal-manage.js"></script>
             <script src="/js/personal-tabs.js"></script>
@@ -1994,6 +2435,7 @@
             <script src="/js/personal-automations.js"></script>
             <script src="/js/image-filters.js"></script>
             <script src="/js/media-library.js"></script>
+            <script src="/js/manage-storage.js"></script>
             <script src="/js/image-delivery.js"></script>
             <script src="/js/manage-image-delivery.js"></script>
             <script src="/js/manage-qr-login.js"></script>
@@ -2005,10 +2447,29 @@
             <script src="/js/background-designer.js"></script>
             <script src="/js/manage-supply.js"></script>
             <script src="/js/manage-loader.js"></script>
+            <script src="/js/touch-nag.js"></script>
             <script src="/js/touch-forest.js"></script>
             <script src="/js/manage-touch.js"></script>
+            <script src="/js/forum-look.js"></script>
+            <script src="/js/manage-forum.js"></script>
+            <script src="/js/name-invite.js"></script>
+            <script src="/js/manage-name-invite.js"></script>
+            <script src="/js/ui-elements.js"></script>
+            <script src="/js/manage-ui-elements.js"></script>
+            <script src="/js/usage-coach.js"></script>
+            <script src="/js/manage-usage-coach.js"></script>
+            <script src="/js/game-registry.js"></script>
+            <script src="/js/manage-games.js"></script>
+            <script src="/js/product-image-zoom.js"></script>
+            <script src="/js/product-cards.js"></script>
+            <script src="/js/product-scroll.js"></script>
+            <script src="/js/manage-product-cards.js"></script>
+            <script src="/js/manage-user-window.js"></script>
+            <script src="/js/manage-power.js"></script>
             <script src="/js/manage-nav.js"></script>
+            <script src="/js/manage-presets.js"></script>
             <script src="/js/script-accountant.js"></script>
+            <script src="/js/bot-alerts.js"></script>
             <script src="/js/admin-live.js"></script>
 
 </body>

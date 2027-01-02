@@ -3,13 +3,16 @@
 </head>
 <div class="searchBoxDiv" id="searchBoxDiv">
     <div class="searchField">
-        <input type="search" name="searchBoxName" class="searchBox" id="searchBox" spellcheck="false" autocomplete="off"<% if (typeof serverLabels !== 'undefined') { %> placeholder="<%= serverLabels.placeholder %>"<% } %>>
+        <input type="search" name="searchBoxName" class="searchBox" id="searchBox" spellcheck="false" autocomplete="off" placeholder=" "<% if (typeof serverLabels !== 'undefined') { %> aria-label="<%= serverLabels.placeholder %>"<% } %>>
+        <button type="button" class="searchBackspace" id="searchBackspace">⌫</button>
         <button type="button" class="searchClear" id="searchClear"></button>
     </div>
     <div class="autoCompleteNone" id="autoComplete"></div>
 </div>
 
 <div id="productsDiv"></div>
+<button type="button" id="productsScrollUpHint" aria-controls="productsDiv" hidden><%= typeof serverLabels !== 'undefined' ? serverLabels.scrollBack : '' %></button>
+<button type="button" id="productsScrollHint" aria-controls="productsDiv" hidden><%= typeof serverLabels !== 'undefined' ? serverLabels.scrollMore : '' %></button>
 
 <div id="buttons">
 <% if (typeof serverLabels !== 'undefined') { %>

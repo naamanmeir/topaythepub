@@ -105,6 +105,7 @@ function navtab(select, buttonEl) {
         loadBackgroundImages();
     }
     if (select === 'personalSettings') loadPersonalSettings();
+    if (select === 'uiPresets' && window.loadUiPresets) window.loadUiPresets();
     if ((select === 'shopTheme' || select === 'messages' || select === 'media') && window.loadAudioManager) window.loadAudioManager();
     setManageStatusActive(select === 'manage' || select === 'messages', select !== 'messages');
     if (select === 'manage') {
@@ -401,13 +402,14 @@ function displayClientFields(data, destNick, destNumber, destSmallName) {
     clientEdit = gotName;
 };
 
-function editClient(field, value) {
+async function editClient(field, value) {
     if (clientId == null || clientId == "") {  return };
     if (value == null || value == '') {  return };
-    if (window.confirm("לערוך נתונים של משתמש?")) {
+    const id = clientId;
+    if (await window.uiConfirm("לערוך נתונים של משתמש?")) {
         value = document.getElementById(value).value;
         // console.log(field,value);
-        let data = [clientId, field, value];
+        let data = [id, field, value];
         xhttp.open("POST", "/manage/editClientFields/" + data, true);
         xhttp.send();
     };
@@ -419,10 +421,11 @@ function editClient(field, value) {
     };
 };
 
-function clientDeleteLastOrder() {
+async function clientDeleteLastOrder() {
     if (clientId == null || clientId == "") { return };
-    if (window.confirm("למחוק רשימה אחרונה של משתמש?")) {
-        xhttp.open("POST", "/manage/deleteLastOrder/" + clientId, true);
+    const id = clientId;
+    if (await window.uiConfirm("למחוק רשימה אחרונה של משתמש?", { danger: true })) {
+        xhttp.open("POST", "/manage/deleteLastOrder/" + id, true);
         xhttp.send();
     };
     xhttp.onreadystatechange = function () {
@@ -489,8 +492,8 @@ function editLog(text) {
     document.getElementById("getUserByName").value = '';
 };
 
-function importNameListFile() {
-    if (window.confirm("להכניס את כל הרשימה עכשיו? ")) {
+async function importNameListFile() {
+    if (await window.uiConfirm("להכניס את כל הרשימה עכשיו? ")) {
         xhttp.open("POST", "./updateNameList/", true);
         xhttp.send();
     };
@@ -530,11 +533,14 @@ function copyNameToNick() {
     }
 };
 
-function deleteClient() {
+async function deleteClient() {
     if (clientId == null || clientId == '') { return };
-    if (window.confirm("למחוק את " + clientName + " ?")) {
-        if (window.confirm("בטוח בטוח " + clientName + "," + clientNick + "," + clientId + " ???")) {
-            xhttp.open("POST", "/manage/deleteClient/" + clientId, true);
+    const id = clientId;
+    const name = clientName;
+    const nick = clientNick;
+    if (await window.uiConfirm("למחוק את " + name + " ?", { danger: true })) {
+        if (await window.uiConfirm("בטוח בטוח " + name + "," + nick + "," + id + " ???", { danger: true })) {
+            xhttp.open("POST", "/manage/deleteClient/" + id, true);
             xhttp.send();
         }
     }
@@ -1162,7 +1168,7 @@ function quickAddProduct() {
         imgSelect = getDefaultImageFilename();
     }
     if (!imgSelect) {
-        alert("בחר תמונה למוצר");
+        window.uiAlert("בחר תמונה למוצר");
         return;
     }
     const insertName = document.getElementById("insertProduct");
@@ -1206,11 +1212,11 @@ function showProductList() {
     showProductSection('.productManager');
 }
 
-function deleteProductById(id, name) {
+async function deleteProductById(id, name) {
     if (!id) {
         return;
     }
-    if (!window.confirm("למחוק " + name + "?")) {
+    if (!await window.uiConfirm("למחוק " + name + "?", { danger: true })) {
         return;
     }
     const req = new XMLHttpRequest();
@@ -1397,7 +1403,7 @@ async function insertProduct() {
     const source = creationImagePath;
     if (newItem.value == '' || newPrice.value == '' || (!newImg && !source)) { return };
     const newData = [newItem.value, newPrice.value, newImg, newStock.value];
-    if (!window.confirm("להכניס מוצר?")) { return };
+    if (!await window.uiConfirm("להכניס מוצר?")) { return };
     newItem.value = '';
     newPrice.value = '';
     if (source) {
@@ -1535,14 +1541,14 @@ function showAccountTable(data, itemsBought) {
 };
 
 async function backupTable() {
-    if (!window.confirm("לשמור גיבוי מאומת של כל הלקוחות וההזמנות?")) return;
+    if (!await window.uiConfirm("לשמור גיבוי מאומת של כל הלקוחות וההזמנות?")) return;
     try {
         const response = await fetch('/manage/backupTable/', { method: 'POST' });
         if (!response.ok) throw new Error(`יצירת הגיבוי נכשלה (${response.status}). לא אופסו יתרות.`);
-        window.alert(await response.text());
+        await window.uiAlert(await response.text());
         navtab('accounting');
     } catch (error) {
-        window.alert(error.message);
+        window.uiAlert(error.message);
     }
 };
 
@@ -1584,8 +1590,8 @@ function resetAfterReport() {
     navtab('accounting');
 };
 
-function removeOldBackups() {
-    if (window.confirm("זה כאילו למחוק את כל הגיבויים עד עכשיו לא ללחוץ סתם")) {
+async function removeOldBackups() {
+    if (await window.uiConfirm("זה כאילו למחוק את כל הגיבויים עד עכשיו לא ללחוץ סתם", { danger: true })) {
         xhttp.open("GET", "/manage/removeOldBackups/", true);
         xhttp.send();
     };
@@ -1740,7 +1746,7 @@ function loadThemeSelection() {
     getRequest("/manage/ui-config", function (response) {
         try {
             const data = JSON.parse(response);
-            select.value = data.theme || 'default';
+            select.value = data.theme || 'main';
             window.themeEditor.load(data);
             window.themeGallery?.load(data);
             loadTickerEffectSettings(data);
@@ -2561,7 +2567,7 @@ async function deleteSelectedDisplayMessages() {
         log.textContent = 'ניתן למחוק עד 10,000 הודעות בכל פעולה';
         return;
     }
-    if (!window.confirm('למחוק ' + rows.length + ' הודעות נבחרות גם מלוח ההודעות? שינויים שלא נשמרו בהודעות אלה יאבדו.')) return;
+    if (!await window.uiConfirm('למחוק ' + rows.length + ' הודעות נבחרות גם מלוח ההודעות? שינויים שלא נשמרו בהודעות אלה יאבדו.', { danger: true })) return;
     const postids = rows.map(row => Number(row.dataset.postid));
     setDisplayMessagesSaving(true);
     try {
@@ -2587,7 +2593,7 @@ async function deleteSelectedDisplayMessages() {
 async function removeDisplayMessageImage(row) {
     const postid = Number(row.getAttribute('data-postid'));
     if (!Number.isSafeInteger(postid) || postid <= 0) return;
-    if (!window.confirm('להסיר את התמונה מלוח ההודעות? הטקסט יישאר.')) return;
+    if (!await window.uiConfirm('להסיר את התמונה מלוח ההודעות? הטקסט יישאר.', { danger: true })) return;
     try {
         await displayMessageRequest('/manage/message-board/remove-image', { postid: postid });
         document.getElementById('displayMessagesLog').textContent = 'התמונה הוסרה מההודעה #' + postid;
@@ -2639,7 +2645,7 @@ async function deleteDisplayMessageRow(row) {
     if (!Number.isInteger(postid)) {
         return;
     }
-    if (!window.confirm('למחוק את ההודעה גם מלוח ההודעות?')) {
+    if (!await window.uiConfirm('למחוק את ההודעה גם מלוח ההודעות?', { danger: true })) {
         return;
     }
     try {
@@ -2756,6 +2762,8 @@ async function saveScrollSelection() {
         scrollFadeMs: Math.round(Number(document.getElementById("scrollFadeSec").value) * 1000),
         scrollHoldSec: Number(document.getElementById("scrollHoldSec").value),
         scrollGapMs: Math.round(Number(document.getElementById("scrollGapSec").value) * 1000),
+        scrollLongPxPerSec: Number(document.getElementById("scrollLongPxPerSec").value),
+        scrollLongStartSec: Number(document.getElementById("scrollLongStartSec").value),
         scrollPriorityMode: document.getElementById("scrollPriorityMode").value,
         scrollEventsEnabled: document.getElementById("scrollEventsEnabled").checked,
         scrollEventEffect: document.getElementById("scrollEventEffect").value,
@@ -2800,6 +2808,8 @@ function loadTickerEffectSettings(data) {
         scrollFadeSec: (data.scrollFadeMs ?? 1000) / 1000,
         scrollHoldSec: data.scrollHoldSec ?? 6,
         scrollGapSec: (data.scrollGapMs ?? 300) / 1000,
+        scrollLongPxPerSec: data.scrollLongPxPerSec ?? 60,
+        scrollLongStartSec: data.scrollLongStartSec ?? 1,
         scrollPriorityMode: data.scrollPriorityMode || 'all',
         scrollEventEffect: data.scrollEventEffect || 'bounce',
         scrollEventSeconds: data.scrollEventSeconds ?? 8
@@ -2815,7 +2825,7 @@ function loadTickerEffectSettings(data) {
     const showRelevant = () => {
         const scrolling = effect.value === 'scroll';
         document.querySelector('[data-ticker-scroll]').hidden = !scrolling;
-        document.querySelector('[data-ticker-single]').hidden = scrolling;
+        document.querySelectorAll('[data-ticker-single]').forEach(row => { row.hidden = scrolling; });
     };
     effect.onchange = showRelevant;
     showRelevant();
@@ -2892,8 +2902,8 @@ async function saveThemeSelection(statusId = 'themeLog') {
     }
 }
 
-function refreshAllClients() {
-    if (window.confirm("לטעון מחדש את המסופים המחוברים?")) {
+async function refreshAllClients() {
+    if (await window.uiConfirm("לטעון מחדש את המסופים המחוברים?")) {
         xhttp.open("GET", "/events/refreshClients", true);
         xhttp.send();
     };

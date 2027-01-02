@@ -45,7 +45,7 @@
             remove.type = 'button';
             remove.textContent = 'מחיקה';
             remove.addEventListener('click', async () => {
-                if (!window.confirm(`למחוק את פס התאורה ${strip.name}?`)) return;
+                if (!await window.uiConfirm(`למחוק את פס התאורה ${strip.name}?`, { danger: true })) return;
                 await save('delete', { id: strip.id });
             });
             row.append(label, change, remove);

@@ -102,8 +102,8 @@
             pending = values();
             renderPreview();
         }));
-    select.addEventListener('change', () => {
-        if (pending !== undefined && !window.confirm('יש שינויים שלא נשמרו. לעבור לערכה אחרת?')) {
+    select.addEventListener('change', async () => {
+        if (pending !== undefined && !await window.uiConfirm('יש שינויים שלא נשמרו. לעבור לערכה אחרת?')) {
             select.value = selectedTheme;
             return;
         }

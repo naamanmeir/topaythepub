@@ -1,0 +1,78 @@
+/* The lasso game: the "pick" label is its handle. */
+body[data-lasso="on"].shop-page #divContent > #guideHint[data-step="pick"] {
+    padding: 6px 16px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+body[data-lasso="on"] #divContent > #guideHint[data-step="pick"]::after { content: " 🪢"; }
+
+.lassoLayer { position: fixed; inset: 0; z-index: 1200; overflow: hidden; pointer-events: none; --rope: #b5793a; }
+.lassoLayer.vine { --rope: #3f9b45; }
+.lassoLayer.light { --rope: #ffd54a; }
+.lassoRope {
+    position: absolute;
+    top: -3px;
+    left: 0;
+    height: 6px;
+    border-radius: 3px;
+    transform-origin: 0 50%;
+    background: repeating-linear-gradient(115deg, var(--rope) 0 6px, rgb(0 0 0 / 35%) 6px 8px), var(--rope);
+    background-color: var(--rope);
+}
+.lassoLoop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    width: var(--loop);
+    height: var(--loop);
+    margin: calc(var(--loop) / -2) 0 0 calc(var(--loop) / -2);
+    border: 6px solid var(--rope);
+    border-radius: 50%;
+    box-shadow: 0 4px 10px rgb(0 0 0 / 35%);
+}
+.lassoLayer.light :is(.lassoRope, .lassoLoop) { box-shadow: 0 0 12px 4px var(--rope); }
+.lassoCount {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    translate: -50% -4px;
+    padding: 2px 10px;
+    border: 2px solid var(--rope);
+    border-radius: 999px;
+    background: #fff;
+    color: #222;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.shop-page #productsDiv > .item.lassoed { outline: 4px solid #3f9b45; outline-offset: -4px; }
+
+.lassoResult {
+    position: fixed;
+    z-index: 1200;
+    bottom: 18%;
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: 88vw;
+    padding: 10px 22px;
+    border: 3px solid #8a6a3a;
+    border-radius: 22px;
+    background: #fff8e6;
+    color: #3a2410;
+    box-shadow: 0 8px 22px rgb(0 0 0 / 30%);
+    font-size: calc(1.15rem * var(--shop-font-scale, 1));
+    font-weight: 800;
+    line-height: 1.5;
+    text-align: center;
+    white-space: pre-line;
+    pointer-events: none;
+    animation: lassoPop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both;
+}
+.lassoResult.failed { border-color: #b3261e; }
+@keyframes lassoPop { from { opacity: 0; scale: 0.5; } }
+body[data-shop-motion="off"] .lassoResult { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lassoResult { animation: none; } }

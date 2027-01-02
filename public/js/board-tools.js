@@ -42,9 +42,137 @@ function refreshBoardPosts(posts, url, onPosts) {
         });
 }
 
+const boardPlaceStorageKey = 'forumReadPlace';
+
+const boardPosts = posts => Array.from(posts.children).filter(post => post.className !== 'boardNewLine');
+const boardPostNumber = post => Number(/\d+$/.exec(post.id || '')?.[0]) || 0;
+
+// Where the reader is: at the bottom, or on the message at the top of the list.
+function boardPlace(posts) {
+    if (posts.scrollHeight - posts.scrollTop - posts.clientHeight < 8) return { bottom: true };
+    const element = boardPosts(posts).find(post => post.getBoundingClientRect().bottom > posts.getBoundingClientRect().top);
+    if (!element) return { bottom: true };
+    const rect = element.getBoundingClientRect();
+    const top = posts.getBoundingClientRect().top;
+    return { element, id: element.id, number: boardPostNumber(element), offset: rect.top - top, height: rect.height };
+}
+
+function goToBoardPlace(posts, place) {
+    const list = place.bottom ? [] : boardPosts(posts);
+    const same = list.includes(place.element) ? place.element : list.find(post => place.id && post.id === place.id);
+    // A deleted message is replaced by the one that followed it.
+    const anchor = same || list.find(post => boardPostNumber(post) >= place.number);
+    if (!anchor) {
+        posts.scrollTop = posts.scrollHeight;
+        return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    let wanted = same ? place.offset : 0;
+    if (wanted < 0) wanted *= rect.height / place.height;
+    posts.scrollTop += rect.top - posts.getBoundingClientRect().top - wanted;
+}
+
+// Keeps the reader on the same message while a text size change reflows the list.
+function keepBoardPlace(posts, change) {
+    if (!posts) return change();
+    const place = boardPlace(posts);
+    change();
+    goToBoardPlace(posts, place);
+}
+
+// Remembers the reading place on this device, across live updates and reopening.
+function createBoardReader(posts) {
+    const english = document.documentElement.lang === 'en';
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'boardNewPosts';
+    jump.hidden = true;
+    posts.after(jump);
+
+    let saved = null;
+    try {
+        saved = JSON.parse(localStorage.getItem(boardPlaceStorageKey));
+    } catch (error) {
+        console.warn('Unable to read the forum reading place', error);
+    }
+    let seen = Number(saved?.seen) || 0;
+    let opened = false;
+    let newFrom = '';
+    // Re-applied as images load, until the reader takes over.
+    let holding = null;
+    let timer;
+
+    function note() {
+        if (!opened || !posts.isConnected) return;
+        const list = boardPosts(posts);
+        const edge = posts.getBoundingClientRect().bottom - 8;
+        for (const post of list) {
+            if (post.getBoundingClientRect().top < edge) seen = Math.max(seen, boardPostNumber(post));
+        }
+        const unseen = new Set(list.map(boardPostNumber).filter(number => number > seen)).size;
+        jump.hidden = !unseen;
+        jump.textContent = `${english ? 'New messages' : 'הודעות חדשות'} (${unseen}) ↓`;
+        const { element, ...place } = boardPlace(posts);
+        try {
+            localStorage.setItem(boardPlaceStorageKey, JSON.stringify({ ...place, seen }));
+        } catch (error) {
+            console.warn('Unable to save the forum reading place', error);
+        }
+    }
+
+    function noteSoon() {
+        clearTimeout(timer);
+        timer = setTimeout(note, 150);
+    }
+
+    function toBottom() {
+        holding = { bottom: true };
+        goToBoardPlace(posts, holding);
+        noteSoon();
+    }
+
+    function render(html) {
+        let place = opened ? boardPlace(posts) : null;
+        posts.innerHTML = html;
+        const list = boardPosts(posts);
+        if (!list.length) return;
+        if (!opened) {
+            opened = true;
+            const first = seen ? list.find(post => boardPostNumber(post) > seen) : null;
+            newFrom = first?.id || '';
+            place = saved && !saved.bottom ? saved : { bottom: true };
+            // Caught up last time: start from the first message that arrived since.
+            if (saved?.bottom && first) {
+                place = { id: first.id, number: boardPostNumber(first), offset: 40, height: 1 };
+            }
+        }
+        const firstNew = newFrom && list.find(post => post.id === newFrom);
+        if (firstNew) {
+            const line = document.createElement('div');
+            line.className = 'boardNewLine';
+            line.textContent = english ? 'New' : 'חדש';
+            posts.insertBefore(line, firstNew);
+        }
+        holding = place;
+        goToBoardPlace(posts, place);
+        noteSoon();
+    }
+
+    posts.addEventListener('scroll', noteSoon);
+    posts.addEventListener('load', () => {
+        if (holding) goToBoardPlace(posts, holding);
+        noteSoon();
+    }, true);
+    ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(type =>
+        posts.addEventListener(type, () => { holding = null; }, { passive: true }));
+    jump.addEventListener('click', toBottom);
+
+    return { render, toBottom };
+}
+
 function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
     const controls = board.querySelector('.boardFontControls');
-    const fontSelect = controls.querySelector('select');
+    const sizeButtons = [...controls.querySelectorAll('[data-size]')];
     const fontStatus = controls.querySelector('.boardFontStatus');
     const input = board.querySelector('.postInput');
     const dialog = board.querySelector('.boardImageDialog');
@@ -62,7 +190,7 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
 
     function applyFontSize(size) {
         board.dataset.fontSize = size;
-        fontSelect.value = size;
+        sizeButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.size === size)));
         resizeBoardComposer(input);
     }
 
@@ -74,11 +202,11 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
         fontStatus.textContent = controls.dataset.saveError;
     }
     applyFontSize(boardFontSizes.includes(savedSize) ? savedSize : 'medium');
-    fontSelect.addEventListener('change', () => {
-        const size = fontSelect.value;
+    sizeButtons.forEach(button => button.addEventListener('click', () => {
+        const size = button.dataset.size;
         if (!boardFontSizes.includes(size)) return;
         if (onInteraction) onInteraction();
-        applyFontSize(size);
+        keepBoardPlace(posts, () => applyFontSize(size));
         try {
             sessionStorage.setItem(boardFontStorageKey, size);
             fontStatus.textContent = '';
@@ -86,8 +214,9 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
             console.warn('Unable to save forum text size in session storage', error);
             fontStatus.textContent = controls.dataset.saveError;
         }
-    });
+    }));
     setupBoardHelp(board, instructionsUrl);
+    controls.querySelector('.boardBloomButton')?.addEventListener('click', () => scatterBlossoms(board));
 
     function updateZoom() {
         if (image.naturalWidth && image.naturalHeight) {
@@ -96,6 +225,7 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
         }
         zoomOut.disabled = zoom <= 1;
         zoomIn.disabled = zoom >= 4;
+        viewport.dataset.zoomed = String(zoom > 1);
     }
 
     function open(src) {
@@ -105,6 +235,8 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
         sharePanel.hidden = true;
         shareLink.value = '';
         image.style.width = '';
+        image.style.translate = '';
+        viewport.dataset.loading = 'true';
         // The board shows smaller copies; the viewer asks for a large one and downloads keep the original.
         const query = src.includes('?') ? '&' : '?';
         image.src = src + query + 'w=full';
@@ -117,12 +249,52 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
 
     posts.addEventListener('click', event => {
         const imageButton = event.target.closest('.postDisplayImg');
-        if (!imageButton || !posts.contains(imageButton) || imageButton.parentElement.querySelector('#contextMenu')) return;
+        if (!imageButton || !posts.contains(imageButton)) return;
         open(imageButton.querySelector('img').src);
     });
     if (onInteraction) board.addEventListener('click', onInteraction);
-    image.addEventListener('load', updateZoom);
-    image.addEventListener('error', () => { status.textContent = dialog.dataset.imageError; });
+    image.addEventListener('load', () => {
+        viewport.dataset.loading = 'false';
+        updateZoom();
+    });
+    image.addEventListener('error', () => {
+        viewport.dataset.loading = 'false';
+        status.textContent = dialog.dataset.imageError;
+    });
+    // The stage shrinks when the share panel appears.
+    if (window.ResizeObserver) new window.ResizeObserver(updateZoom).observe(viewport);
+    image.addEventListener('dblclick', event => {
+        const box = image.getBoundingClientRect();
+        const x = (event.clientX - box.left) / box.width;
+        const y = (event.clientY - box.top) / box.height;
+        zoom = zoom > 1 ? 1 : 2.5;
+        updateZoom();
+        viewport.scrollLeft = x * image.offsetWidth - viewport.clientWidth / 2;
+        viewport.scrollTop = y * image.offsetHeight - viewport.clientHeight / 2;
+    });
+    let swipe = null;
+    const endSwipe = () => {
+        swipe = null;
+        image.style.translate = '';
+    };
+    viewport.addEventListener('pointerdown', event => {
+        swipe = zoom === 1 && event.isPrimary !== false ? [event.clientX, event.clientY] : null;
+    });
+    viewport.addEventListener('pointermove', event => {
+        if (swipe) image.style.translate = `0 ${Math.max(0, event.clientY - swipe[1])}px`;
+    });
+    viewport.addEventListener('pointerup', event => {
+        if (!swipe) return;
+        const down = event.clientY - swipe[1];
+        const closes = down > 90 && down > Math.abs(event.clientX - swipe[0]);
+        endSwipe();
+        if (closes) dialog.close();
+    });
+    viewport.addEventListener('pointercancel', endSwipe);
+    viewport.addEventListener('pointerleave', endSwipe);
+    viewport.addEventListener('click', event => {
+        if (event.target === viewport) dialog.close();
+    });
     zoomIn.addEventListener('click', () => { zoom = Math.min(4, zoom + 0.5); updateZoom(); });
     zoomOut.addEventListener('click', () => { zoom = Math.max(1, zoom - 0.5); updateZoom(); });
     dialog.querySelector('[data-image-action="close"]').addEventListener('click', () => dialog.close());
@@ -177,6 +349,40 @@ function setupBoardTools(board, posts, onInteraction, instructionsUrl) {
     });
 }
 
+const boardBlossoms = {
+    leaves: '🍃🌿🍂', flowers: '🌼🌸🌺', trees: '🌳🍃🌲', hearts: '💗💕❤️', together: '🍻💛🤝',
+    happy: '🎈😄✨', disco: '🪩🎶✨', sea: '🐠🐚🫧', stars: '🌟✨🌙'
+};
+
+// A short shower of the forum decoration's emojis, seen only on this device.
+function scatterBlossoms(board) {
+    if (board.querySelector('.boardBloom')) return;
+    const emojis = boardBlossoms[board.closest('[data-forum-decor]')?.dataset.forumDecor] || '🌸🌼🍃';
+    const list = emojis.match(/\p{Extended_Pictographic}\uFE0F?/gu);
+    const saver = window.powerSaver?.level;
+    const still = saver === 'saver' || document.body.dataset.shopMotion === 'off' ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const layer = document.createElement('div');
+    layer.className = 'boardBloom';
+    layer.setAttribute('aria-hidden', 'true');
+    board.append(layer);
+    const count = still || saver === 'eco' ? 8 : 16;
+    for (let i = 0; i < count; i++) {
+        const item = document.createElement('span');
+        item.textContent = list[i % list.length];
+        item.style.left = `${(i + Math.random()) * 92 / count}%`;
+        if (still) item.style.top = `${15 + Math.random() * 65}%`;
+        layer.append(item);
+        if (!still) {
+            item.animate([
+                { transform: 'translateY(-3rem)', opacity: 1 },
+                { transform: `translate(${Math.random() * 60 - 30}px, ${board.clientHeight}px) rotate(${Math.random() * 360}deg)`, opacity: 0.2 }
+            ], { duration: 1400 + Math.random() * 900, delay: Math.random() * 400, easing: 'ease-in', fill: 'both' });
+        }
+    }
+    setTimeout(() => layer.remove(), still ? 1200 : 2800);
+}
+
 function addBoardShareAction(menu, board, postid, src, shareUrl = '/forum-image-share') {
     const dialog = board.querySelector('.boardImageDialog');
     const button = document.createElement('button');
@@ -186,7 +392,7 @@ function addBoardShareAction(menu, board, postid, src, shareUrl = '/forum-image-
     menu.appendChild(button);
     button.addEventListener('click', async event => {
         event.stopPropagation();
-        if (button.disabled || !window.confirm(dialog.dataset.shareConfirm)) return;
+        if (button.disabled || !await window.uiConfirm(dialog.dataset.shareConfirm)) return;
         button.disabled = true;
         openBoardImage(board, src);
         const status = dialog.querySelector('.boardImageStatus');

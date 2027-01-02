@@ -13,10 +13,11 @@ function pickText(value) {
 
 // Animated drawings in views/partials/loader-art.ejs.
 const scenes = ['tree', 'forest', 'sprout', 'flower', 'leaves', 'mushrooms', 'rain', 'butterfly',
-    'beer', 'cheers', 'barrel', 'campfire', 'lantern'];
+    'beer', 'cheers', 'barrel', 'campfire', 'lantern', 'blossom', 'waves', 'night', 'hearts', 'together', 'smile',
+    'disco', 'dancers'];
 const choices = {
     style: [...scenes, 'image', 'random'],
-    animation: ['sway', 'grow', 'float'],
+    animation: ['sway', 'grow', 'float', 'heartbeat', 'dance', 'hop', 'spin', 'disco'],
     speed: ['slow', 'normal', 'fast']
 };
 const defaults = { style: 'tree', image: '', animation: 'sway', speed: 'normal', size: 96,

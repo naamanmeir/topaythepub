@@ -1,0 +1,321 @@
+/* Warm nature palettes for the forum and its preview in the management page. */
+[data-forum-look="meadow"] {
+    --forum-bg: #f5f0e1; --forum-head: #cddcb2; --forum-line: #93a56b; --forum-text: #36412b;
+    --forum-odd: #fffbf1; --forum-even: #e9f0d8; --forum-bot: #d9ead9; --forum-bot-text: #25533a;
+    --forum-note: #fae6c4; --forum-note-text: #854a16; --forum-pin: #fdf0ad;
+    --forum-main: #56763f; --forum-second: #96612f; --forum-field: #fffdf7;
+}
+
+[data-forum-look="honey"] {
+    --forum-bg: #f8ecd2; --forum-head: #efcf8e; --forum-line: #bd8a48; --forum-text: #4a3319;
+    --forum-odd: #fff8e9; --forum-even: #f7e3b9; --forum-bot: #e9ebcb; --forum-bot-text: #48561f;
+    --forum-note: #fbd9b4; --forum-note-text: #833c12; --forum-pin: #ffe98f;
+    --forum-main: #945a1c; --forum-second: #5f6d32; --forum-field: #fffcf3;
+}
+
+[data-forum-look="clay"] {
+    --forum-bg: #f4e7dc; --forum-head: #e4bda3; --forum-line: #b07256; --forum-text: #47291d;
+    --forum-odd: #fffaf5; --forum-even: #f3dfcf; --forum-bot: #e5e6cf; --forum-bot-text: #465526;
+    --forum-note: #f7d0bb; --forum-note-text: #86301a; --forum-pin: #fbe6a0;
+    --forum-main: #8f4d33; --forum-second: #65703c; --forum-field: #fffbf8;
+}
+
+[data-forum-look="forest"] {
+    --forum-bg: #242b20; --forum-head: #3a4a2d; --forum-line: #7f925a; --forum-text: #f1ead6;
+    --forum-odd: #303a2a; --forum-even: #3b4632; --forum-bot: #274237; --forum-bot-text: #d2eccb;
+    --forum-note: #4d3b24; --forum-note-text: #ffdb9f; --forum-pin: #5c5722;
+    --forum-main: #5d783a; --forum-second: #93592f; --forum-field: #1b2118;
+}
+
+[data-forum-look="ocean"] {
+    --forum-bg: #e3f3f8; --forum-head: #a9dbe8; --forum-line: #3d8fa8; --forum-text: #12384a;
+    --forum-odd: #f8feff; --forum-even: #cfecf3; --forum-bot: #d6efe2; --forum-bot-text: #1d5340;
+    --forum-note: #fbe5bd; --forum-note-text: #7a4a10; --forum-pin: #fff1a8;
+    --forum-main: #1a6f8c; --forum-second: #2f7a66; --forum-field: #fbffff;
+}
+
+[data-forum-look="love"] {
+    --forum-bg: #fdeaf0; --forum-head: #f7bccd; --forum-line: #cf6a88; --forum-text: #551c30;
+    --forum-odd: #fffafb; --forum-even: #fbdbe4; --forum-bot: #efe1f6; --forum-bot-text: #4c2a66;
+    --forum-note: #ffe3c2; --forum-note-text: #824012; --forum-pin: #fff0ad;
+    --forum-main: #b8305c; --forum-second: #84498f; --forum-field: #fffafc;
+}
+
+[data-forum-look="happy"] {
+    --forum-bg: #fff5c9; --forum-head: #ffd95c; --forum-line: #e08a1e; --forum-text: #4a2c00;
+    --forum-odd: #fffdf2; --forum-even: #ffe9b0; --forum-bot: #dff5c8; --forum-bot-text: #285218;
+    --forum-note: #ffd3c4; --forum-note-text: #8a2b10; --forum-pin: #ffc9e0;
+    --forum-main: #b4520a; --forum-second: #a62d6b; --forum-field: #fffef8;
+}
+
+[data-forum-look="night"] {
+    --forum-bg: #171a38; --forum-head: #302867; --forum-line: #8f7bff; --forum-text: #f3efff;
+    --forum-odd: #23264d; --forum-even: #2f2a5e; --forum-bot: #143f4c; --forum-bot-text: #c4f6ff;
+    --forum-note: #4b2348; --forum-note-text: #ffd0f1; --forum-pin: #4f4a16;
+    --forum-main: #6a4de0; --forum-second: #b02a78; --forum-field: #101228;
+}
+
+[data-forum-look] .messageBoardWindow,
+[data-forum-look] .forumPreview {
+    background: var(--forum-bg);
+    border-color: var(--forum-line);
+    color: var(--forum-text);
+    box-shadow: 0 0 0 2px var(--forum-field), 0 12px 34px rgb(40 30 10 / 35%);
+}
+
+[data-forum-look] .messageBoardWindow .mBoardHeader,
+[data-forum-look] .forumPreview .mBoardHeader {
+    background: linear-gradient(160deg, var(--forum-head), var(--forum-bg));
+    color: var(--forum-text);
+    box-shadow: inset 0 -2px 0 var(--forum-line);
+}
+
+[data-forum-look] .messageBoardWindow .mBoardHeader::before {
+    background: var(--forum-field);
+    box-shadow: 0 0 0 2px var(--forum-line);
+}
+
+[data-forum-look] .messageBoardWindow .posts,
+[data-forum-look] .forumPreview .posts {
+    border: 1px solid var(--forum-line);
+    background-color: var(--forum-bg);
+}
+
+[data-forum-look] .messageBoardWindow .posts {
+    padding: 8px;
+}
+
+[data-forum-look] :is(.messageBoardWindow, .forumPreview) .postDisplay {
+    background: var(--forum-odd);
+    border: 1px solid color-mix(in srgb, var(--forum-line) 60%, transparent);
+    color: var(--forum-text);
+    box-shadow: 0 2px 5px rgb(60 45 15 / 14%);
+}
+
+[data-forum-look] :is(.messageBoardWindow, .forumPreview) .postDisplay.evenPost {
+    background: var(--forum-even);
+}
+
+[data-forum-look] :is(.messageBoardWindow, .forumPreview) .postDisplay.chatbotPost {
+    background: var(--forum-bot);
+    color: var(--forum-bot-text);
+}
+
+[data-forum-look] :is(.messageBoardWindow, .forumPreview) .postDisplay.systemPost {
+    background: var(--forum-note);
+    color: var(--forum-note-text);
+}
+
+[data-forum-look] :is(.messageBoardWindow, .forumPreview) .postDisplay.postPind {
+    position: relative;
+    background: var(--forum-pin);
+    border: 2px solid var(--forum-main);
+    color: var(--forum-text);
+}
+
+[data-forum-look] :is(.messageBoardWindow, .forumPreview) .postDisplay.postPind::after {
+    content: '📌';
+    position: absolute;
+    top: -7px;
+    left: -3px;
+    font-size: 18px;
+    line-height: 1;
+    pointer-events: none;
+}
+
+[data-forum-look] .messageBoardWindow .postInput {
+    background: var(--forum-field);
+    border: 2px solid var(--forum-line);
+    color: var(--forum-text);
+}
+
+[data-forum-look] .messageBoardWindow .postInput::placeholder {
+    color: color-mix(in srgb, var(--forum-text) 65%, transparent);
+}
+
+[data-forum-look] .messageBoardWindow .postInput:focus,
+[data-forum-look] .messageBoardWindow .mboardButton:focus-visible {
+    outline-color: var(--forum-main);
+}
+
+[data-forum-look] .messageBoardWindow .mboardButton {
+    background: var(--forum-main);
+    color: #fff;
+    border-radius: 999px;
+    box-shadow: 0 2px 6px rgb(40 30 10 / 25%);
+}
+
+[data-forum-look] .messageBoardWindow #imageAddButton {
+    background-color: var(--forum-second);
+}
+
+[data-forum-look] .messageBoardWindow .mboardButtonError {
+    background: var(--forum-note);
+    color: var(--forum-note-text);
+}
+
+[data-forum-look] .messageBoardWindow :is(.boardFontControls, .boardUploadStatus, .messageBoardBottom) {
+    color: var(--forum-text);
+}
+
+[data-forum-look] .messageBoardWindow :is(.closeButton, .mBoardHelpClose) {
+    background: #a9523a;
+    border-color: var(--forum-field);
+    box-shadow: 0 2px 6px rgb(40 20 10 / 35%);
+}
+
+/* Shape, layout and text direction apply with every palette. */
+[data-forum-layout] :is(.messageBoardWindow, .forumPreview) .postDisplay {
+    border-radius: var(--forum-radius, 16px);
+    margin-bottom: var(--forum-gap, 10px);
+    padding-inline: 14px;
+    line-height: 1.55;
+}
+
+[data-forum-layout="chat"] :is(.messageBoardWindow, .forumPreview) .postDisplay:is(.oddPost, .chatbotPost) {
+    margin-right: auto;
+    margin-left: 0;
+}
+
+[data-forum-layout="chat"] :is(.messageBoardWindow, .forumPreview) .postDisplay.evenPost {
+    margin-left: auto;
+    margin-right: 0;
+}
+
+[data-forum-layout="center"] :is(.messageBoardWindow, .forumPreview) .postDisplay {
+    margin-inline: auto;
+}
+
+[data-forum-direction] :is(.messageBoardWindow, .forumPreview) :is(.postDisplay p, .postInput) {
+    text-align: start;
+}
+
+[data-forum-direction="auto"] :is(.messageBoardWindow, .forumPreview) :is(.postDisplay p, .postInput) {
+    unicode-bidi: plaintext;
+}
+
+[data-forum-direction="rtl"] :is(.messageBoardWindow, .forumPreview) :is(.postDisplay p, .postInput) {
+    direction: rtl;
+}
+
+[data-forum-direction="ltr"] :is(.messageBoardWindow, .forumPreview) :is(.postDisplay p, .postInput) {
+    direction: ltr;
+}
+
+[data-forum-decor="flowers"] .messageBoardWindow .mBoardHeader::before {
+    content: "🌼";
+}
+
+[data-forum-decor="trees"] .messageBoardWindow .mBoardHeader::before { content: "🌳"; }
+[data-forum-decor="hearts"] .messageBoardWindow .mBoardHeader::before { content: "💗"; }
+[data-forum-decor="together"] .messageBoardWindow .mBoardHeader::before { content: "🤝"; }
+[data-forum-decor="happy"] .messageBoardWindow .mBoardHeader::before { content: "😄"; }
+[data-forum-decor="disco"] .messageBoardWindow .mBoardHeader::before { content: "🪩"; }
+[data-forum-decor="sea"] .messageBoardWindow .mBoardHeader::before { content: "🐠"; }
+[data-forum-decor="stars"] .messageBoardWindow .mBoardHeader::before { content: "🌟"; }
+
+/* Emoji wallpapers that drift slowly behind the messages. */
+[data-forum-decor="trees"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' font-size='26' opacity='.25'%3E%3Ctext x='8' y='36'%3E🌳%3C/text%3E%3Ctext x='72' y='62'%3E🌲%3C/text%3E%3Ctext x='28' y='104'%3E🌴%3C/text%3E%3Ctext x='90' y='112' font-size='16'%3E🍃%3C/text%3E%3C/svg%3E");
+}
+[data-forum-decor="hearts"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' font-size='24' opacity='.25'%3E%3Ctext x='10' y='34'%3E💗%3C/text%3E%3Ctext x='74' y='66' font-size='18'%3E💕%3C/text%3E%3Ctext x='30' y='104'%3E❤️%3C/text%3E%3C/svg%3E");
+}
+[data-forum-decor="together"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='130' font-size='25' opacity='.25'%3E%3Ctext x='8' y='38'%3E🤝%3C/text%3E%3Ctext x='78' y='64'%3E🍻%3C/text%3E%3Ctext x='26' y='112'%3E🫂%3C/text%3E%3Ctext x='92' y='118' font-size='18'%3E💛%3C/text%3E%3C/svg%3E");
+}
+[data-forum-decor="happy"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' font-size='24' opacity='.25'%3E%3Ctext x='10' y='34'%3E😄%3C/text%3E%3Ctext x='72' y='62'%3E🎈%3C/text%3E%3Ctext x='28' y='104'%3E🌞%3C/text%3E%3Ctext x='92' y='112' font-size='17'%3E✨%3C/text%3E%3C/svg%3E");
+}
+[data-forum-decor="disco"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' font-size='24' opacity='.3'%3E%3Ctext x='10' y='34'%3E🪩%3C/text%3E%3Ctext x='72' y='62'%3E🕺%3C/text%3E%3Ctext x='26' y='104'%3E💃%3C/text%3E%3Ctext x='90' y='112' font-size='18'%3E🎶%3C/text%3E%3C/svg%3E");
+}
+[data-forum-decor="sea"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' font-size='24' opacity='.25'%3E%3Ctext x='10' y='34'%3E🐠%3C/text%3E%3Ctext x='70' y='66'%3E🌊%3C/text%3E%3Ctext x='28' y='106'%3E🐚%3C/text%3E%3C/svg%3E");
+}
+[data-forum-decor="stars"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' font-size='22' opacity='.3'%3E%3Ctext x='10' y='32'%3E🌟%3C/text%3E%3Ctext x='76' y='60'%3E🌙%3C/text%3E%3Ctext x='36' y='104' font-size='16'%3E✨%3C/text%3E%3C/svg%3E");
+}
+:is([data-forum-decor="trees"], [data-forum-decor="hearts"], [data-forum-decor="together"], [data-forum-decor="happy"],
+    [data-forum-decor="disco"], [data-forum-decor="sea"], [data-forum-decor="stars"]) :is(.messageBoardWindow, .forumPreview) .posts {
+    animation: forumDrift 24s linear infinite;
+}
+/* One whole tile, so the loop has no jump (the "together" tile is 130px). */
+@keyframes forumDrift { to { background-position: 120px 120px; } }
+[data-forum-decor="together"] :is(.messageBoardWindow, .forumPreview) .posts { animation-name: forumDriftWide; }
+@keyframes forumDriftWide { to { background-position: 130px 130px; } }
+@media (prefers-reduced-motion: reduce) {
+    [data-forum-decor] :is(.messageBoardWindow, .forumPreview) .posts { animation: none !important; }
+}
+
+[data-forum-decor="leaves"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='%237c9a4e' fill-opacity='.16'%3E%3Cpath d='M18 38C18 20 32 12 46 12c0 16-10 28-28 26z'/%3E%3Cpath d='M98 104c-16 2-26-8-28-22 16-2 28 6 28 22z'/%3E%3Cpath d='M88 34c-2-10 4-18 12-20 4 10-2 18-12 20z'/%3E%3C/svg%3E");
+}
+
+[data-forum-decor="flowers"] :is(.messageBoardWindow, .forumPreview) .posts {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill-opacity='.22'%3E%3Cg fill='%23d9825f'%3E%3Ccircle cx='30' cy='21' r='7'/%3E%3Ccircle cx='39' cy='30' r='7'/%3E%3Ccircle cx='30' cy='39' r='7'/%3E%3Ccircle cx='21' cy='30' r='7'/%3E%3C/g%3E%3Cg fill='%23d6a021'%3E%3Ccircle cx='30' cy='30' r='5'/%3E%3Ccircle cx='90' cy='88' r='5'/%3E%3C/g%3E%3Cg fill='%237c9a4e'%3E%3Ccircle cx='90' cy='79' r='6'/%3E%3Ccircle cx='99' cy='88' r='6'/%3E%3Ccircle cx='90' cy='97' r='6'/%3E%3Ccircle cx='81' cy='88' r='6'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Management preview */
+.forumPreview {
+    max-width: 420px;
+    margin: 8px auto;
+    border: 3px solid;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.forumPreview .mBoardHeader {
+    padding: 10px;
+    font-weight: 800;
+    text-align: center;
+}
+
+.forumPreview .posts {
+    margin: 8px;
+    padding: 8px;
+    border-radius: 12px;
+}
+
+.forumPreview .postDisplay {
+    display: flex;
+    width: fit-content;
+    max-width: 85%;
+    padding: 0 14px;
+    border: 1px solid;
+}
+
+.forumPreview .postDisplay p {
+    margin: 6px 0;
+}
+
+/* Vine scrollbar: a leaf bead sliding on a stem, in the forum look's colours. */
+:is(.messageBoardWindow, .forumPreview) .posts::-webkit-scrollbar {
+    width: 16px;
+}
+
+:is(.messageBoardWindow, .forumPreview) .posts::-webkit-scrollbar-track {
+    margin-block: 8px;
+    background: linear-gradient(var(--forum-line, var(--text04, #7c9a4e)) 0 0) center / 3px 100% no-repeat;
+}
+
+:is(.messageBoardWindow, .forumPreview) .posts::-webkit-scrollbar-thumb {
+    min-height: 56px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20'%3E%3Cpath fill='%23f4ffe0' d='M6 1C11 6 11 13 6 19C1 13 1 6 6 1Z'/%3E%3Cpath stroke='%23527a2c' stroke-linecap='round' fill='none' d='M6 4v13M6 9l2.500-2M6 13l-2.500-2'/%3E%3C/svg%3E") center / 10px 18px no-repeat padding-box,
+        linear-gradient(var(--forum-main, #56763f), var(--forum-second, #96612f)) padding-box;
+}
+
+:is(.messageBoardWindow, .forumPreview) .posts::-webkit-scrollbar-thumb:is(:hover, :active) {
+    border-width: 1px;
+}
+
+/* Browsers without the parts above (Firefox) get the colours only. */
+@supports not selector(::-webkit-scrollbar) {
+    :is(.messageBoardWindow, .forumPreview) .posts {
+        scrollbar-width: thin;
+        scrollbar-color: var(--forum-main, #56763f) transparent;
+    }
+}

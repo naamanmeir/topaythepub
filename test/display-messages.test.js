@@ -206,16 +206,16 @@ test('display settings merge with unrelated appearance settings', async () => {
 
 test('theme edits are validated, saved per preset, reset independently and broadcast', async () => {
     const themes = require('../public/js/theme-presets');
-    const first = { ...themes.defaults('forest-mist'), text: '#123456', fontScale: 1.25,
+    const first = { ...themes.defaults('copy2'), text: '#123456', fontScale: 1.25,
         layout: { ...themes.layoutDefaults(), searchHeight: 80, itemLayout: 'full', scrollTextSize: 24 } };
-    const second = { ...themes.defaults('candy'), radius: 32 };
+    const second = { ...themes.defaults('copy1'), radius: 32 };
     const before = events.length;
     for (const edit of [
         { theme: '../unsafe', values: first },
-        { theme: 'forest-mist', values: { ...first, text: 'red' } },
-        { theme: 'forest-mist', values: { ...first, fontScale: 2 } },
-        { theme: 'forest-mist', values: { ...first, gap: 3 } },
-        { theme: 'forest-mist', values: { ...first, font: 'url(invalid)' } }
+        { theme: 'copy2', values: { ...first, text: 'red' } },
+        { theme: 'copy2', values: { ...first, fontScale: 2 } },
+        { theme: 'copy2', values: { ...first, gap: 3 } },
+        { theme: 'copy2', values: { ...first, font: 'url(invalid)' } }
     ]) {
         assert.equal((await post('/manage/ui-config', { themeEdit: edit })).status, 400);
     }
@@ -224,16 +224,16 @@ test('theme edits are validated, saved per preset, reset independently and broad
         assert.equal((await post('/manage/ui-config', { loader })).status, 400, JSON.stringify(loader));
     }
     assert.equal(events.length, before);
-    assert.equal((await post('/manage/ui-config', { theme: 'forest-mist', themeEdit: { theme: 'forest-mist', values: first } })).status, 200);
-    assert.equal((await post('/manage/ui-config', { theme: 'candy', themeEdit: { theme: 'candy', values: second } })).status, 200);
-    assert.deepEqual(config.themeOverrides, { 'forest-mist': first, candy: second });
+    assert.equal((await post('/manage/ui-config', { theme: 'copy2', themeEdit: { theme: 'copy2', values: first } })).status, 200);
+    assert.equal((await post('/manage/ui-config', { theme: 'copy1', themeEdit: { theme: 'copy1', values: second } })).status, 200);
+    assert.deepEqual(config.themeOverrides, { copy2: first, copy1: second });
     const appearance = await (await fetch(base + '/app/ui-config')).json();
-    assert.deepEqual(appearance.themeOverrides['forest-mist'], first);
-    assert.equal((await post('/manage/ui-config', { themeEdit: { theme: 'candy', values: null } })).status, 200);
-    assert.deepEqual(config.themeOverrides, { 'forest-mist': first });
+    assert.deepEqual(appearance.themeOverrides.copy2, first);
+    assert.equal((await post('/manage/ui-config', { themeEdit: { theme: 'copy1', values: null } })).status, 200);
+    assert.deepEqual(config.themeOverrides, { copy2: first });
     assert.deepEqual(events.slice(before), ['uiConfig', 'uiConfig', 'uiConfig']);
-    assert.equal((await post('/manage/ui-config', { loader: { style: 'dots', size: 80, color: '#112233' } })).status, 200);
-    assert.deepEqual(config.loader, { style: 'dots', size: 80, color: '#112233' });
+    assert.equal((await post('/manage/ui-config', { loader: { style: 'beer', size: 80, color: '#112233' } })).status, 200);
+    assert.deepEqual(config.loader, { style: 'beer', size: 80, color: '#112233' });
 });
 
 test('shop messages use configured text and keep language defaults when blank', async () => {

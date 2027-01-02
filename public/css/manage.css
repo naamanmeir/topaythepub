@@ -1,3 +1,5 @@
+@import url('/css/hebrew-fonts.css');
+
 html {
     overflow-y: scroll;
 }
@@ -61,6 +63,29 @@ p2 {
     padding: 0px;
     padding-top: 3%;
     padding-bottom: 3%;
+}
+
+.botAlertBanner {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.4rem;
+}
+
+.botAlertBanner[hidden] {
+    display: none;
+}
+
+.botAlertRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-block-end: 0.3rem;
+    padding: 0.5rem 0.8rem;
+    border: 2px solid #c0392b;
+    border-radius: 0.6rem;
+    background: #fdecea;
+    color: #7b1d12;
 }
 
 .manageNav {

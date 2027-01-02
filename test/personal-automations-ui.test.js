@@ -43,7 +43,7 @@ test('manager can edit, create and delete personal automation rules', async () =
             requests.push({ path, body });
             if (path === 'automations/delete') rules = rules.filter(rule => rule.id !== body.id);
         },
-        confirm: () => true,
+        window: { uiConfirm: () => true },
         console
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/personal-automations.js'), 'utf8'), context);

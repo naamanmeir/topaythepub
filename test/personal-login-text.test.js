@@ -19,6 +19,7 @@ test('registration intro displays only the configured language as text', () => {
         'announcement'];
     const elements = Object.fromEntries(ids.map(id => [id, { textContent: '', hidden: false }]));
     const context = {
+        window: {},
         personalConfig: { ...defaults, appearance: {}, scroll: {} },
         language: 'he', appearanceSignature: '',
         document: { body: { classList: { toggle() {} }, style: { setProperty() {}, removeProperty() {} } } },
@@ -79,4 +80,31 @@ test('invitation view requires a valid link and resets the confirmation control'
     assert.equal(elements.registration.hidden, true);
     assert.equal(elements.invitePanel.hidden, true);
     assert.equal(notice, 'inviteInvalid');
+});
+
+test('changing language during a settings refresh discards stale shell labels and reloads them', async () => {
+    const script = fs.readFileSync(require.resolve('../public/personal/personal.js'), 'utf8');
+    const requests = [];
+    const applied = [];
+    let resolveFirst;
+    const context = {
+        refreshingPersonal: false, language: 'he', document: { hidden: false }, client: null,
+        personalConfig: { enabled: true },
+        api: url => {
+            requests.push(url);
+            return requests.length === 1 ? new Promise(resolve => { resolveFirst = resolve; })
+                : Promise.resolve({ enabled: true, label: 'English' });
+        },
+        applyPersonalConfig: () => applied.push(context.personalConfig.label),
+        console
+    };
+    vm.runInNewContext(script.slice(script.indexOf('async function refreshPersonalStatus()'),
+        script.indexOf('setInterval(() => { if (!document.hidden) refreshPersonalStatus(); }')), context);
+    const first = context.refreshPersonalStatus();
+    context.language = 'en';
+    resolveFirst({ enabled: true, label: 'Hebrew' });
+    await first;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(requests, ['config?lang=he', 'config?lang=en']);
+    assert.deepEqual(applied, ['English']);
 });

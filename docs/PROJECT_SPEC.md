@@ -43,6 +43,97 @@ request table and the order and balance update are transactional.
 The personal app shares the main shop layout, selected theme and background;
 managers can enable separate personal colors. Its
 customer field is read-only and language, installation and logout are in the side menu.
+Product cards use the kiosk's configured card appearance, quantity controls,
+scrollbar and image pinch zoom while retaining personal ordering restrictions.
+Both versions use `public/js/product-card.js` for product markup, quantity badges
+and delegated activation. The kiosk's server renderer adapts database rows to this
+same component; personal mode imports the original file through its shared-asset
+allowlist. Personal updates reconcile cards by product ID, preserving unchanged
+elements, images, focus and scrolling; only changed fields and quantities are
+written. Closed order confirmations are not redrawn.
+Template-created cards are adopted into the page document before applying body
+settings. Font assets under `/fonts` are public, like CSS, so personal sessions do
+not require a kiosk login to display the shared typography.
+Order confirmation shares the kiosk's renderer, localized labels, product-image
+rows, total, customer name and payer number, button layout and native modal dialog.
+Personal confirmation preserves the cart when cancelled; uncertain submissions
+retain their saved request ID for safe retries and cannot be cancelled.
+Success and deletion receipts share the kiosk's renderer and six-second receipt
+card. Unread messages resume after the receipt closes and are never dismissed by
+it. Both apps use the same deletion-review markup and control binding, with
+itemized quantities, total, payer details, compact buttons and a close button.
+Their native modal keeps the account window underneath; cancellation restores
+focus without rebuilding the account. Submission locks every dismissal control.
+Kiosk deletion is submitted once; uncertain outcomes stay locked and direct the
+user to staff, while known refusals allow cancellation. Personal mode retains its
+existing deletion permissions and stale-order checks, and kiosk still forbids
+deleting paid orders. Receipt details come from the committed deletion transaction.
+The personal account window shows read-only game-score badges using the kiosk's
+renderer and user-window score settings (best/total, rounds and picking level).
+Only the signed-in customer's stored scores are read; hidden or unplayed games
+leave no empty badges. Scores load when the account opens or refreshes, and with
+visible-app polling only while the account is open, not while shopping.
+The credit/balance button launches fruit picking by dragging a basket on a
+stretching vine. Personal and kiosk modes load the same `badge-pick.js` engine and
+`game-registry.js` rules, with a thin personal adapter for session-scoped APIs.
+Both use `module/tools/gameScoring.js` to validate and serialize scored rounds
+against server progress. Game points never change credit, balances or orders.
+The existing `gaming.games.picking.enabled` and name-field settings (`pick`,
+`pickCount`, `pickLevels`, `pickHearts`, `pickText`) configure both apps, including
+fruit/flower/pub/party themes. Disabling gaming or choosing no picking disables
+the personal launcher. Scores and levels persist for the signed-in customer;
+opening the account after playing retrieves the latest saved score badges.
+Order submission and account dialogs block launch. Logout, hidden pages and
+Escape cancel active play without saving a round; moving fruits respect the
+power-saving FPS limit and stop when resting. Only the picking game can submit
+scores through the personal API; same-origin checks and HTTP action auditing apply.
+The compact personal greeting area has no separate background panel and uses the
+kiosk's original stylesheets for its account and credit controls. Shared hint
+styles support both the kiosk paragraph and personal native button; personal
+overrides retain auto-height layout, a 50px minimum account button with a larger
+label/avatar, and a 44px minimum credit touch target.
+Credit displays only the amount, with its full balance/game label retained for
+accessibility. Credit uses at most 40% of the row (160px maximum), leaving the
+remaining width to the account button (up to 240px), without hiding or truncating
+the amount.
+Both apps load the same `name-invite.js` and `name-invite.css` for configured
+animated hints, including frames, fonts, fade/unroll transitions and decorations.
+The shared appearance helper applies these settings even without a kiosk name
+input; personal mode does not attach kiosk sign-in invitations or order guides.
+Native credit buttons participate in the same hint selectors as kiosk paragraphs.
+Hidden/idle pages pause hints through the shared power-rest state, while motion-off
+and reduced-motion rules still disable their effects. Header gestures already use
+the original `touch-forest.js` and `touch-nag.js` with the kiosk's current settings.
+The read-only personal customer field reuses the kiosk's frame/font dressing,
+including configured font scale, without changing identity or binding invitation
+effects. Element-pack tone and decoration rules apply to native credit buttons as
+well as kiosk paragraphs. Shared stylesheet ordering is retained.
+Configured border outlines cover both credit element types and pause their shared
+animation when the page enters power-rest.
+The initial appearance includes ticker settings from `themeScenes.configParts`,
+so selected-theme ticker borders match the later configuration response from the
+first paint; the same field list builds the personal polling response.
+It separates the account button from credit, with spacing below the header.
+Scores occupy no shopping
+space; their shared container moves into the account window. The greeting retains
+room for the collapsed message toggle and follows RTL/LTR and text-size settings.
+The personal shell embeds the selected, public appearance before first paint
+and uses the kiosk's configured loader. Readiness follows the personal session or
+registration flow rather than kiosk-only controls, with the same bounded timeout.
+The header, top menu and side menu share the kiosk's renderers and layout.
+The side menu shares sliding, timeout and keyboard behavior and offers style,
+about, installation, fullscreen, language and personal logout, without staff
+actions. The scrolling-message bar shares the kiosk's collapse toggle and
+greeting-row/footer placement. Device style choices use the same offered themes
+and linked appearance parts; personal colors remain an optional override.
+The personal user window shares the kiosk's account-card and history renderer,
+including the configured button sizes, info style, history layout and ID visibility.
+Personal users can search orders by details or order number and filter by inclusive
+system-date boundaries. Its summary counts displayed orders and totals their
+positive charges and credits separately; these are not lifetime statistics.
+Refresh updates the profile, balance and history without closing the window,
+preserving filters and unsaved nickname edits. Message history includes text and
+audio with pagination; browsing it does not mark unread messages as dismissed.
 Personal-session SSE connections count as terminals and can receive manager
 terminal broadcasts, subject to personal-session validity. Personal streams
 receive the applicable shared notifications without obtaining staff access.
@@ -56,6 +147,8 @@ Managers can configure availability, ordering, appearance,
 announcements and idle-session duration. They can revoke personal sessions,
 restrict existing products per customer, send targeted messages and create
 single-use registration links with a lifetime of 1–720 hours (default 24).
+Managers can create and copy a fresh link directly from a selected customer's
+management panel; previously created links cannot be retrieved.
 The recipient confirms the name without a password. Links cannot be used while
 personal mode is disabled; older links retain their original expiry. Link expiry
 does not end existing sessions. Links are bearer credentials and must be sent
@@ -115,11 +208,19 @@ also keep last activity and order count and total. The IP is Express's request
 address at login time, not the device's identity; it depends on the trusted
 proxy configuration and may be shared or change. IP addresses in the manager
 QR tables and details are isolated left-to-right, including in the Hebrew UI.
+The selected code's usage section follows its configuration and poster controls;
+its table scrolls within a maximum height of 45vh or 360px, whichever is smaller.
 
-The manager can edit the QR entry page title in Hebrew and English on the QR
-management page. It applies to all links; an empty value uses the corresponding
-translated default. Titles are stored in the UI configuration and rendered as
-escaped text. `GET` and `POST /manage/qr-login/page-title` require manager
+The manager can edit the QR entry page title and invalid-code message in Hebrew
+and English under communication → QR login → entry-page text, plus messages for
+paused entry, opening hours, full capacity, rate limits, connection failures and
+other entry errors. They apply to all
+links; empty values use the corresponding translated defaults. The message is
+edited in foldable sections with paired Hebrew/English fields (stacked on mobile)
+and one shared save bar. The invalid-code message is
+shared by expired, revoked and invalid codes, preserving the existing response
+behavior. Titles and messages are stored in the UI configuration and rendered
+as text, not HTML. `GET` and `POST /manage/qr-login/page-title` require manager
 access; the POST also requires same-origin JSON and is recorded by the audit middleware.
 
 Each order placed in a QR session is also copied to `<orders table>_qr_orders`
@@ -255,8 +356,16 @@ On touch devices, it fits the visible viewport while the on-screen keyboard is
 open and returns to its normal height when the keyboard closes. Tapping send
 posts without dismissing the keyboard, so another message can be entered.
 Forum text size can be set to small, medium or large for the current browser
-session. The adjacent help button offers basic guidance and lists configured
-commands when enabled. Tapping a forum
+session. Changing it keeps the same message in view.
+
+The device remembers the last message read in the forum. New posts do not move a
+reader who has scrolled up; a button shows how many are unread and jumps to
+them. Reopening returns to the same place, with a divider before the first post
+that arrived since. Sending a post jumps to the end.
+
+The size control and the info (**i**) button sit in the forum header,
+in one row with the title and close button. The info button offers basic
+guidance and lists configured commands when enabled. Tapping a forum
 image opens a viewer with zoom, download and image
 copy controls; image copying depends on browser clipboard support.
 Forum image uploads accept JPEG, PNG, WebP and GIF up to 20 MiB and 40 million
@@ -270,9 +379,10 @@ available for retry. Upload failures retain the draft.
 Live posts continue to refresh during image selection and upload; the board
 catches up after returning from the picker or a suspended page without clearing
 the image preview or message draft. Failed post refreshes are retried.
-The composer placeholder cycles through anonymous typing counts (excluding the
-viewer’s own tab) and the original animated bot messages.
-When the composer contains text, its placeholder is hidden and the draft is
+The composer shows its prompt as an info tip over the empty text box, in the
+name field's frame and font. The tip cycles through anonymous typing counts
+(excluding the viewer’s own tab) and the original animated bot messages.
+When the composer contains text, the tip is hidden and the draft is
 never replaced. Activity is also announced to screen readers. Typing status
 expires after inactivity or disconnection; no draft text is sent for presence.
 For each bot, managers can configure a busy notice to appear immediately,
@@ -287,10 +397,63 @@ the same browser session or anyone. A successful chatbot reply must be among
 the preceding 1–20 board posts and within 1–120 minutes, as configured; each
 successful reply renews the window. Failed or busy requests do not renew it.
 The window is held in one Node process and is lost on restart. Painter commands
-still require their configured trigger, and do not implicitly call the chatbot.
+do not implicitly call the chatbot.
 Changes apply to new posts immediately after saving; recent successful replies
 are tracked in memory even while follow-ups are disabled, so enabling them can
 apply to an existing conversation.
+The painter also has optional follow-ups for text posts, configured in the
+robot automation settings. They are disabled by default; the default scope
+when enabled is anyone, with a five-post, ten-minute window. Managers can
+select the same browser session instead, set limits of 1–20 posts and 1–120
+minutes, and customize the follow-up instruction. Each request generates a
+new image from the previous description plus accumulated additional requests,
+preserving picture/painting mode and product-image handling; it does not edit
+the previous image. Explicit painter commands start a new description.
+Explicit chatbot and instruction commands take priority over painter
+follow-ups; an eligible painter follow-up takes priority over an implicit
+chatbot follow-up. Only a successfully generated and posted image renews the
+window and its description. Busy requests are not queued and failed requests
+are not added to the description. This context is in memory, lost on restart,
+and tracked even while follow-ups are disabled.
+Chatbot fast replies are enabled by default, including for existing settings.
+The automation page can disable this mode to restore full-context behavior.
+Fast replies send at most 2,000 characters of priority-ranked facts (or the
+smaller configured facts/summary limit), six recent forum posts within 1,200
+characters (or smaller configured limits), and two history messages with up
+to 1,000 characters each. The current user request is kept intact. In fast
+mode the forum uses the latest posts instead of the configured historical
+range, and facts/forum summaries do not make additional AI calls. Replies
+are instructed to be brief unless the user asks for detail. Facts, forum
+context and optional search are prepared concurrently in both modes. Search
+still uses its privacy-preserving AI decision and reports failures explicitly;
+it is not silently skipped. Fast search uses up to three sources and 1,000
+characters per source, with a 768-token Brave context budget instead of 2,048.
+Provider generation time remains outside the
+application's control.
+The automation page also has a relevance section, enabled by default. It
+assigns topic tags, a 0–100 relevance score for the current request, and a
+separate 0–100 filtering level to facts, forum posts, prior conversation and
+search results. Scoring uses local English/Hebrew word overlap, matching rule
+tags, levels and a small recency bonus for conversation context; no AI calls
+are added. It is lexical matching, not semantic understanding. Different
+wording or implicit references can be missed; lower the threshold or disable
+relevance filtering if broader context is needed.
+Editable rules persist in the private bot configuration. Each rule targets
+all sources or one source, and matches comma-separated keywords/phrases,
+`#123` for an exact fact/post ID, or an exact search-source URL. Rules add
+tags; the last matching rule sets the level. A level of zero excludes the
+item. Automatic topic tags supplement configured tags. Defaults require
+level 10 and score 25, with six items per source (history is capped at two
+and fast search at three). Items rank by score, then level and recency, with
+duplicate text removed. Selected forum/history items retain chronological
+order. Tags, level and score accompany the selected context sent to the AI.
+Saved fact priorities still apply separately: priority zero stays excluded,
+and priority-100 facts retain exclusivity and bypass relevance/level/count
+filters. Existing character budgets still apply. Current requests and system
+instructions are never filtered. Search runs its existing private decision
+first; if filtering leaves no usable results it explicitly reports that
+current information could not be verified. Disabling relevance restores the
+previous context selection, independently of fast-reply mode.
 Managers can opt in to on-demand Brave LLM Context or Tavily search in a
 separate live-information section for replies from any chat provider. The model decides whether a search is
 needed and generates at most one query from recent conversation; the query
@@ -330,12 +493,31 @@ Managers can create, edit, pin, enable or delete text posts in the messages
 section. These posts are shared with the message board, so editing or deleting
 one also changes the board. Only pinned, enabled, unexpired posts appear in the
 shop display. Temporary posts expire after their configured number of minutes.
+Pinning a message from the forum re-enables it and clears any earlier expiry.
+A message added to an open display is shown first, ahead of the order and
+priority rules. Pinned forum messages carry a 📌 mark.
 The messages section also controls visibility, position, speed, text styling,
 and manual or priority-grouped random order.
 
 The client loads display messages from the database, updates them when posts
 change, and checks again every 10 seconds for missed updates and expiry.
 Messages are displayed as text; reduced-motion settings stop the animation.
+
+### Robot credit alerts
+
+`module/tools/botAlerts.js` checks every logged bot error for a billing failure
+(HTTP 402, depleted or insufficient credit, Tavily plan limits). Ordinary rate
+limits and timeouts are ignored. In that case the robot answers the forum post
+with a short "out of credit" line (editable in the command settings for each
+language), and the error list shows `Out of credit at <provider>`. An active alert is logged as `[BOT_ALERT]`,
+audited (`/bots/budget-alert`, `/bots/budget-alert-cleared`), stored beside the
+bot settings, and cleared when the affected robot next replies successfully.
+
+The "התראות על קרדיט רובוטים" bot settings choose the channels: the management
+banner (default, administrators only), the shop terminals' scrolling bar, and a
+popup to admins, named users or everyone. Terminal and popup delivery reaches
+only connected screens; it is not queued. A continuing failure is re-sent after
+the configured interval.
 
 ## 4. Route reference
 
@@ -518,14 +700,57 @@ prefix. `:data` is a path parameter.
 | --- | --- |
 | `POST /searchName/` | Search customer names/nicknames |
 | `POST /userLogin/`, `POST /userLogout/`, `POST /userAutoLogout/` | Customer screen entry/exit |
-| `POST /getUserPage/` | Customer details and purchase history |
+| `POST /getUserPage/` | Customer details, purchase history and saved game scores |
 | `POST /changeNick/` | Change customer nickname |
 | `POST /requestOrderPage/` | Validate quantities and build order confirmation |
 | `POST /placeOrder/` | Save purchase and update customer sum |
 | `POST /deleteLastOrderConfirm/`, `POST /deleteLastOrder/` | Review and delete most recent purchase |
 | `POST /getDisplayInfo/` | Fetch messages for the shop display |
 | `GET /windowIsOpen/`, `GET /windowIsClose/` | Client window status hooks |
+| `POST /game-score` | Score a game round for the logged-in customer |
+| `GET /game-scores` | Read saved game scores for the logged-in customer |
 
+### Games
+
+Every game is an entry in `public/js/game-registry.js` (settings fields and
+scoring rules) plus a script that plays it; the design page builds its "🎮 משחקים"
+section from the registry. Games are configured in the `gaming` part of the UI
+settings. The browser sends what happened in a round and the server calculates
+the points; each round is one row in `<orders table>_game_scores` (customer,
+game, score, items, best combo, time). Best and total are computed from those
+rows, and deleting a customer deletes them. The user window displays compact
+gold score badges for games the customer has played, with best and total points
+by default and the picking level. In design → user window, managers can hide
+scores, choose best/total/both, and toggle round counts and picking levels.
+These settings can be linked to a theme. Users with no rounds get no empty
+score section. Scores are loaded when the window opens, without polling or
+animations. Scores have no reward use; a
+round counts even if its order is later cancelled, and the round data comes from
+the customer's browser, so do not attach rewards without tighter checks.
+
+Dragging from the signed-in badge starts a separate picking game
+(`badge-pick.js`), registered as `picking`. With `nameInvite.pickLevels` on,
+clearing a round moves that customer up a level. Rounds send timed pick/trap
+events; the server checks the saved level and calculates points and bonuses
+with the shared registry rules, then stores the round and progress. The game
+loads best score/level from the server on login; local storage is only a cache
+updated after successful writes. Failed writes notify the player and do not
+advance the cache. Earlier device-only results are not imported as verified
+server scores. Levels add
+moving patterns, bugs that spill fruit, single-fruit rounds and a time limit.
+Bugs also take points and hearts (`nameInvite.pickHearts`, 0 disables damage),
+and from level 4 they crawl toward the basket. The best score is kept on the
+server. Movement is off in power saver and reduced motion.
+
+The first game, `lasso`, starts by dragging from the small round 🪢 button beside
+the usage guide's sign under the name field (with the usage guide off, from the
+"pick what you fancy" label, which needs the order guide turned on): each product
+caught is added to the order, and scores points plus a combo and a catch-them-all
+bonus. Products already in the order are not caught.
+
+On the kiosk the usage guide sits in a fixed panel under the name field. The area
+above the field has one fixed height: a small invitation to write a name before
+sign-in, then the customer's greeting and page button.
 ### Management (`/manage`)
 
 | Methods and paths | Purpose |
@@ -670,6 +895,24 @@ The kiosk loading spinner is configured under Design (`loader` in
 chosen image with animation, speed, size, colour, and a list of texts (one per
 line) from which one is picked on each load.
 
+#### Storage report
+
+The media page's "נפח אחסון" tab shows what the system stores, from
+`GET /manage/media/storage` (`module/tools/storageReport.js`). Each scan reads
+the project folder (symlinks are not followed) and the database table estimates;
+it runs only when the tab comes into view or on refresh, and writes nothing.
+Sizes are file lengths, not allocated disk blocks. The tab shows free disk
+space, categories sorted by size with their ten largest files (every table for
+the database), and these checks: product or post pictures and sound clips that
+are missing from disk, sound files outside the library, removed clips still
+kept, pictures nothing refers to, and leftover `.tmp` files. A source that
+cannot be read is named and its checks are skipped.
+
+Cleanup uses the existing tools: image categories open the image library (which
+has a "לא בשימוש" filter for bulk delete), sounds open the sound library, and
+the picture cache has its usual clear button. Logs, shared images and reports
+are shown only.
+
 #### Image delivery
 
 Pictures in `items`, `posts`, `photobot`, `library`, `abirim`, `outro` and
@@ -742,7 +985,8 @@ The selectable library includes original synthesized presets, including a
 cash-register sound and vowel-like sounds. Presets are generated from the
 application code without modifying existing library data on read. Managers can
 rename, reorder, assign and archive them like uploaded clips; preset IDs and
-audio must remain stable so saved messages continue to play after upgrades.
+audio remain stable so saved messages continue to play after upgrades. Editing a
+preset saves a new library clip instead of replacing the preset.
 The send-audio section also provides upload and recording controls; its new
 recording or upload is selected for preview and sending after it is saved.
 The messages picker and each interaction selector have a preview button.
@@ -755,8 +999,52 @@ If browser decoding is unavailable or fails, the server uses `ffmpeg` from
 PATH to decode the upload instead, subject to its installed codec support.
 FFmpeg is required for this fallback; errors are reported if it is unavailable
 or the file cannot be decoded. Microphone access requires permission and HTTPS
-or localhost. Inputs are limited to 10 MiB and 10 seconds; server decoding is
-bounded by time and concurrency. The library stores up to 200 active uploaded clips plus presets and an index under
+or localhost. Inputs are limited to 10 MiB and a manager-configurable 1–300
+seconds (default 60); server decoding is bounded by time and concurrency.
+The shared recording editor offers live microphone metering and waveform,
+pause/resume, waveform or numeric range selection, playback, delete, trim,
+fade-in, fade-out and undo. Recordings must be saved explicitly. Existing clips
+can be edited in place or saved as new clips; replacement requires confirmation
+and changes all references, including previously sent personal messages.
+Library and editor actions use compact touch-sized icon buttons with accessible
+names and tooltips; recording and selection playback controls reflect their state.
+Editor playback controls sit immediately above the waveform's beginning.
+On the waveform, one finger selects or adjusts a range; normally two fingers
+pinch to zoom and drag to pan. A separate touch-selection mode uses two fingers
+to adjust the current range instead. Up to 16 additional non-overlapping
+ranges can be saved for effect processing; the current range is also included.
+Buttons provide zoom and pan without touch. Effects can be previewed without
+changing the clip and applied with undo: two granular, duration-preserving pitch
+variants, pitch with speed, reverb, delay (mixed or wet-only), doubling, reverse,
+loop, random slices, stutter, robot, distortion, tremolo, low-pass and bitcrush.
+Speed can be set from 0.125× to 4× and changes pitch as well as duration.
+Up to eight effects can be arranged serially, mixed in parallel, or arranged
+in two serial chains mixed in parallel, with a wet/dry mix per effect.
+Parallel branches are averaged; for duration-changing
+effects shorter branches are silent after they end. The preview covers the span
+from the first to last selected range, and applying unchanged settings uses the
+previewed result. Effect intensity controls
+the mix or slice length where applicable. Effect tails are confined to the
+selection, and speed changes its length. Processing happens locally in a worker;
+Save As creates a separate clip. Pitch shifting is granular and may introduce
+audible artifacts. The editor limits processed audio to 300 seconds, and the
+configured library limit still applies when saving.
+The library uses a wide sortable list. Visible clips get locally generated
+waveform previews on demand, with one background worker at a time; clicking a
+waveform seeks and plays the clip, and each row has a play/pause button beside
+the beginning of its waveform.
+Playheads track the audio position, seeking and editor selection loops; their
+shared animation pauses when hidden or power saving is resting.
+Selection playback starts on request, loops until paused or stopped, resumes
+from the paused position, and follows changes to the selected range. Without intersection observation, clicking
+the waveform also loads its preview. Opening a clip places its basic editor in
+that row, including when sorted, while effects are in the advanced section.
+An open editor remains visible during filtering, and an edit whose source is
+removed stays available for saving as a new clip.
+Concurrent changes are detected before replacement. Lowering the limit does not
+remove existing clips; clips longer than the new limit must be shortened before
+saving. If recording stops late, it is trimmed to the limit and reported.
+The library stores up to 200 active uploaded clips plus presets and an index under
 `data/audio/`, outside public static directories. It creates a `.gitignore`
 there on first write. The process needs write access to this directory; back
 it up together with the database and do not run multiple writer processes
@@ -807,8 +1095,9 @@ existing HTTP audit middleware records mutations without audio data, names,
 message text, request IDs or recipient IDs. Startup adds nullable audio
 columns and an idempotency index to the existing personal-message table.
 
-Clips must be PCM WAV, mono or stereo, 8- or 16-bit, 8–48 kHz, at most
-400 KiB and 10 seconds. At most 16 clips are held in memory for two minutes;
+Direct inline clips must be PCM WAV, mono or stereo, 8- or 16-bit, 8–48 kHz,
+at most 400 KiB and 10 seconds. Library clips use the configured duration and
+10 MiB limit. At most 16 clips and 64 MiB total are held in memory for two minutes;
 they disappear on restart. Clip reads require an eligible recipient session,
 are not cached, and are limited to sessions selected at send time. Tabs sharing
 an authorized session can access the same live clip. Arbitrary audio URLs are
@@ -875,18 +1164,34 @@ storage failures can leave gaps. Protect and retain the log appropriately.
 
 - Language files are `ui/en.json` and `ui/he.json`; the session language can be
   switched with `/lang/en` or `/lang/he`.
-- Shop themes are CSS files under `public/css/themes/`, with `style.css` as the
-  base style. The repository includes Aurora, Dark Night, Earth Bound and Forest
-  Mist themes.
+- Shop themes are color and setting presets (`public/js/theme-presets.js`) over
+  the base `style.css`: a main theme and two editable copies. See
+  [shop themes](SHOP_THEMES.md).
+- Design → saved presets (ערכות שמורות) stores named sets of design settings,
+  alongside the three themes. Managers tick groups sorted by the page that
+  edits them (shop design, messages, QR login, personal app); loading applies
+  only the ticked groups the preset holds. Saved copies are always captured
+  from the live settings by `module/tools/uiPresets.js` into
+  `config/ui-presets.json`; preset images count as used in the media library.
+  QR poster designs, access/behavior settings and hardware are not included.
+  Routes: `GET`/`POST /manage/presets` and
+  `POST /manage/presets/:id/{rename,overwrite,apply,delete}`.
 - The shop appearance settings include background modes/images and a scrolling
   display bar. Communication → messages has separate forum and scrolling
   message tabs. The scrolling-message tab edits pinned post text, adds pinned
   messages, and provides a separate design section. Its settings
   cover visibility, position, effect (scroll, fade, slide, zoom, flip, bounce,
-  typewriter or random), timing, direction, order, priority emphasis, text
+  typewriter or random), timing (a message too wide for the bar fades in,
+  waits, slides to its last word and only then counts its display time; the
+  wait and slide speed are settings), direction, order, priority emphasis, text
   styling, and the effect and duration of interaction-event announcements.
 - Appearance settings are read and written through `module/tools/uiConfigStore.js`
   and `config/ui-config.json`; the messages themselves are stored in MariaDB.
+- The side menu's About opens a game-like window (`module/html/main/about.js`,
+  `public/js/about-window.js`, `public/css/about-window.css`): apples to pick, a
+  character who tells the credits line by line, and buttons for GitHub, forum,
+  style and install. It closes with ✕, the close button, a tap outside, Escape,
+  back, or after a minute untouched.
 - The login and ordering screens use responsive layouts. The ordering screen's
   default theme is light; manager-selected themes and background settings still
   apply. The customer grid, account search and order controls adapt to mobile.

@@ -1,6 +1,7 @@
 const express = require('express');
 const library = require('../module/tools/audioLibrary');
 const { convertAudio } = require('../module/tools/audioConvert');
+const { decodeWav } = require('../module/tools/audioClips');
 const clientEvents = require('./router_client_events');
 const uiConfigStore = require('../module/tools/uiConfigStore');
 const themeScenes = require('../module/tools/themeScenes');
@@ -18,7 +19,7 @@ router.use((req, res, next) => {
     }
     if (origin.host !== req.get('host') || origin.protocol !== `${req.protocol}:` ||
         (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin') ||
-        !(req.is('application/json') || (req.path === '/upload' && req.is('application/octet-stream')))) {
+        !(req.is('application/json') || (['/upload', '/replace'].includes(req.path) && req.is('application/octet-stream')))) {
         return res.status(403).json({ error: 'invalid_origin' });
     }
     return next();
@@ -26,6 +27,7 @@ router.use((req, res, next) => {
 
 function fail(res, error) {
     if (error.code === 'AUDIO_ORDER_CHANGED') return res.status(409).json({ error: 'audio_order_changed' });
+    if (error.code === 'AUDIO_CHANGED') return res.status(409).json({ error: 'audio_changed' });
     if (error.code === 'AUDIO_BUSY') return res.status(503).json({ error: 'audio_busy' });
     if (error.code === 'ENOENT' && error.syscall === 'spawn ffmpeg') {
         console.error('Audio decoder is not installed:', error);
@@ -51,6 +53,7 @@ router.get('/file/:id', async (req, res) => {
     try {
         const audio = await library.read(req.params.id);
         if (!audio) return res.sendStatus(404);
+        res.set('X-Audio-Revision', library.revision(audio));
         return res.type('audio/wav').send(audio);
     } catch (error) { return fail(res, error); }
 });
@@ -65,13 +68,41 @@ router.post('/upload', express.raw({ type: 'application/octet-stream', limit: '1
             if (!name.trim() || name.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(name)) {
                 throw new TypeError('Invalid audio name');
             }
-            wav = await convertAudio(req.body);
+            const maxDuration = (await library.list()).maxDuration;
+            if (req.body.toString('ascii', 0, 4) === 'RIFF' && req.body.toString('ascii', 8, 12) === 'WAVE') {
+                try { wav = decodeWav(req.body, { maxDuration, maxSize: 10 * 1024 * 1024 }); }
+                catch (error) {
+                    if (!(error instanceof TypeError)) throw error;
+                    wav = await convertAudio(req.body, maxDuration);
+                }
+            } else wav = await convertAudio(req.body, maxDuration);
         }
         const file = await library.add(wav, name);
         await notifyLibraryChanged();
+        res.set('X-Audio-Revision', library.revision(Buffer.isBuffer(wav) ? wav : Buffer.from(wav, 'base64')));
         return res.status(201).json({ file });
     }
     catch (error) { return fail(res, error); }
+});
+
+router.post('/replace', express.raw({ type: 'application/octet-stream', limit: '10mb' }), async (req, res) => {
+    try {
+        if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'invalid_audio' });
+        const file = await library.replace(req.get('x-audio-id'), req.body, req.get('x-audio-revision'));
+        if (!file) return res.status(404).json({ error: 'audio_not_found' });
+        await notifyLibraryChanged();
+        clientEvents.sendEvents('soundConfig');
+        res.set('X-Audio-Revision', library.revision(req.body));
+        return res.json({ file });
+    } catch (error) { return fail(res, error); }
+});
+
+router.post('/duration', async (req, res) => {
+    try {
+        const maxDuration = await library.setMaxDuration(req.body?.maxDuration);
+        await notifyLibraryChanged();
+        return res.json({ maxDuration });
+    } catch (error) { return fail(res, error); }
 });
 
 router.post('/organize', async (req, res) => {

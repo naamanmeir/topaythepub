@@ -186,6 +186,19 @@ test('customer playlist and nickname fields use compact account rows', () => {
     assert.doesNotMatch(personal, /spotifyPlaylistDetails|spotifyPlaylistHelp/);
 });
 
+test('the user window follows its settings and escapes order text', () => {
+    const ui = require('../ui/he.json').ui[0];
+    const { buildHtml } = require('../module/html/content/userPage');
+    const orders = [{ orderid: 4471, sign: 1, sum: 7, info: '<img> - 1, ', formatted_date: '2026-01-02 10:30' }];
+    const client = { id: 9, name: 'Test', account: 1 };
+    const usual = buildHtml(ui, client, orders);
+    assert.match(usual, /data-buttons="small"[\s\S]*?&lt;img&gt; - 1<small class="orderWhen">02\.01\.2026, 10:30/);
+    assert.doesNotMatch(usual, /<img>|4471/);
+    const full = buildHtml(ui, client, orders, { history: 'table', showOrderId: true, showId: false });
+    assert.match(full, /class="orderNumber">4471/);
+    assert.doesNotMatch(full, new RegExp(ui.userPageId));
+});
+
 test('personal playlist loads on opening and prevents saving until loading succeeds', async () => {
     const script = fs.readFileSync(require.resolve('../public/personal/personal.js'), 'utf8');
     const code = script.slice(script.indexOf('async function loadSpotifyPlaylist()'), script.indexOf("$('nicknameForm').addEventListener"));
@@ -233,8 +246,10 @@ test('personal playlist loads on opening and prevents saving until loading succe
 
 test('kiosk playlist loads automatically and saves the entered link', async () => {
     const script = fs.readFileSync(require.resolve('../public/js/script_content.js'), 'utf8');
-    const start = script.indexOf("    const spotifyForm = document.getElementById('userSpotifyForm');");
-    const code = script.slice(start, script.indexOf("    getRequest('./client/windowIsOpen/'", start));
+    const start = script.indexOf('function userPageActive(');
+    const code = script.slice(start, script.indexOf('function bindUserColor(', start)) +
+        script.slice(script.indexOf('function bindUserSpotify('), script.indexOf('function deleteLastOrderConfirm(')) +
+        '\nbindUserSpotify(1);';
     const button = { disabled: true };
     const input = { disabled: true, value: '' };
     const preference = { disabled: true, value: '' };

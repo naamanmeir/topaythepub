@@ -108,7 +108,7 @@
 
     // An action on any code, whether it is unfolded or not.
     async function act(id, action, question) {
-        if (question && !confirm(question)) return;
+        if (question && !await window.uiConfirm(question)) return;
         await api(`/${action}`, { id });
         status.textContent = 'בוצע';
         if (action === 'delete' && link && link.id === id) closeEditor();
@@ -119,7 +119,7 @@
     async function copyLink(id) {
         const { url } = await api(`/links/${id}?base=${encodeURIComponent(baseInput.value.trim())}`);
         if (!navigator.clipboard) {
-            window.prompt('העתיקו את הקישור', url);
+            await window.uiPrompt('העתיקו את הקישור', url);
             return;
         }
         await navigator.clipboard.writeText(url);
@@ -325,7 +325,7 @@
     }
 
     async function change(action, extra, question) {
-        if (question && !confirm(question)) return;
+        if (question && !await window.uiConfirm(question)) return;
         await api(`/${action}`, { id: link.id, ...extra });
         status.textContent = 'בוצע';
         await refresh();
@@ -861,6 +861,8 @@
     window.addEventListener('pagehide', () => window.setQrLiveActive(false));
 
     const pageTitleForm = byId('qrPageTitleForm');
+    const entryTextFields = ['invalid', 'paused', 'closed', 'full', 'busy', 'failed', 'offline']
+        .flatMap(key => ['He', 'En'].map(lang => key + lang));
     const pageTitleStatus = byId('qrPageTitleStatus');
     let pageTitleLoaded = false;
     pageTitleForm.addEventListener('submit', async event => {
@@ -868,14 +870,16 @@
         const save = pageTitleForm.querySelector('button[type="submit"]');
         save.disabled = true;
         try {
-            const result = await api('/page-title', { he: pageTitleForm.elements.he.value, en: pageTitleForm.elements.en.value });
+            const result = await api('/page-title', { he: pageTitleForm.elements.he.value, en: pageTitleForm.elements.en.value,
+                ...Object.fromEntries(entryTextFields.map(key => [key, pageTitleForm.elements[key].value])) });
             pageTitleForm.elements.he.value = result.he;
             pageTitleForm.elements.en.value = result.en;
+            entryTextFields.forEach(key => { pageTitleForm.elements[key].value = result[key]; });
             pageTitleLoaded = true;
-            pageTitleStatus.textContent = 'הכותרת נשמרה.';
+            pageTitleStatus.textContent = 'ההגדרות נשמרו.';
         } catch (error) {
             console.error('Unable to save QR page title:', error);
-            pageTitleStatus.textContent = 'שמירת הכותרת נכשלה.';
+            pageTitleStatus.textContent = 'שמירת ההגדרות נכשלה.';
         } finally {
             save.disabled = false;
         }
@@ -886,12 +890,13 @@
                 const title = await api('/page-title');
                 pageTitleForm.elements.he.value = title.he;
                 pageTitleForm.elements.en.value = title.en;
+                entryTextFields.forEach(key => { pageTitleForm.elements[key].value = title[key]; });
                 pageTitleLoaded = true;
                 byId('qrPageTitleFields').disabled = false;
                 pageTitleStatus.textContent = '';
             } catch (error) {
                 console.error('Unable to load QR page title:', error);
-                pageTitleStatus.textContent = 'לא ניתן לטעון את הכותרת.';
+                pageTitleStatus.textContent = 'לא ניתן לטעון את ההגדרות.';
             }
         }
         await loadList();

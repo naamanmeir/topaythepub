@@ -50,7 +50,7 @@ function setup(manager = true) {
         document: { getElementById: id => elements[id], createElement: () => new Element(),
             querySelectorAll: () => [elements.reportFrom, elements.reportTo],
             body: { classList: { add() {}, remove() {} }, appendChild: link => links.push(link) } },
-        window: { confirm: () => true, print: () => flags.prints++ }, URLSearchParams,
+        window: { uiConfirm: () => true, print: () => flags.prints++ }, URLSearchParams,
         fetch: async (url, options) => {
             calls.push({ url, options });
             if (url.includes('getListOfArchiveReport')) return response(['clients_2026']);

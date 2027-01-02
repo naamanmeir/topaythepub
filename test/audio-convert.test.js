@@ -34,6 +34,13 @@ test('rejects invalid, oversized and overlong audio', async () => {
     await assert.rejects(convertAudio(encode('pcm_s16le', 'wav', 11)), /audio_duration/);
 });
 
+test('server conversion respects a configured duration longer than the original limit', async () => {
+    const source = encode('pcm_s16le', 'wav', 11);
+    const wav = decodeWav(await convertAudio(source, 11), { maxDuration: 11, maxSize: 10 * 1024 * 1024 });
+    assert.equal((wav.length - 44) / 32000, 11);
+    await assert.rejects(convertAudio(source, 10), /audio_duration/);
+});
+
 test('converts an ordinary M4A with metadata after the audio data', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-audio-test-'));
     const filename = path.join(directory, 'audio.m4a');

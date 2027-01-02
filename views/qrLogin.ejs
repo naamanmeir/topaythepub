@@ -24,7 +24,7 @@
         (function () {
             const messages = <%- JSON.stringify({
                 wait: text.qrLoginWait, invalid: text.qrLoginInvalid,
-                busy: text.qrLoginBusy, failed: text.qrLoginFailed,
+                busy: text.qrLoginBusy, failed: text.qrLoginFailed, offline: text.qrLoginOffline,
                 paused: text.qrLoginPaused, closed: text.qrLoginClosed, full: text.qrLoginFull
             }).replace(/</g, '\\u003c') %>;
             const status = document.getElementById('qrStatus');
@@ -66,12 +66,14 @@
                 if (!code) { status.textContent = messages.invalid; return; }
                 button.hidden = true;
                 status.textContent = messages.wait;
+                let receivedResponse = false;
                 try {
                     const response = await fetch('/q/login', {
                         method: 'POST', credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ code, device: await device().catch(() => undefined) })
                     });
+                    receivedResponse = true;
                     const result = await response.json();
                     if (response.ok) { location.replace(result.redirect); return; }
                     status.textContent = response.status === 404 ? messages.invalid :
@@ -79,7 +81,7 @@
                             ['paused', 'closed', 'full'].includes(result.error) ? messages[result.error] : messages.failed;
                     button.hidden = response.status === 404;
                 } catch (error) {
-                    status.textContent = messages.failed;
+                    status.textContent = receivedResponse ? messages.failed : messages.offline;
                     button.hidden = false;
                 }
             }

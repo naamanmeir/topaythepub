@@ -11,55 +11,78 @@
   <link rel="apple-touch-icon" href="/personal/icon-192.png">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/content.css">
-  <link rel="stylesheet" id="themeStylesheet" data-theme-base="/personal/theme/" href="">
   <link rel="stylesheet" href="/css/shop.css">
   <link rel="stylesheet" href="/css/board-composer.css">
+  <link rel="stylesheet" href="/css/forum-look.css">
+  <link rel="stylesheet" href="/css/name-invite.css">
+  <link rel="stylesheet" href="/css/product-cards.css">
+  <link rel="stylesheet" href="/css/usage-coach.css">
+  <link rel="stylesheet" href="/css/ui-elements.css">
   <link rel="stylesheet" href="/personal/personal.css">
   <link rel="stylesheet" href="/css/sound.css">
   <link rel="stylesheet" href="/css/scroll-border.css">
+  <link rel="stylesheet" href="/css/ui-dialogs.css">
+  <link rel="stylesheet" href="/css/about-window.css">
+  <link rel="stylesheet" href="/css/loader.css">
+  <script src="/personal/shared/page-loader.js" defer></script>
+  <script src="/personal/shared/ui-dialogs.js" defer></script>
   <title>הפאב שלי</title>
+  <script src="/personal/shared/side-menu.js" defer></script>
+  <script src="/personal/shared/style-picker.js" defer></script>
+  <script src="/personal/shared/about-window.js" defer></script>
+  <script src="/personal/shared/product-image-zoom.js" defer></script>
+  <script src="/personal/shared/product-scroll.js" defer></script>
+  <script src="/personal/shared/product-card.js" defer></script>
+  <script src="/personal/shared/game-registry.js" defer></script>
   <script src="/personal/shared/board-composer.js" defer></script>
   <script src="/personal/shared/board-tools.js" defer></script>
+  <script src="/personal/shared/board-actions.js" defer></script>
   <script src="/personal/shared/board-upload.js" defer></script>
   <script src="/personal/shared/board-presence.js" defer></script>
   <script src="/personal/shared/display-messages.js" defer></script>
-  <script src="/personal/shared/theme-presets.js" defer></script>
-  <script src="/personal/shared/shop-appearance.js" defer></script>
+  <script src="/personal/shared/touch-nag.js" defer></script>
   <script src="/personal/shared/touch-forest.js" defer></script>
   <script src="/personal/shared/message-window.js" defer></script>
   <script src="/personal/shared/audio-tone.js" defer></script>
   <script src="/personal/shared/sound.js" defer></script>
   <script src="/personal/shared/rgb-picker.js" defer></script>
+  <script src="/personal/shared/user-account.js" defer></script>
+  <script src="/personal/shared/order-confirm.js" defer></script>
+  <script src="/personal/shared/order-receipt.js" defer></script>
   <script src="/personal/shared/view-prefs.js" defer></script>
+  <script src="/personal/shared/name-invite.js" defer></script>
   <script src="/personal/shared/image-delivery.js" defer></script>
   <script src="/personal/personal.js" defer></script>
+  <script src="/personal/shared/badge-pick.js" defer></script>
   <script src="/personal/personal-board.js" defer></script>
 </head>
 <body class="shop-page personal-page">
+  <script type="application/json" id="initialUiConfig"><%- initialUiConfigJson %></script>
+  <script src="/personal/shared/power-saver.js"></script>
+  <script src="/personal/shared/theme-presets.js"></script>
+  <script src="/personal/shared/forum-look.js"></script>
+  <script src="/personal/shared/ui-elements.js"></script>
+  <script src="/personal/shared/product-cards.js"></script>
+  <script src="/personal/shared/shop-appearance.js"></script>
+  <script src="/personal/shared/initial-appearance.js"></script>
+  <%- include('../../views/partials/page-loader', { loader, loaderText, lang }) %>
   <div class="divFullPage" id="divFullPage">
-    <div id="divHeader" hidden>
-      <div class="header no-border anim1"><p data-text="brand"></p></div>
-    </div>
+    <div class="header" id="divHeader" hidden><%- headerHtml %></div>
+    <button type="button" data-sound-toggle></button>
     <div id="personalMenuSpacer" aria-hidden="true"></div>
     <nav class="sideMenu" id="divSideMenu" aria-label="Menu" inert>
-      <div class="sideMenuDiv">
-        <button id="closeSideMenu" class="closeSideMenu" type="button" aria-label="סגירת תפריט">&#10233;</button>
-        <button id="language" type="button">English</button>
-        <button id="install" type="button" data-text="install"></button>
-        <button id="logout" type="button" data-text="logout" hidden></button>
-      </div>
+      <%- sideMenuHtml %>
     </nav>
     <button type="button" class="openSideMenu" id="openSideMenu" aria-label="Menu" aria-controls="divSideMenu" aria-expanded="false"><span aria-hidden="true">&#9776;</span></button>
     <div class="floatMenuDiv" id="boardButtonContainer" hidden>
       <button id="openMessageBoard" type="button" data-text="board"></button>
     </div>
-    <div class="display" id="display" data-endpoint="/personal/api/display" data-method="GET" data-session-guard="divContent" hidden>
-      <div class="displayMessage" id="displayMessage"></div>
-    </div>
-    <div class="topMenuDiv" id="divTopMenu" hidden>
-      <button type="button" data-sound-toggle></button>
-      <button id="userPageButton" type="button" data-text="accountPage"></button>
-      <div id="userIndic"><p id="balance"></p></div>
+    <div id="messageGreetingRow" hidden>
+      <div class="display" id="display" data-message-toggle="on" data-endpoint="/personal/api/display" data-method="GET" data-session-guard="divContent" hidden>
+        <button type="button" id="displayMessagesToggle" aria-pressed="false">📣</button>
+        <div class="displayMessage" id="displayMessage"></div>
+      </div>
+      <div class="topmenu" id="divTopMenu" hidden><%- topMenuHtml %></div>
     </div>
     <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
     <p id="announcement" class="notice" hidden></p>
@@ -81,6 +104,8 @@
         <input id="selectedCustomer" class="searchBox" type="text" readonly aria-label="Selected customer">
       </div>
       <div id="productsDiv" class="items"></div>
+      <button type="button" id="productsScrollUpHint" aria-controls="productsDiv" data-text="scrollBack" hidden></button>
+      <button type="button" id="productsScrollHint" aria-controls="productsDiv" data-text="scrollMore" hidden></button>
       <p id="emptyProducts" hidden data-text="emptyProducts"></p>
       <div id="buttons">
         <button id="cancelCart" class="cancel" type="button" data-text="cancel"></button>
@@ -88,24 +113,17 @@
       </div>
       <span id="cartTotal" class="personal-cart-total" aria-live="polite"></span>
     </main>
-    <section id="review" class="window" hidden role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
-      <h2 id="reviewTitle" data-text="review"></h2>
-      <ul id="reviewItems"></ul>
-      <p id="reviewTotal"></p>
-      <div class="windowbuttons">
-        <button id="cancelReview" class="windowButton no" type="button" data-text="back"></button>
-        <button id="confirmOrder" class="windowButton yes" type="button" data-text="confirm"></button>
-      </div>
-    </section>
+    <dialog id="review" class="window order-confirm-dialog" hidden aria-labelledby="orderConfirmTitle">
+      <%- orderConfirmHtml %>
+      <p id="orderReviewStatus" role="alert" hidden></p>
+    </dialog>
+    <dialog id="deleteReview" class="window order-confirm-dialog" hidden aria-labelledby="deleteOrderConfirmTitle"></dialog>
     <section id="accountWindow" class="window" hidden role="dialog" aria-modal="true" aria-labelledby="accountTitle">
-      <h2 id="accountTitle" data-text="accountPage"></h2>
-      <div class="windowTop userInfoChips">
-        <div class="userInfoChip"><span data-text="accountName"></span><b id="accountName"></b></div>
-        <div class="userInfoChip"><span data-text="accountNumber"></span><b id="accountNumber"></b></div>
-        <div class="userInfoChip"><span data-text="accountId"></span><b id="accountId"></b></div>
-        <div id="personalRgbPicker"></div>
-      </div>
+      <h2 id="accountTitle" data-text="accountPage" hidden></h2>
+      <button id="userPageCloseButton" type="button" data-aria="back">✕</button>
+      <div id="accountIdentity"></div>
       <div class="userInfoActions">
+      <div id="personalRgbPicker"></div>
       <details class="userInfoPop nickPop" name="accountEdit">
       <summary data-text="nickname"></summary>
       <div class="userInfoPopPanel">
@@ -116,7 +134,6 @@
           <button class="userInfoChangeNickButton" type="submit" data-text="save"></button>
         </div>
       </form>
-      <p id="accountStatus" class="userInfoFieldStatus" role="status" aria-live="polite"></p>
       </div>
       </details>
       <details class="userInfoPop playlistPop" name="accountEdit">
@@ -135,19 +152,30 @@
       </div>
       </details>
       </div>
-      <div class="userInfoTableDiv">
-        <table class="userInfoTable"><thead><tr>
-          <th data-text="orderSign"></th><th data-text="orderAmount"></th><th data-text="orderDetails"></th><th data-text="orderDate"></th><th data-text="orderId"></th>
-        </tr></thead><tbody id="accountOrders"></tbody></table>
+      <details class="personalHistoryTools">
+        <summary data-text="filterOrders"></summary>
+        <div class="personalHistoryFilters">
+          <input id="accountSearch" type="search" data-aria="searchOrders" data-placeholder="searchOrders" autocomplete="off">
+          <label><span data-text="dateFrom"></span><input id="accountFrom" type="date"></label>
+          <label><span data-text="dateTo"></span><input id="accountTo" type="date"></label>
+          <button id="clearAccountFilters" type="button" data-text="clearFilters"></button>
+        </div>
+      </details>
+      <div class="personalAccountSummary" aria-live="polite">
+        <span id="accountBalance"></span><span id="accountCount"></span><span id="accountSpent"></span><span id="accountCredits" hidden></span>
       </div>
+      <p id="accountHistoryStatus" class="userInfoFieldStatus" role="status" hidden></p>
+      <div id="accountHistory"></div>
       <details id="audioHistory">
-        <summary data-text="audioHistory"></summary>
+        <summary data-text="messageHistory"></summary>
         <ul id="audioHistoryList"></ul>
         <p id="audioHistoryStatus" role="status"></p>
         <button id="audioHistoryMore" type="button" data-text="audioMore" hidden></button>
       </details>
-      <div class="windowbuttons">
+      <p id="accountStatus" class="userInfoFieldStatus" role="status" aria-live="polite"></p>
+      <div class="windowbuttons" id="windowButtons">
         <button id="closeAccount" class="windowButton yes" type="button" data-text="back"></button>
+        <button id="refreshAccount" class="windowButton" type="button" data-text="refreshAccount"></button>
         <button id="deleteLastOrder" class="windowButton no" type="button" data-text="deleteLastOrder"></button>
       </div>
     </section>

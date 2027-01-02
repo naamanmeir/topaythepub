@@ -19,15 +19,46 @@ const audioCompression = require('../module/tools/audioCompression');
 const spotify = require('../module/tools/spotifyService');
 const spotifyPlaylists = require('../module/tools/spotifyPlaylists');
 const rgbPresence = require('../module/hardware/rgbPresence');
+const ejs = require('ejs');
+const themeScenes = require('../module/tools/themeScenes');
+const headerHtml = require('../module/html/main/header');
+const topMenuHtml = require('../module/html/main/topMenu');
+const sideMenuHtml = require('../module/html/main/sideMenu');
+const userWindowConfig = require('../module/tools/userWindowConfig');
+const userGameScores = require('../module/html/content/userGameScores');
+const orderConfirmHtml = require('../module/html/content/orderConfirm');
+const loaderConfig = require('../module/tools/loaderConfig');
+const gameScoring = require('../module/tools/gameScoring');
+const nameInvite = require('../public/js/name-invite');
 
 const router = express.Router();
 const assets = path.join(__dirname, '../public/personal');
 const registrationLimit = rateLimit({ windowMs: 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
 
+router.get(['/', '/index.html'], async (req, res, next) => {
+    try {
+        const lang = req.query.lang === 'en' ? 'en' : 'he';
+        const ui = localizationService.getMessages(lang).ui[0];
+        const config = themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle);
+        const { settings } = await db.dbPersonalSettings();
+        const initialConfig = personalAppearance(config);
+        if (settings.useCustomColors) initialConfig.personalColors = {
+            background: settings.backgroundColor, primary: settings.primaryColor
+        };
+        const loader = loaderConfig.resolve(config.loader);
+        ejs.renderFile(path.join(assets, 'index.html'), {
+            headerHtml: headerHtml.buildHtml(ui),
+            topMenuHtml: topMenuHtml.buildHtml(ui, true),
+            sideMenuHtml: sideMenuHtml.buildHtml(ui, 100, lang, true),
+            orderConfirmHtml: orderConfirmHtml.buildHtml(ui, {}, [], 0),
+            initialUiConfigJson: JSON.stringify(initialConfig).replace(/</g, '\\u003c'),
+            lang, loader, loaderText: loaderConfig.pickText(lang === 'he' ? loader.textHe : loader.textEn)
+        }, (error, html) => error ? next(error) : res.send(html));
+    } catch (error) { return next(error); }
+});
 router.use(express.static(assets, { index: false }));
-router.get('/', (req, res) => res.sendFile(path.join(assets, 'index.html')));
 router.get('/shared/:script', (req, res) => {
-    if (!['board-composer.js', 'board-tools.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'theme-presets.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js', 'rgb-picker.js', 'view-prefs.js', 'image-delivery.js', 'touch-forest.js'].includes(req.params.script)) {
+    if (!['power-saver.js', 'page-loader.js', 'initial-appearance.js', 'order-receipt.js', 'order-confirm.js', 'user-account.js', 'side-menu.js', 'style-picker.js', 'about-window.js', 'board-composer.js', 'board-tools.js', 'board-actions.js', 'ui-dialogs.js', 'ui-elements.js', 'product-card.js', 'product-cards.js', 'product-image-zoom.js', 'product-scroll.js', 'forum-look.js', 'board-upload.js', 'board-presence.js', 'display-messages.js', 'theme-presets.js', 'shop-appearance.js', 'message-window.js', 'audio-tone.js', 'sound.js', 'rgb-picker.js', 'view-prefs.js', 'image-delivery.js', 'name-invite.js', 'touch-nag.js', 'touch-forest.js', 'game-registry.js', 'badge-pick.js'].includes(req.params.script)) {
         return res.sendStatus(404);
     }
     return res.sendFile(path.join(__dirname, '../public/js', req.params.script));
@@ -59,7 +90,7 @@ function personalBackground(image, choice) {
 
 router.get('/background/:choice/:version', (req, res, next) => {
     try {
-        const config = uiConfigStore.getConfig();
+        const config = themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle);
         const match = /^pool-(0|[1-9]\d*)$/.exec(req.params.choice);
         const image = req.params.choice === 'current' ? config.backgroundImage
             : match && Array.isArray(config.backgroundRandomPool) ? config.backgroundRandomPool[Number(match[1])] : null;
@@ -69,21 +100,6 @@ router.get('/background/:choice/:version', (req, res, next) => {
     } catch (error) { return next(error); }
 });
 
-router.get('/theme/:name.css', async (req, res, next) => {
-    const name = req.params.name;
-    if (!/^[a-z0-9-]+$/.test(name) || name !== uiConfigStore.getConfig().theme) return res.sendStatus(404);
-    try {
-        const css = await fs.promises.readFile(path.join(__dirname, '../public/css/themes', `${name}.css`), 'utf8');
-        return res.type('css').send(css);
-    } catch (error) {
-        if (error.code === 'ENOENT') return res.sendStatus(404);
-        return next(error);
-    }
-});
-router.get('/board-icon/:name', (req, res) => {
-    if (!['pin', 'copy', 'erase', 'resize'].includes(req.params.name)) return res.sendStatus(404);
-    return res.sendFile(path.join(imageDirectory, 'ui', `cmenu_${req.params.name}.png`));
-});
 router.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (req.method === 'GET') return next();
@@ -132,7 +148,7 @@ router.use('/api', async (req, res, next) => {
                 });
             }
             req.personalProfile = profile;
-            if (req.path !== '/messages' && req.path !== '/messages/unread' && req.path !== '/display' && req.path !== '/events' &&
+            if (req.path !== '/messages' && req.path !== '/messages/unread' && req.path !== '/game-scores' && req.path !== '/picking-scores' && req.path !== '/display' && req.path !== '/events' &&
                 req.path !== '/sound-config' && !req.path.startsWith('/sound/') && !req.path.startsWith('/audio/') &&
                 !/^\/messages\/\d+\/audio$/.test(req.path) &&
                 !(req.path === '/products' && req.query.live === '1') &&
@@ -151,20 +167,28 @@ router.use('/api', async (req, res, next) => {
     }
 });
 
-router.get('/api/config', (req, res) => {
-    const { enabled, orderingEnabled, welcomeHeadingHe, welcomeHeadingEn,
-        welcomeTitleHe, welcomeTitleEn, welcomeHe, welcomeEn,
-        announcementHe, announcementEn, useCustomColors, primaryColor, backgroundColor } = req.personalSettings;
-    const config = uiConfigStore.getConfig();
-    const { scrollEnabled, scrollSpeed, scrollTextColor, scrollTextColorCustom, scrollTextSizePx,
-        scrollTextWeight, scrollTextSpacing, scrollLocation, scrollDelayMs, scrollOrderMode,
-        scrollEffect, scrollDirection, scrollFadeMs, scrollHoldSec, scrollGapMs, scrollPriorityMode,
-        scrollEventsEnabled, scrollEventEffect, scrollEventSeconds, scrollBorder } = config;
-    const appearance = {
-        theme: typeof config.theme === 'string' && /^[a-z0-9-]+$/.test(config.theme) ? config.theme : 'default',
-        themeOverrides: { [config.theme]: config.themeOverrides?.[config.theme] },
+function personalScroll(config) {
+    return Object.fromEntries(themeScenes.configParts.ticker.map(key => [key, config[key]]));
+}
+
+function personalAppearance(config) {
+    return {
+        theme: typeof config.theme === 'string' && /^[a-z0-9-]+$/.test(config.theme) ? config.theme : 'main',
+        themeOverrides: config.themeOverrides,
+        userTheme: config.userTheme,
+        pubTheme: config.pubTheme,
+        userThemesHidden: config.userThemesHidden,
         backgroundMode: config.backgroundMode,
         touchAnimation: config.touchAnimation,
+        forumLook: config.forumLook,
+        uiElements: config.uiElements,
+        productCards: config.productCards,
+        power: config.power,
+        gaming: config.gaming,
+        nameInvite: Object.fromEntries(['tips', 'frame', 'font', 'fontScale', 'size', 'speed', 'strength', 'motion',
+            'tipSize', 'tipAppear', 'tipTime',
+            'pick', 'pickCount', 'pickText', 'pickLevels', 'pickHearts']
+            .map(key => [key, config.nameInvite?.[key] ?? nameInvite.defaults[key]])),
         backgroundImage: personalBackground(config.backgroundImage, 'current'),
         backgroundImageOpacity: config.backgroundImageOpacity,
         backgroundOverlayColor: config.backgroundOverlayColor,
@@ -172,16 +196,35 @@ router.get('/api/config', (req, res) => {
         backgroundRandomEnabled: config.backgroundRandomEnabled,
         backgroundRandomIntervalMin: config.backgroundRandomIntervalMin,
         backgroundRandomPool: Array.isArray(config.backgroundRandomPool)
-        ? config.backgroundRandomPool.map((image, index) => personalBackground(image, `pool-${index}`)).filter(Boolean) : []
+            ? config.backgroundRandomPool.map((image, index) => personalBackground(image, `pool-${index}`)).filter(Boolean) : [],
+        ...personalScroll(config)
     };
+}
+
+router.get('/api/config', (req, res) => {
+    const { enabled, orderingEnabled, welcomeHeadingHe, welcomeHeadingEn,
+        welcomeTitleHe, welcomeTitleEn, welcomeHe, welcomeEn,
+        announcementHe, announcementEn, useCustomColors, primaryColor, backgroundColor } = req.personalSettings;
+    const config = themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle);
+    const ui = localizationService.getMessages(req.query.lang === 'en' ? 'en' : 'he').ui[0];
+    const client = localizationService.getMessages(req.query.lang === 'en' ? 'en' : 'he').client[0];
     return res.json({ enabled, orderingEnabled, welcomeHeadingHe, welcomeHeadingEn,
             welcomeTitleHe, welcomeTitleEn, welcomeHe, welcomeEn,
         announcementHe, announcementEn, useCustomColors, primaryColor, backgroundColor,
-        appearance,
-        scroll: { scrollEnabled, scrollSpeed, scrollTextColor, scrollTextColorCustom, scrollTextSizePx,
-            scrollTextWeight, scrollTextSpacing, scrollLocation, scrollDelayMs, scrollOrderMode,
-            scrollEffect, scrollDirection, scrollFadeMs, scrollHoldSec, scrollGapMs, scrollPriorityMode,
-            scrollEventsEnabled, scrollEventEffect, scrollEventSeconds, scrollBorder } });
+        appearance: personalAppearance(config),
+        client: Object.fromEntries(['orderResponse1', 'orderResponse2', 'orderResponse3', 'orderResponse4',
+            'orderResponse5', 'orderDeleteResponse1', 'orderDeleteResponse2', 'orderDeleteResponse3',
+            'orderDeleteResponse4', 'orderDeleteResponse5', 'orderDeleteNone', 'orderDeletePaid'].map(key => [key, client[key]])),
+        ui: Object.fromEntries(['headerText', 'userPageLable', 'sideMenuStyle', 'sideMenuOpenAbout',
+            'orderConfirmTitle', 'orderConfirmHello', 'orderConfirmHelloSign', 'orderConfirmPleaseAprove',
+            'orderConfirmCurrency', 'orderConfirmPrice', 'orderConfirmTotalSum', 'orderConfirmToName',
+            'orderConfirmToAccount', 'orderConfirmButtonYes', 'orderConfirmButtonNo',
+            'deleteorderConfirmTitle', 'deleteorderConfirmButtonBack', 'deleteorderConfirmButtonNo', 'deleteorderConfirmButtonYes',
+            'deleteorderPaidDate', 'deleteorderConfirmDate', 'deleteorderConfirmInfo', 'deleteorderConfirmSum',
+            'deleteorderConfirmAccount', 'deleteorderConfirmClient',
+            'sideMenuFullScreen', 'muteDisplayMessages', 'showDisplayMessages', 'messageMuteLoadError',
+            'messageMuteSaveError', 'stylePub', 'styleTitle', 'styleHint', 'close', 'themeNames'].map(key => [key, ui[key]])),
+        scroll: personalScroll(config) });
 });
 
 router.get('/api/about', (req, res) => {
@@ -189,7 +232,8 @@ router.get('/api/about', (req, res) => {
     const ui = localizationService.getMessages(lang).ui[0];
     return res.json({ title: `${ui.appName} - ${ui.appVersion}`,
         lines: [ui.aboutLine1, ui.aboutLine2, ui.aboutLine3, ui.aboutLine4, ui.aboutLine5, ui.aboutLine6, ui.aboutLine7],
-        link: ui.aboutLink1, linkText: ui.aboutLink1Text });
+        link: ui.aboutLink1, linkText: ui.aboutLink1Text,
+        html: require('../module/html/main/about').buildHtml(ui) });
 });
 
 function invitationHash(token) {
@@ -389,13 +433,48 @@ router.post('/api/messages/:id/dismiss', async (req, res, next) => {
     } catch (error) { return next(error); }
 });
 
+router.get('/api/game-scores', async (req, res, next) => {
+    try {
+        const config = themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle);
+        const look = userWindowConfig.resolve(config.userWindow);
+        const scores = look.showGameScores ? await db.dbGetGameScores(req.personalClient.id) : [];
+        const ui = localizationService.getMessages(req.query.lang === 'en' ? 'en' : 'he').ui[0];
+        return res.json({ html: userGameScores.buildHtml(ui, scores, look) });
+    } catch (error) { return next(error); }
+});
+
+router.get('/api/picking-scores', async (req, res, next) => {
+    try {
+        return res.json((await db.dbGetGameScores(req.personalClient.id)).filter(score => score.game === 'picking'));
+    } catch (error) { return next(error); }
+});
+
+router.post('/api/game-score', async (req, res, next) => {
+    if (Number(req.body?.customerId) !== req.personalClient.id) return res.status(409).json({ error: 'customer_changed' });
+    if (req.body?.game !== 'picking') return res.status(400).json({ error: 'invalid_game' });
+    try {
+        const config = themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle);
+        const result = await gameScoring.record(db, config, req.personalClient.id, 'picking', req.body.round);
+        req.auditOutcome = result.status === 200 ? 'succeeded' : 'failed';
+        return res.status(result.status).json(result.body);
+    } catch (error) { return next(error); }
+});
+
 router.get('/api/account', async (req, res, next) => {
     try {
         const [details, orders] = await Promise.all([
             db.dbGetClientDetailsById(req.personalClient.id), db.dbGetClientInfoById(req.personalClient.id)
         ]);
         if (!details.length) return res.status(401).json({ error: 'customer_not_found' });
-        return res.json({ account: details[0].account, orders: orders.map(order => ({
+        const ui = localizationService.getMessages(req.query.lang === 'en' ? 'en' : 'he').ui[0];
+        const config = themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle);
+        const { id, name, nick, balance } = req.personalClient;
+        return res.json({ account: details[0].account, client: { id, name, nick, balance },
+            windowSettings: userWindowConfig.resolve(config.userWindow),
+            labels: Object.fromEntries(['userPageName', 'userPageAccount', 'userPageId', 'userPageTableId',
+                'userPageTableDetails', 'userPageTableSum', 'userPageTableSign', 'userPageTableDate',
+                'userPageOrderSignYes', 'userPageOrderSignNo'].map(key => [key, ui[key]])),
+            orders: orders.map(order => ({
             id: Number(order.orderid), sign: Number(order.sign), sum: Number(order.sum),
             info: order.info, time: order.formatted_date
         })) });
@@ -420,7 +499,7 @@ router.post('/api/delete-last-order', async (req, res, next) => {
     const orderId = req.body && req.body.orderId;
     if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'invalid_order' });
     try {
-        await db.dbDeletePersonalLastOrder(req.personalClient.id, orderId,
+        const deleted = await db.dbDeletePersonalLastOrder(req.personalClient.id, orderId,
             req.session.personalGlobalVersion || 0, req.session.personalUserVersion || 0);
         try {
             await require('../module/hardware/interactions').triggerEvent('order_delete',
@@ -428,7 +507,7 @@ router.post('/api/delete-last-order', async (req, res, next) => {
         } catch (error) {
             console.error('Unable to trigger order deletion interactions');
         }
-        return res.json({ ok: true });
+        return res.json({ ok: true, ...deleted });
     } catch (error) {
         if (error.code === 'ORDER_CHANGED') return res.status(409).json({ error: 'order_changed' });
         if (error.code === 'INVALID_BALANCE') return res.status(409).json({ error: 'invalid_balance' });

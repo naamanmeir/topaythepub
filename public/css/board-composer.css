@@ -103,9 +103,77 @@
     justify-content: space-between;
 }
 
-.messageBoardWindow #imageAddButton,
-.messageBoardWindow #imageRemoveButton {
+.messageBoardWindow #imageAddButton {
     color: #fff;
+}
+
+.boardAttach {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0.5rem 0.35rem;
+    padding: 6px;
+    border: 2px dashed var(--forum-line, #78909c);
+    border-radius: 14px;
+    background: var(--forum-field, #1e4457);
+    color: var(--forum-text, #fff);
+    animation: boardAttachIn 0.2s ease-out;
+}
+
+.boardAttach[hidden] {
+    display: none;
+}
+
+@keyframes boardAttachIn {
+    from { opacity: 0; translate: 0 8px; }
+}
+
+.boardAttach .postImgPreview {
+    width: 72px;
+    height: 72px;
+    max-width: none;
+    max-height: none;
+    border-radius: 10px;
+    object-fit: cover;
+}
+
+.boardAttachSize {
+    flex: 1 1 auto;
+    font-size: 0.8rem;
+    opacity: 0.75;
+    text-align: start;
+}
+
+.boardAttach button,
+.boardAttach #imageRemoveButton {
+    flex: 0 0 auto;
+    min-width: 34px;
+    min-height: 34px;
+    margin: 0;
+    padding: 2px 12px;
+    border: 1px solid rgb(127 127 100 / 40%);
+    border-radius: 999px;
+    background: rgb(127 127 100 / 14%);
+    color: inherit;
+    font: 600 0.85rem/1.2 var(--main-font, sans-serif);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.boardAttach [hidden] {
+    display: none;
+}
+
+.boardAttach :disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .boardAttach {
+        animation: none;
+    }
 }
 
 .messageBoardWindow .mboardButton {
@@ -164,41 +232,171 @@
     cursor: wait;
 }
 
+/* Dragging on the forum must not pull the browser into a refresh, least of all from its top. */
+html:has(.messageBoardWindow) {
+    overscroll-behavior-y: none;
+}
+
+.messageBoardWindow :is(.mBoardHeader, .mBoardHeader *, .closeButton) {
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/* The writing card: attached picture, text field and the two buttons */
+.messageBoardWindow .boardComposer {
+    flex: 0 0 auto;
+    margin: 0 0.5rem 0.6rem;
+    padding: 0.55rem;
+    border: 1px solid var(--forum-line, #78909c);
+    border-radius: 1.5rem;
+    background: color-mix(in srgb, var(--forum-field, #1e4457) 55%, transparent);
+    box-shadow: 0 -2px 14px rgb(40 30 10 / 14%), inset 0 1px 0 rgb(255 255 255 / 35%);
+}
+
+.messageBoardWindow .boardComposer :is(.boardAttach, .postInputDiv) {
+    margin: 0;
+}
+
+.messageBoardWindow .boardComposer .boardAttach {
+    margin-bottom: 0.5rem;
+}
+
+.messageBoardWindow .boardComposer textarea.postInput {
+    min-height: 54px;
+    margin-bottom: 4px;
+    padding: 0.8rem 1.2rem;
+    border: 2px solid var(--forum-main, #2e7d4f);
+    border-radius: 1.6rem;
+    box-shadow: 0 3px 0 var(--forum-main, #2e7d4f);
+    transition: box-shadow 0.2s;
+}
+
+.messageBoardWindow .boardComposer textarea.postInput:focus {
+    outline: none;
+    box-shadow: 0 3px 0 var(--forum-main, #2e7d4f),
+        0 0 0 4px color-mix(in srgb, var(--forum-main, #2e7d4f) 30%, transparent);
+}
+
+.messageBoardWindow .boardComposer .progressBarDiv {
+    margin-block: 0.2rem 0;
+}
+
+.messageBoardWindow .boardComposer .postInputTypes {
+    display: flex;
+    margin: 0.3rem 0 0;
+    padding: 0;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.messageBoardWindow .boardComposer .uploadImg {
+    flex: 0 0 auto;
+}
+
+.messageBoardWindow .boardComposer :is(#imageAddButton, #mboardSend) {
+    height: 48px;
+    margin: 0;
+    border-radius: 999px;
+    color: #fff;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+    transition: transform 0.1s, filter 0.15s;
+}
+
+.messageBoardWindow .boardComposer :is(#imageAddButton, #mboardSend):active {
+    transform: scale(0.96);
+    filter: brightness(0.92);
+}
+
+.messageBoardWindow .boardComposer #imageAddButton {
+    padding-inline: 2.9rem 1.1rem;
+    border: 2px solid rgb(255 255 255 / 45%);
+    background: var(--forum-second, #066582) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h4l2-3h6l2 3h4v11H3z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E") right 0.9rem center / 1.45rem no-repeat;
+}
+
+.messageBoardWindow .boardComposer :is(#mboardSend, .mboardButtonError) {
+    flex: 1 1 auto;
+}
+
+.messageBoardWindow .boardComposer #mboardSend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 2px solid rgb(255 255 255 / 45%);
+    background: linear-gradient(rgb(255 255 255 / 24%), rgb(0 0 0 / 12%)), var(--forum-main, #2e7d4f);
+    box-shadow: 0 4px 10px rgb(40 30 10 / 28%);
+    font-size: 1.2rem;
+}
+
+/* A paper plane, flying the way Hebrew reads */
+.messageBoardWindow .boardComposer #mboardSend::after {
+    content: "";
+    width: 1.3rem;
+    height: 1.3rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M22 12 3 3l3 9-3 9zM6 11h8v2H6z' fill-rule='evenodd'/%3E%3C/svg%3E") center / contain no-repeat;
+    scale: -1 1;
+}
+
+.messageBoardWindow.boardKeyboardOpen .boardComposer {
+    margin-bottom: 0.25rem;
+    padding: 0.35rem;
+}
+
+/* Info and text size, on the far side of the header from the title */
 .boardFontControls {
-    position: relative;
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: 6px;
     direction: ltr;
-    margin: 0 0.5rem 0.4rem;
-    color: var(--text03);
+    margin-inline-start: auto;
     font-size: 0.8rem;
+    font-weight: 400;
 }
 
-.boardFontControls select {
-    min-height: 36px;
-    max-width: 5.25rem;
-    padding: 0.2rem 0.3rem;
-    border: 1px solid #78909c;
-    border-radius: 0.5rem;
-    background: #243b49;
-    color: #fff;
-    font: 0.85rem var(--main-font, sans-serif);
+.boardSizeControl {
+    display: flex;
+    direction: rtl;
+    align-items: stretch;
+    height: 40px;
+    box-sizing: border-box;
+    padding: 2px;
+    gap: 2px;
+    border: 2px solid var(--forum-line, var(--text04, #f5a623));
+    border-radius: 999px;
+    background: var(--forum-field, var(--bg01, #fff));
+}
+
+.boardSizeControl button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--forum-text, var(--text01, #222));
+    font: 700 12px/1 var(--main-font, sans-serif);
     cursor: pointer;
     touch-action: manipulation;
 }
 
-@media (pointer: coarse) {
-    .boardFontControls select {
-        font-size: 16px;
-    }
+.boardSizeControl button[data-size="medium"] {
+    font-size: 17px;
 }
 
-.boardImageToolbar button,
-.boardImageToolbar a,
+.boardSizeControl button[data-size="large"] {
+    font-size: 23px;
+}
+
+.boardSizeControl button[aria-pressed="true"] {
+    background: var(--forum-main, #2f6b3f);
+    color: #fff;
+}
+
 .boardSharePanel button,
 .cmenuShare {
     display: inline-flex;
@@ -217,10 +415,10 @@
     touch-action: manipulation;
 }
 
-.boardFontControls select:focus-visible,
+.boardSizeControl button:focus-visible,
 .mBoardHelpButton:focus-visible,
 .mBoardHelpPanel button:focus-visible,
-.boardImageToolbar :focus-visible,
+.boardImageDialog :focus-visible,
 .boardSharePanel :focus-visible,
 .cmenuShare:focus-visible,
 .postDisplayImg:focus-visible {
@@ -276,6 +474,45 @@
     font-size: max(16px, var(--board-text-size));
 }
 
+.messageBoardWindow .boardNewPosts {
+    position: relative;
+    z-index: 3;
+    flex: 0 0 auto;
+    align-self: center;
+    height: 44px;
+    margin: -52px 0 8px;
+    padding: 0 18px;
+    border: 2px solid var(--forum-field, #fff);
+    border-radius: 999px;
+    background: var(--forum-main, #56763f);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 35%);
+    cursor: pointer;
+}
+
+.messageBoardWindow .boardNewPosts[hidden] {
+    display: none;
+}
+
+.messageBoardWindow .boardNewLine {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 6px 4px;
+    color: var(--forum-second, var(--text04, #96612f));
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.messageBoardWindow .boardNewLine::before,
+.messageBoardWindow .boardNewLine::after {
+    content: "";
+    flex: 1;
+    border-top: 2px dashed currentColor;
+}
+
 .posts .postDisplayImg {
     display: block;
     border: 0;
@@ -284,20 +521,36 @@
 }
 
 .boardImageDialog {
-    width: min(94vw, 1100px);
-    height: min(90dvh, 900px);
-    max-width: none;
-    max-height: none;
+    width: min(100%, 1100px);
+    height: 100dvh;
+    max-width: 100%;
+    max-height: 100dvh;
     box-sizing: border-box;
     padding: 0;
-    border: 1px solid #78909c;
-    border-radius: 1rem;
-    background: #14242d;
+    border: 0;
+    background: #17150f;
     color: #fff;
+    overflow: hidden;
+}
+
+.boardImageDialog[open] {
+    animation: boardViewerIn 0.22s ease-out;
+}
+
+@keyframes boardViewerIn {
+    from { opacity: 0; scale: 0.94; }
 }
 
 .boardImageDialog::backdrop {
-    background: rgba(0, 0, 0, 0.8);
+    background: rgb(20 15 6 / 80%);
+}
+
+@media (min-width: 700px) {
+    .boardImageDialog {
+        height: 92dvh;
+        border: 2px solid var(--forum-line, #93a56b);
+        border-radius: 24px;
+    }
 }
 
 .boardImagePanel {
@@ -305,54 +558,205 @@
     flex-direction: column;
     height: 100%;
     box-sizing: border-box;
-    padding: 0.6rem;
-    gap: 0.5rem;
+}
+
+.boardImageStage {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.boardImageViewport {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    direction: ltr;
+    background: radial-gradient(circle at 50% 40%, #3a3527, #17150f 75%);
+}
+
+.boardImageViewport img {
+    display: block;
+    flex: 0 0 auto;
+    max-width: none;
+    height: auto;
+    margin: auto;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
+
+.boardImageViewport[data-zoomed="false"] {
+    touch-action: none;
+}
+
+.boardImageViewport[data-zoomed="false"] img {
+    touch-action: none;
+}
+
+.boardImageViewport[data-loading="true"] img {
+    visibility: hidden;
+}
+
+.boardImageViewport[data-loading="true"]::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 22px);
+    left: calc(50% - 22px);
+    width: 36px;
+    height: 36px;
+    border: 4px solid rgb(255 255 255 / 20%);
+    border-top-color: #f0b45a;
+    border-radius: 50%;
+    animation: boardViewerSpin 0.8s linear infinite;
+}
+
+@keyframes boardViewerSpin {
+    to { rotate: 1turn; }
+}
+
+.boardImageDialog button,
+.boardImageToolbar a {
+    font-family: var(--main-font, sans-serif);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.boardImageStage > [data-image-action="close"] {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top));
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 30%);
+    border-radius: 50%;
+    background: rgb(20 18 12 / 65%);
+    color: #fff;
+    font-size: 0.9rem;
+    line-height: 1;
+    backdrop-filter: blur(6px);
+}
+
+.boardImageZoom {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    gap: 2px;
+    direction: ltr;
+    padding: 2px;
+    border: 1px solid rgb(255 255 255 / 22%);
+    border-radius: 999px;
+    background: rgb(20 18 12 / 65%);
+    backdrop-filter: blur(6px);
+}
+
+.boardImageZoom button {
+    width: 36px;
+    height: 28px;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.boardImageZoom button:active {
+    background: rgb(255 255 255 / 18%);
+}
+
+.boardImageZoom button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.boardImageStatus {
+    position: absolute;
+    bottom: 48px;
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: 85%;
+    box-sizing: border-box;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: #3f5c34;
+    color: #fff;
+    text-align: center;
+    font-size: 0.95rem;
+    pointer-events: none;
 }
 
 .boardImageToolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: var(--forum-field, #fffdf7);
 }
 
-.boardImageToolbar :disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-
-.boardImageViewport {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
+.boardImageToolbar > * {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: auto;
+    min-height: 32px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 2px 12px;
+    border: 1px solid rgb(127 127 100 / 40%);
+    border-radius: 10px;
+    background: rgb(127 127 100 / 12%);
+    color: var(--forum-text, #2f2a20);
+    font-size: 0.85rem;
+    font-weight: 600;
     text-align: center;
-    background: #0b151a;
-    border-radius: 0.5rem;
+    text-decoration: none;
 }
 
-.boardImageViewport img {
-    display: block;
-    max-width: none;
-    height: auto;
-    margin: auto;
-    user-select: none;
+.boardImageToolbar > :active {
+    scale: 0.96;
 }
 
-.boardImageStatus {
-    color: #fff;
-    text-align: center;
-    font-size: 0.9rem;
+.boardSharePanel {
+    padding: 10px 14px;
+    background: #2b271c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .boardImageDialog[open] {
+        animation: none;
+    }
 }
 
 .mBoardHelpButton {
-    min-width: 40px;
-    min-height: 40px;
-    border: 1px solid #78909c;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    border: 2px solid #fff;
     border-radius: 50%;
-    background: #243b49;
+    background: #1769aa;
     color: #fff;
-    font-size: 1rem;
-    font-weight: 700;
+    box-shadow: 0 0 0 2px #1769aa, 0 3px 6px rgb(0 0 0 / 25%);
+    font: italic 700 22px/1 Georgia, "Times New Roman", serif;
     cursor: pointer;
     touch-action: manipulation;
 }
@@ -360,8 +764,11 @@
 .mBoardHelpPanel {
     position: absolute;
     top: calc(100% + 0.25rem);
-    left: 0;
+    left: 6px;
     z-index: 5;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.4;
     box-sizing: border-box;
     width: min(320px, calc(100vw - 2rem));
     max-height: min(60vh, 24rem);
@@ -443,8 +850,7 @@
 }
 
 .messageBoardWindow .closeButton,
-.messageBoardWindow .mBoardHelpClose,
-.boardImageToolbar [data-image-action="close"] {
+.messageBoardWindow .mBoardHelpClose {
     min-width: 44px;
     min-height: 44px;
     box-sizing: border-box;
@@ -474,8 +880,7 @@
 }
 
 .messageBoardWindow .closeButton:hover,
-.messageBoardWindow .mBoardHelpClose:hover,
-.boardImageToolbar [data-image-action="close"]:hover {
+.messageBoardWindow .mBoardHelpClose:hover {
     background: #e53935;
 }
 
@@ -490,12 +895,15 @@
 }
 
 .messageBoardWindow .mBoardHeader {
+    position: relative;
+    z-index: 2;
     display: flex;
+    direction: rtl;
     align-items: center;
-    justify-content: center;
-    gap: 10px;
+    justify-content: flex-start;
+    gap: 6px;
     min-height: 66px;
-    padding: 10px 60px;
+    padding: 10px 8px 10px 58px;
     border: 0;
     border-radius: 13px 13px 0 0;
     background: linear-gradient(135deg,
@@ -508,17 +916,25 @@
     overflow-wrap: anywhere;
 }
 
+/* A leaf-shaped badge with a sprout; other forum decorations put their own emoji in it. */
 .messageBoardWindow .mBoardHeader::before {
-    content: "💬";
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M16 29C15 23 15 19 16 15' fill='none' stroke='%235b4223' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M16 18C7 20 2 14 2 7C10 6 16 10 16 18Z' fill='%233f8f45'/%3E%3Cpath d='M16 15C15 7 21 2 30 2C30 11 25 17 16 15Z' fill='%2379bd3f'/%3E%3Cpath d='M16 18L7 11M16 15L24 8' fill='none' stroke='%23e9f7d0' stroke-width='1.2' stroke-linecap='round'/%3E%3Cpath d='M8 29Q16 26 24 29' fill='none' stroke='%235b4223' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
     display: grid;
     flex: 0 0 auto;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+    border-radius: 50% 6px;
     background: var(--bg01, #fff);
     box-shadow: 0 0 0 2px var(--text04, #f5a623), 0 3px 8px rgb(0 0 0 / 20%);
     font-size: 1.25rem;
+    line-height: 1;
+}
+
+.messageBoardWindow .mBoardTitle {
+    overflow-wrap: break-word;
+    font-size: clamp(1rem, 4.6vw, 1.4rem);
+    text-align: start;
 }
 
 .messageBoardWindow .closeButton.right {
@@ -526,12 +942,304 @@
 }
 
 .messageBoardWindow .closeButton.left {
-    top: 11px;
+    z-index: 3;
+    top: 13px;
     left: 10px;
     justify-content: center;
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
     padding: 0;
     border-radius: 50%;
     font-size: 1.2rem;
+}
+
+/* Long-press actions on a forum message */
+.messageBoardWindow .postDisplay {
+    transition: scale 0.15s ease-out, filter 0.15s ease-out;
+}
+
+.messageBoardWindow .postDisplay.postPressing {
+    scale: 0.96;
+    filter: brightness(1.07);
+    transition: scale 0.45s ease-out, filter 0.45s ease-out;
+}
+
+.boardActionSheet {
+    width: min(100%, 480px);
+    max-width: 100%;
+    max-height: 88dvh;
+    box-sizing: border-box;
+    margin: auto auto 0;
+    padding: 0;
+    border: 2px solid var(--forum-line, #93a56b);
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+    background: var(--forum-field, #fffdf7);
+    color: var(--forum-text, #2f2a20);
+    box-shadow: 0 -10px 34px rgb(0 0 0 / 30%);
+    font-family: var(--main-font, sans-serif);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.boardActionSheet[open] {
+    animation: boardSheetIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.boardActionSheet::backdrop {
+    background: rgb(30 22 10 / 45%);
+}
+
+@keyframes boardSheetIn {
+    from { translate: 0 100%; }
+}
+
+.boardActionPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 14px calc(14px + env(safe-area-inset-bottom));
+}
+
+.boardActionGrip {
+    display: flex;
+    justify-content: center;
+    padding: 12px 0 6px;
+    touch-action: none;
+}
+
+.boardActionGrip::before {
+    content: "";
+    width: 46px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--forum-line, #93a56b);
+}
+
+.boardActionSheet p.boardActionQuote {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin: 0;
+    padding: 8px 12px;
+    border-inline-start: 4px solid var(--forum-line, #93a56b);
+    border-radius: 8px;
+    background: rgb(127 127 100 / 14%);
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-align: start;
+    touch-action: none;
+}
+
+.boardActionSheet img.boardActionQuote {
+    align-self: center;
+    max-width: 60%;
+    max-height: 22dvh;
+    border-radius: 12px;
+    touch-action: none;
+}
+
+.boardActionList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.boardActionSheet .boardActionList button,
+.boardActionSheet .boardActionCancel {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    min-height: 54px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 18px;
+    border: 1px solid rgb(127 127 100 / 35%);
+    border-radius: 16px;
+    background: rgb(127 127 100 / 10%);
+    color: inherit;
+    font: 600 1.1rem/1.3 var(--main-font, sans-serif);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.boardActionSheet .boardActionList button:active,
+.boardActionSheet .boardActionCancel:active {
+    scale: 0.97;
+    background: rgb(127 127 100 / 24%);
+}
+
+.boardActionIcon,
+.boardActionList .cmenuShare::before {
+    flex: 0 0 1.6em;
+    text-align: center;
+}
+
+.boardActionList .cmenuShare::before {
+    content: "🔗";
+}
+
+.boardActionSheet .boardActionList .boardAction.is-danger {
+    color: #b3401f;
+}
+
+.boardActionSheet .boardActionList .boardAction.is-armed {
+    border-color: #b3401f;
+    background: #c4562f;
+    color: #fff;
+}
+
+.boardActionSheet .boardActionCancel {
+    justify-content: center;
+    background: transparent;
+}
+
+.boardActionSheet button:focus-visible {
+    outline: 3px solid #e08a2e;
+    outline-offset: 1px;
+}
+
+.boardCopyField {
+    position: fixed;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.boardToast {
+    position: absolute;
+    bottom: 22%;
+    left: 50%;
+    translate: -50% 0;
+    z-index: 200;
+    width: max-content;
+    max-width: 85%;
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: #3f5c34;
+    color: #fff;
+    font: 600 1rem/1.3 var(--main-font, sans-serif);
+    text-align: center;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 35%);
+    pointer-events: none;
+    animation: boardToastIn 0.25s ease-out;
+}
+
+.boardToast.is-error {
+    background: #9c3a20;
+}
+
+@keyframes boardToastIn {
+    from { opacity: 0; translate: -50% 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .messageBoardWindow .postDisplay.postPressing {
+        scale: 1;
+    }
+
+    .boardActionSheet[open],
+    .boardToast {
+        animation: none;
+    }
+}
+
+/* Icons-only header: the title stays for screen readers. */
+.messageBoardWindow {
+    --head-icon: clamp(40px, 12.5vw, 54px);
+}
+
+.messageBoardWindow .mBoardTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.messageBoardWindow .mBoardHeader {
+    min-height: calc(var(--head-icon) + 20px);
+    padding: 10px 8px 10px calc(var(--head-icon) + 18px);
+}
+
+.messageBoardWindow .mBoardHeader::before {
+    width: var(--head-icon);
+    height: var(--head-icon);
+    font-size: calc(var(--head-icon) * 0.55);
+    scale: 1;
+}
+
+.messageBoardWindow .boardFontControls {
+    flex: 1 1 auto;
+    justify-content: space-evenly;
+    margin: 0;
+    gap: 4px;
+}
+
+.messageBoardWindow :is(.mBoardHelpButton, .boardBloomButton) {
+    width: var(--head-icon);
+    height: var(--head-icon);
+    font-size: calc(var(--head-icon) * 0.55);
+}
+
+.boardBloomButton {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    border: 2px solid var(--forum-line, var(--text04, #f5a623));
+    border-radius: 50%;
+    background: var(--forum-field, var(--bg01, #fff));
+    box-shadow: 0 3px 8px rgb(0 0 0 / 20%);
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.boardBloomButton:active {
+    scale: 0.9;
+}
+
+.boardBloomButton:focus-visible {
+    outline: 2px solid #90caf9;
+    outline-offset: 2px;
+}
+
+.messageBoardWindow .boardSizeControl {
+    height: var(--head-icon);
+}
+
+.messageBoardWindow .boardSizeControl button {
+    width: calc(var(--head-icon) * 0.68);
+}
+
+.messageBoardWindow .closeButton.left {
+    top: 10px;
+    width: var(--head-icon);
+    height: var(--head-icon);
+    min-width: var(--head-icon);
+    min-height: var(--head-icon);
+    font-size: calc(var(--head-icon) * 0.45);
+}
+
+.boardBloom {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    overflow: hidden;
+    pointer-events: none;
+    font-size: 1.8rem;
+}
+
+.boardBloom span {
+    position: absolute;
+    top: 0;
 }

@@ -1,6 +1,11 @@
 function applyUiConfig(config) {
     window.latestUiConfig = config || {};
+    window.powerSaver?.configure(config?.power);
     applyThemeSettings(config);
+    window.forumLook?.apply(document.body, config.forumLook);
+    window.uiElements?.apply(document.body, config?.uiElements);
+    window.productCards?.apply(document.body, config?.productCards);
+    window.nameInvite?.apply(document.body, config?.nameInvite);
     const keepCurrentBackground = Boolean(
         config && config.backgroundRandomEnabled && !config.backgroundImage && window.currentBackgroundImage
     );
@@ -20,6 +25,8 @@ function applyUiConfig(config) {
         scrollFadeMs: config.scrollFadeMs,
         scrollHoldSec: config.scrollHoldSec,
         scrollGapMs: config.scrollGapMs,
+        scrollLongPxPerSec: config.scrollLongPxPerSec,
+        scrollLongStartSec: config.scrollLongStartSec,
         scrollPriorityMode: config.scrollPriorityMode,
         scrollEventsEnabled: config.scrollEventsEnabled,
         scrollEventEffect: config.scrollEventEffect,
@@ -47,13 +54,11 @@ function applyUiConfig(config) {
 }
 
 function applyThemeSettings(config) {
-    const name = config.theme || 'default';
-    const preset = window.shopThemes.presets[name];
+    const name = themeName(config.theme);
     const saved = config.themeOverrides && config.themeOverrides[name];
-    const values = window.shopThemes.validEdit(saved) ? saved :
-        (preset && preset.font ? window.shopThemes.defaults(name) : null);
+    const values = window.shopThemes.validEdit(saved) ? saved : window.shopThemes.defaults(name);
     const style = document.body.style;
-    document.body.dataset.shopMotion = values?.motion || 'normal';
+    document.body.dataset.shopMotion = values.motion || 'normal';
     const properties = {
         '--bg01': 'background', '--bg02': 'surface', '--bg03': 'surface',
         '--text01': 'text', '--text02': 'text', '--text03': 'text',
@@ -63,24 +68,16 @@ function applyThemeSettings(config) {
         '--buttonBgYes': 'positive', '--buttonBgNo': 'negative',
         '--listItemOdd': 'surface', '--listItemEven': 'surface', '--listItemSelected': 'border'
     };
-    Object.entries(properties).forEach(([property, key]) => {
-        if (values) style.setProperty(property, values[key]);
-        else style.removeProperty(property);
-    });
-    if (values) {
-        style.setProperty('--shop-background', values.background);
-        style.setProperty('--shop-font-scale', values.fontScale);
-        style.setProperty('--shop-radius', values.radius + 'px');
-        style.setProperty('--shop-gap', values.gap + 'px');
-        style.setProperty('--shop-positive-text', values.positiveText);
-        style.setProperty('--shop-negative-text', values.negativeText);
-        if (window.shopThemes.fonts[values.font]) style.setProperty('--main-font', window.shopThemes.fonts[values.font]);
-        else style.removeProperty('--main-font');
-    } else {
-        ['--shop-background', '--shop-font-scale', '--shop-radius', '--shop-gap', '--shop-positive-text', '--shop-negative-text', '--main-font']
-            .forEach(property => style.removeProperty(property));
-    }
-    const layout = values?.layout || window.shopThemes.layoutDefaults();
+    Object.entries(properties).forEach(([property, key]) => style.setProperty(property, values[key]));
+    style.setProperty('--shop-background', values.background);
+    style.setProperty('--shop-font-scale', values.fontScale);
+    style.setProperty('--shop-radius', values.radius + 'px');
+    style.setProperty('--shop-gap', values.gap + 'px');
+    style.setProperty('--shop-positive-text', values.positiveText);
+    style.setProperty('--shop-negative-text', values.negativeText);
+    if (window.shopThemes.fonts[values.font]) style.setProperty('--main-font', window.shopThemes.fonts[values.font]);
+    else style.removeProperty('--main-font');
+    const layout = values.layout || window.shopThemes.layoutDefaults();
     const numberProperties = {
         searchHeight: '--shop-search-height', searchTextSize: '--shop-search-size',
         itemHeight: '--shop-item-height', imageHeight: '--shop-image-height',
@@ -254,22 +251,12 @@ function fadeToBackgroundImage(path) {
     }, 700);
 }
 
+function themeName(theme) {
+    return window.shopThemes.presets[theme] ? theme : 'main';
+}
+
 function applyTheme(theme) {
-    const themeLink = document.getElementById("themeStylesheet");
-    if (!themeLink) {
-        return;
-    }
-    if (!theme || theme === 'default') {
-        themeLink.setAttribute('href', '');
-        document.body.dataset.theme = '';
-        return;
-    }
-    const base = themeLink.dataset.themeBase || './css/themes/';
-    const customPreset = window.shopThemes.presets[theme] && window.shopThemes.presets[theme].font;
-    document.body.dataset.theme = theme;
-    // Reloading the same stylesheet would flash the page unstyled.
-    if (!customPreset && (themeLink.getAttribute?.('href') || '').startsWith(`${base}${theme}.css`)) return;
-    themeLink.setAttribute('href', customPreset ? '' : `${base}${theme}.css?version=${new Date().getTime()}`);
+    document.body.dataset.theme = themeName(theme);
 }
 
 function applyBackgroundMode(mode) {

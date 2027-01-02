@@ -3,16 +3,15 @@
     const root = document.getElementById('themeGallery');
     const select = document.getElementById('themeSelect');
     if (!root || !select) return;
-    const partLabels = { background: 'רקע', ticker: 'הודעות רצות', loader: 'מסך טעינה', sounds: 'צלילים' };
+    const partLabels = { background: 'רקע', header: 'אנימציית כותרת', forum: 'מראה הפורום', ticker: 'הודעות רצות', loader: 'מסך טעינה',
+        invite: 'אנימציית שם המשתמש', cards: 'כרטיסי מוצרים', userWindow: 'חלון המשתמש', coach: 'הדרכה למשתמש', elements: 'סמלים ועיצוב',
+        sounds: 'צלילים' };
     const status = document.getElementById('themeGalleryStatus');
-    const filters = document.getElementById('themeFilters');
     const themes = Array.from(select.options, option => ({
-        name: option.value, label: option.textContent.trim(),
-        group: option.parentElement.tagName === 'OPTGROUP' ? option.parentElement.label : ''
+        name: option.value, label: option.textContent.trim()
     }));
     const open = new Set();
     let config = {};
-    let filter = '';
     let busy = false;
 
     function element(tag, className, text) {
@@ -91,11 +90,11 @@
     }
 
     function mayDiscard() {
-        return !hasUnsavedEdit() || window.confirm('יש שינויים שלא נשמרו בעורך. להמשיך ולבטל אותם?');
+        return !hasUnsavedEdit() || window.uiConfirm('יש שינויים שלא נשמרו בעורך. להמשיך ולבטל אותם?');
     }
 
     async function activate(theme) {
-        if (!mayDiscard()) return;
+        if (!await mayDiscard()) return;
         if (await post('/manage/ui-config', { theme: theme.name }, `"${theme.label}" פעילה עכשיו.`)) reloadForms();
     }
 
@@ -112,7 +111,16 @@
         const details = element('details', 'themeCardOptions');
         details.open = open.has(theme.name);
         details.addEventListener('toggle', () => open[details.open ? 'add' : 'delete'](theme.name));
-        details.append(element('summary', '', 'אפשרויות'), element('p', 'hintText', 'הפעלת הערכה תחיל גם:'));
+        const hidden = config.userThemesHidden || [];
+        const offer = element('label', 'themeCardPart');
+        const offered = element('input');
+        offered.type = 'checkbox';
+        offered.checked = !hidden.includes(theme.name);
+        offered.addEventListener('change', () => post('/manage/ui-config', {
+            userThemesHidden: offered.checked ? hidden.filter(name => name !== theme.name) : [...hidden, theme.name]
+        }, offered.checked ? `משתמשים יכולים לבחור את "${theme.label}".` : `"${theme.label}" הוסתרה ממשתמשים.`));
+        offer.append(offered, element('span', '', 'משתמשים יכולים לבחור'));
+        details.append(element('summary', '', 'אפשרויות'), offer, element('p', 'hintText', 'הפעלת הערכה תחיל גם:'));
         for (const [part, text] of Object.entries(partLabels)) {
             const label = element('label', 'themeCardPart');
             const box = element('input');
@@ -126,14 +134,14 @@
             details.append(label);
         }
         if (linked.length && theme.name !== config.theme) {
-            details.append(button('עדכון מההגדרות הנוכחיות', '', () => {
-                if (!window.confirm(`להחליף את מה ששמור עם "${theme.label}" בהגדרות הנוכחיות?`)) return;
+            details.append(button('עדכון מההגדרות הנוכחיות', '', async () => {
+                if (!await window.uiConfirm(`להחליף את מה ששמור עם "${theme.label}" בהגדרות הנוכחיות?`)) return;
                 post('/manage/theme-scene', { theme: theme.name, parts: linked, refresh: true }, 'ההגדרות עודכנו.');
             }));
         }
         if (config.themeOverrides?.[theme.name]) {
             details.append(button('איפוס צבעים וגדלים', 'red', async () => {
-                if (!window.confirm(`לאפס את העיצוב של "${theme.label}" לברירת המחדל?`) || !mayDiscard()) return;
+                if (!await window.uiConfirm(`לאפס את העיצוב של "${theme.label}" לברירת המחדל?`, { danger: true }) || !await mayDiscard()) return;
                 if (await post('/manage/ui-config', { themeEdit: { theme: theme.name, values: null } }, 'העיצוב אופס.')) {
                     reloadForms();
                 }
@@ -161,32 +169,28 @@
         return item;
     }
 
-    function matches(theme) {
-        if (filter === '*') return Boolean(config.themeScenes?.[theme.name] || config.themeOverrides?.[theme.name]);
-        return !filter || theme.group === filter;
-    }
-
     function render() {
-        const choices = [['', 'הכל'], ['*', 'שלי'],
-            ...Array.from(new Set(themes.map(theme => theme.group).filter(Boolean)), group => [group, group])];
-        filters.replaceChildren(...choices.map(([value, text]) => {
-            const node = button(text, filter === value ? 'is-active' : '', () => {
-                filter = value;
-                render();
-            });
-            node.setAttribute('aria-pressed', String(filter === value));
-            return node;
-        }));
-        const shown = themes.filter(matches)
-            .sort((a, b) => Number(b.name === config.theme) - Number(a.name === config.theme));
-        root.replaceChildren(...shown.map(card));
-        if (!shown.length) root.append(element('p', 'hintText', 'עדיין אין ערכות מותאמות.'));
+        root.replaceChildren(...themes.map(card));
     }
 
     window.themeGallery = {
         load(data) {
             config = data;
             render();
+        },
+        // Makes the active theme of `saved` bring `part` too, and returns the theme's name.
+        async link(saved, part) {
+            const theme = saved.theme || 'main';
+            const parts = [...new Set([...Object.keys(saved.themeScenes?.[theme] || {}), part])];
+            const response = await fetch('/manage/theme-scene', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ theme, parts })
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            this.load(await response.json());
+            const option = [...document.getElementById('themeSelect').options].find(item => item.value === theme);
+            return option?.textContent.trim() || theme;
         }
     };
 }());

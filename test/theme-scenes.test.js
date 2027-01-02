@@ -1,6 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const scenes = require('../module/tools/themeScenes');
+const { migrate } = require('../module/tools/uiConfigStore');
+
+test('a removed preset becomes the main theme with its look copied to all three', () => {
+    const edit = { text: '#123456' };
+    const old = { theme: 'sunshine', backgroundMode: 'static', themeOverrides: { sunshine: edit, ocean: {} },
+        userThemesHidden: ['ocean'] };
+    const next = migrate(old);
+    assert.equal(next.theme, 'main');
+    assert.deepEqual(next.themeOverrides, { main: edit, copy1: edit, copy2: edit });
+    assert.equal(next.themeScenes.copy2.background.backgroundMode, 'static');
+    assert.equal(next.themeScenes.copy2.sounds, undefined);
+    assert.notEqual(next.themeScenes.copy1, next.themeScenes.copy2);
+    assert.deepEqual(next.userThemesHidden, []);
+    assert.equal(migrate(next), next);
+});
 
 const config = {
     theme: 'candy', themeScenes: {},
@@ -33,4 +48,15 @@ test('images kept by themes are tracked and follow library moves and removals', 
         ['img/backgrounds/a.png', 'img/backgrounds/b.png', 'img/backgrounds/c.png']);
     const moved = scenes.mapImages(stored, rel => rel === 'backgrounds/b.png' ? '' : 'moved/' + rel);
     assert.deepEqual(scenes.images(moved), ['img/moved/backgrounds/a.png', 'img/moved/backgrounds/c.png']);
+});
+
+test('a visitor\'s chosen theme applies its linked parts unless managers hid it', () => {
+    const saved = { theme: 'main', forumLook: { style: 'honey' }, userThemesHidden: ['copy2'],
+        themeScenes: { copy1: { forum: { forumLook: { style: 'ocean' } } } } };
+    const own = scenes.forUser(saved, 'copy1');
+    assert.deepEqual([own.theme, own.userTheme, own.pubTheme, own.forumLook.style], ['copy1', 'copy1', 'main', 'ocean']);
+    for (const choice of ['copy2', 'nope', undefined]) {
+        const pub = scenes.forUser(saved, choice);
+        assert.deepEqual([pub.theme, pub.userTheme, pub.forumLook.style], ['main', '', 'honey']);
+    }
 });

@@ -3,6 +3,7 @@ const path = require('path');
 const { errorLogger } = require('../logger');
 const botConfig = require('./botConfigStore');
 const adminEvents = require('./adminEvents');
+const botAlerts = require('./botAlerts');
 
 const logFile = path.resolve('log/errors.log');
 const chunkSize = 256 * 1024;
@@ -22,7 +23,11 @@ function logBotError(bot, error) {
     let message;
     let stack;
     try {
-        message = botConfig.redactSecrets(error.message || String(error)).slice(0, 4000);
+        const noCredit = botAlerts.classify(error, bot);
+        // The provider's full reply stays in the details below the short message.
+        const text = noCredit ? `Out of credit at ${noCredit.provider}${noCredit.status ? ` (${noCredit.status})` : ''}`
+            : error.message || String(error);
+        message = botConfig.redactSecrets(text).slice(0, 4000);
         stack = botConfig.redactSecrets(errorDetails(error)).slice(0, 12000);
     } catch (redactionError) {
         message = 'Bot error details unavailable because credentials could not be checked';
@@ -30,6 +35,7 @@ function logBotError(bot, error) {
     }
     errorLogger.error(`[BOT_ERROR] ${JSON.stringify({ bot, message, stack })}`);
     adminEvents.notify('botErrorsChanged');
+    botAlerts.raise(bot, error);
 }
 
 async function listBotErrors(before, file = logFile) {

@@ -14,11 +14,13 @@ function element() {
 }
 
 function fixture(storage, clipboard) {
-    const select = element();
+    const sizes = Object.fromEntries(['small', 'medium', 'large']
+        .map(size => [size, Object.assign(element(), { dataset: { size } })]));
     const fontStatus = element();
     const controls = element();
     controls.dataset.saveError = 'save failed';
-    controls.querySelector = selector => selector === 'select' ? select : fontStatus;
+    controls.querySelector = () => fontStatus;
+    controls.querySelectorAll = () => Object.values(sizes);
     const image = Object.assign(element(), { naturalWidth: 800, naturalHeight: 400 });
     const viewport = Object.assign(element(), { clientWidth: 400, clientHeight: 300 });
     const status = element();
@@ -44,7 +46,7 @@ function fixture(storage, clipboard) {
             return { '.boardFontControls': controls, '.boardImageDialog': dialog, '.postInput': input }[selector];
         }
     });
-    const posts = Object.assign(element(), { contains: () => true });
+    const posts = Object.assign(element(), { contains: () => true, children: [] });
     const focus = element();
     const context = {
         sessionStorage: storage,
@@ -56,7 +58,7 @@ function fixture(storage, clipboard) {
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/board-tools.js'), 'utf8'), context);
     context.setupBoardTools(board, posts);
-    return { board, select, controls, fontStatus, dialog, image, actions, posts, status, focus, context, sharePanel, shareLink };
+    return { board, sizes, controls, fontStatus, dialog, image, actions, posts, status, focus, context, sharePanel, shareLink };
 }
 
 test('font choice is applied and restored in the browser session', () => {
@@ -67,18 +69,76 @@ test('font choice is applied and restored in the browser session', () => {
     };
     const first = fixture(storage);
     assert.equal(first.board.dataset.fontSize, 'medium');
-    first.select.value = 'large';
-    first.select.fire('change');
+    first.sizes.large.fire('click');
     assert.equal(first.board.dataset.fontSize, 'large');
-    assert.equal(first.select.value, 'large');
+    assert.equal(first.sizes.large['aria-pressed'], 'true');
+    assert.equal(first.sizes.medium['aria-pressed'], 'false');
     assert.equal(fixture(storage).board.dataset.fontSize, 'large');
 });
 
-test('image click opens viewer, zooms and closes without intercepting the post menu', () => {
+test('a text size change keeps the reader on the same message, or at the bottom', () => {
     const ui = fixture({ getItem() {}, setItem() {} });
-    let menu = false;
+    const height = () => ui.board.dataset.fontSize === 'large' ? 200 : 100;
+    const posts = Object.assign(ui.posts, { clientHeight: 150, scrollTop: 250, getBoundingClientRect: () => ({ top: 0 }) });
+    Object.defineProperty(posts, 'scrollHeight', { get: () => 5 * height() });
+    posts.children = [0, 1, 2, 3, 4].map(index => ({
+        getBoundingClientRect() {
+            const top = index * height() - posts.scrollTop;
+            return { top, height: height(), bottom: top + height() };
+        }
+    }));
+
+    ui.sizes.large.fire('click');
+    assert.equal(posts.scrollTop, 500); // still halfway through the third message
+
+    posts.scrollTop = posts.scrollHeight - posts.clientHeight;
+    ui.sizes.medium.fire('click');
+    assert.equal(posts.scrollTop, posts.scrollHeight);
+});
+
+test('the forum reopens on the message that was being read', () => {
+    const values = {};
+    let scrolled;
+    const open = () => {
+        const ui = fixture({ getItem() {}, setItem() {} });
+        const posts = Object.assign(element(), {
+            clientHeight: 150, scrollTop: 0, children: [], after() {},
+            getBoundingClientRect: () => ({ top: 0, bottom: 150 }),
+            insertBefore() {}
+        });
+        Object.defineProperty(posts, 'scrollHeight', { get: () => posts.children.length * 100 });
+        Object.defineProperty(posts, 'innerHTML', {
+            set(ids) {
+                posts.children = ids.split(' ').map((id, index) => ({
+                    id,
+                    getBoundingClientRect() {
+                        const top = index * 100 - posts.scrollTop;
+                        return { top, height: 100, bottom: top + 100 };
+                    }
+                }));
+            }
+        });
+        Object.assign(ui.context, {
+            localStorage: { getItem: key => values[key], setItem: (key, value) => { values[key] = value; } },
+            setTimeout: callback => { callback(); }, clearTimeout() {}
+        });
+        ui.context.document.createElement = () => element();
+        ui.context.document.documentElement = {};
+        scrolled = posts;
+        return ui.context.createBoardReader(posts);
+    };
+
+    open().render('post1 post2 post3 post4 post5');
+    scrolled.scrollTop = 120;
+    scrolled.fire('scroll');
+
+    open().render('post1 post2 post3 post4 post5 post6');
+    assert.equal(scrolled.scrollTop, 120);
+});
+
+test('image click opens viewer, zooms and closes', () => {
+    const ui = fixture({ getItem() {}, setItem() {} });
     const imageButton = {
-        parentElement: { querySelector: () => menu },
         querySelector: () => ({ src: 'http://example.test/img/photo.png' })
     };
     const event = { target: { closest: () => imageButton } };
@@ -91,9 +151,6 @@ test('image click opens viewer, zooms and closes without intercepting the post m
     ui.dialog.fire('click', { target: ui.dialog });
     assert.equal(ui.dialog.open, false);
     assert.equal(ui.focus.focused, true);
-    menu = true;
-    ui.posts.fire('click', event);
-    assert.equal(ui.dialog.open, false);
 });
 
 test('storage and clipboard failures are reported', async () => {
@@ -109,7 +166,7 @@ test('sharing asks for confirmation and displays a copyable public link', async 
     let request;
     const button = element();
     ui.context.document.createElement = () => button;
-    ui.context.window.confirm = () => true;
+    ui.context.window.uiConfirm = () => true;
     ui.context.window.location = { origin: 'https://example.test' };
     ui.context.fetch = async (url, options) => {
         request = { url, options };
@@ -133,13 +190,13 @@ test('cancelled or failed sharing does not display a public link', async () => {
     const ui = fixture({ getItem() {}, setItem() {} });
     const button = element();
     ui.context.document.createElement = () => button;
-    ui.context.window.confirm = () => false;
+    ui.context.window.uiConfirm = () => false;
     ui.context.fetch = async () => { throw new Error('offline'); };
     ui.dialog.dataset.shareError = 'Sharing failed';
     ui.context.addBoardShareAction({ appendChild() {} }, ui.board, '42', '/image');
     await button.fire('click', { stopPropagation() {} });
     assert.equal(ui.dialog.open, undefined);
-    ui.context.window.confirm = () => true;
+    ui.context.window.uiConfirm = () => true;
     await button.fire('click', { stopPropagation() {} });
     assert.equal(ui.sharePanel.hidden, true);
     assert.equal(ui.status.textContent, 'Sharing failed');

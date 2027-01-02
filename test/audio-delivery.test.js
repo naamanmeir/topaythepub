@@ -163,7 +163,7 @@ test('managers configure library audio and send saved messages with scoped playb
     const auditFile = path.join(directory, 'audit.jsonl');
     const libraryDirectory = path.join(directory, 'library');
     const library = require('../module/tools/audioLibrary');
-    const originalLibrary = { list: library.list, add: library.add, saveEvents: library.saveEvents,
+    const originalLibrary = { list: library.list, add: library.add, replace: library.replace, setMaxDuration: library.setMaxDuration, saveEvents: library.saveEvents,
         read: library.read, readSaved: library.readSaved, rename: library.rename, reorder: library.reorder, archive: library.archive,
         organize: library.organize };
     Object.assign(library, library.createAudioLibrary(libraryDirectory));
@@ -335,6 +335,43 @@ test('managers configure library audio and send saved messages with scoped playb
         assert.equal(convertedAudio.headers.get('content-type'), 'audio/wav');
         assert.equal(Buffer.from(await convertedAudio.arrayBuffer()).readUInt32LE(24), 16000);
         assert.equal(libraryNotifications.length, 6);
+        assert.equal((await post('/manage/audio/duration', { maxDuration: 300 }, 'staff-one')).status, 302);
+        assert.equal((await post('/manage/audio/duration', { maxDuration: 301 })).status, 400);
+        assert.equal((await post('/manage/audio/duration', { maxDuration: 300 })).status, 200);
+        assert.equal((await (await get('/manage/audio')).json()).maxDuration, 300);
+        const maximum = Buffer.alloc(44 + 300 * 32000);
+        wav().copy(maximum, 0, 0, 44);
+        maximum.writeUInt32LE(maximum.length - 8, 4);
+        maximum.writeUInt32LE(maximum.length - 44, 40);
+        maximum.writeUInt32LE(16000, 24);
+        maximum.writeUInt32LE(32000, 28);
+        maximum.writeUInt16LE(2, 32);
+        maximum.writeUInt16LE(16, 34);
+        const longUpload = await rawPost('manager', origin, maximum);
+        assert.equal(longUpload.status, 201);
+        const longId = (await longUpload.json()).file.id;
+        assert.equal(Buffer.from(await (await get(`/manage/audio/file/${longId}`)).arrayBuffer()).length, maximum.length);
+        const floatWav = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
+            'sine=duration=1', '-c:a', 'pcm_f32le', '-f', 'wav', 'pipe:1']);
+        assert.equal(floatWav.status, 0, String(floatWav.stderr));
+        assert.equal((await rawPost('manager', origin, floatWav.stdout)).status, 201);
+        const initial = await get(`/manage/audio/file/${convertedFile.id}`);
+        const revision = initial.headers.get('x-audio-revision');
+        const replacement = wav();
+        replacement[44] = 99;
+        const replace = (expected, session = 'manager', requestOrigin = origin) => fetch(origin + '/manage/audio/replace', {
+            method: 'POST', redirect: 'manual',
+            headers: { origin: requestOrigin, 'content-type': 'application/octet-stream',
+                'x-audio-id': convertedFile.id, 'x-audio-revision': expected, 'x-session': session }, body: replacement
+        });
+        assert.equal((await replace(revision, 'staff-one')).status, 302);
+        assert.equal((await replace(revision, 'manager', 'https://other.invalid')).status, 403);
+        assert.equal((await replace('0'.repeat(64))).status, 409);
+        const replaced = await replace(revision);
+        assert.equal(replaced.status, 200);
+        assert.notEqual(replaced.headers.get('x-audio-revision'), revision);
+        assert.deepEqual(Buffer.from(await (await get(`/manage/audio/file/${convertedFile.id}`)).arrayBuffer()), replacement);
+        assert.equal((await replace(revision)).status, 409);
         const records = (await log.list()).entries;
         const actions = records.filter(entry => entry.action.startsWith('/manage/audio') || entry.action === '/manage/status/audio');
         assert.ok(actions.some(entry => entry.action === '/manage/audio/upload'));
@@ -344,12 +381,15 @@ test('managers configure library audio and send saved messages with scoped playb
         assert.ok(actions.some(entry => entry.action === '/manage/audio/rename'));
         assert.ok(actions.some(entry => entry.action === '/manage/audio/order'));
         assert.ok(actions.some(entry => entry.action === '/manage/audio/organize'));
+        assert.ok(actions.some(entry => entry.action === '/manage/audio/replace'));
+        assert.ok(actions.some(entry => entry.action === '/manage/audio/duration'));
         assert.ok(!JSON.stringify(actions).includes(encoded));
         assert.ok(!JSON.stringify(actions).includes('Private clip'));
         assert.ok(!JSON.stringify(actions).includes(requestId));
         assert.ok(!JSON.stringify(actions).includes(id));
         assert.ok(!JSON.stringify(actions).includes('New name'));
         assert.ok(!JSON.stringify(actions).includes('Raw upload'));
+        assert.ok(!JSON.stringify(actions).includes(revision));
     } finally {
         sessions.delete('personal-two');
         Object.assign(library, originalLibrary);

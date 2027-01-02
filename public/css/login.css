@@ -2,9 +2,12 @@
     font-family: "Segoe UI", Arial, sans-serif;
     color: #242d34;
     background: #f7f5ed;
+    -webkit-tap-highlight-color: transparent;
 }
 
 * { box-sizing: border-box; }
+
+:not(input, textarea) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 body {
     margin: 0;

@@ -127,7 +127,7 @@
             controls.append(makeButton('פעילות', `פעילות היחידה ${device.id}`, () => openActivity(device)));
             controls.append(makeButton('מחיקה', `מחיקת יחידה ${device.id}`, () => deleteAccount(device)));
             const stop = makeButton('עצירה וניקוי התור', `עצירת היחידה ${device.id}`, async () => {
-                if (!window.confirm(`לעצור את ${device.id} ולנקות את כל הפעולות הממתינות לה?`)) return;
+                if (!await window.uiConfirm(`לעצור את ${device.id} ולנקות את כל הפעולות הממתינות לה?`, { danger: true })) return;
                 stop.disabled = true;
                 try {
                     const response = await fetch('/manage/interactions/stop', {
@@ -208,7 +208,7 @@
             return;
         }
         if (current && (name !== current.id || secret) &&
-            !window.confirm('שינוי שם המשתמש או הסיסמה ינתק את היחידה. יש לעדכן את הפרטים גם ביחידה. להמשיך?')) return;
+            !await window.uiConfirm('שינוי שם המשתמש או הסיסמה ינתק את היחידה. יש לעדכן את הפרטים גם ביחידה. להמשיך?')) return;
         const controls = [add, save, cancel, username, password];
         controls.forEach(control => { control.disabled = true; });
         accountStatus.textContent = 'שומר...';
@@ -252,7 +252,7 @@
     }
 
     async function deleteAccount(device) {
-        if (!window.confirm(`מחיקת היחידה ${device.id} תנתק אותה ותמנע ממנה להתחבר. להמשיך?`)) return;
+        if (!await window.uiConfirm(`מחיקת היחידה ${device.id} תנתק אותה ותמנע ממנה להתחבר. להמשיך?`, { danger: true })) return;
         try {
             const response = await fetch('/manage/hardware/account-delete', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },

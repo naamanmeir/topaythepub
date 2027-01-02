@@ -1,13 +1,18 @@
 const fs = require('fs');
 const path = require('path');
+const shopThemes = require('../../public/js/theme-presets');
+const themeScenes = require('./themeScenes');
 
 const configPath = path.join(__dirname, '../../config/ui-config.json');
 const defaults = {
-    theme: 'default',
+    theme: '',
     themeOverrides: {},
     themeScenes: {},
+    userThemesHidden: [],
     qrLoginTitleHe: '',
     qrLoginTitleEn: '',
+    qrLoginInvalidHe: '',
+    qrLoginInvalidEn: '',
     shopText: {},
     backgroundMode: 'none',
     backgroundImage: '',
@@ -21,6 +26,15 @@ const defaults = {
     backgroundFolderAllowList: [],
     forumAutoCloseSeconds: 90,
     loader: {},
+    forumLook: {},
+    nameInvite: {},
+    productCards: {},
+    productCardSets: {},
+    userWindow: {},
+    usageCoach: {},
+    uiElements: {},
+    gaming: {},
+    power: {},
     scrollEnabled: true,
     scrollSpeed: 'medium',
     scrollTextColor: 'default',
@@ -36,6 +50,8 @@ const defaults = {
     scrollFadeMs: 1000,
     scrollHoldSec: 6,
     scrollGapMs: 300,
+    scrollLongPxPerSec: 60,
+    scrollLongStartSec: 1,
     scrollPriorityMode: 'all',
     scrollEventsEnabled: true,
     scrollEventEffect: 'bounce',
@@ -43,16 +59,30 @@ const defaults = {
     scrollBorder: {}
 };
 
+// A config with no theme, or one of the removed presets: its active look becomes all three
+// themes, each with its own linked parts so that editing a copy leaves the others alone.
+function migrate(config) {
+    if (Object.hasOwn(shopThemes.presets, config.theme)) return config;
+    const linkedSounds = config.themeScenes?.[config.theme]?.sounds;
+    const parts = themeScenes.parts.filter(part => part !== 'sounds' || linkedSounds);
+    const scene = themeScenes.link(config, config.theme, parts)[config.theme];
+    const override = config.themeOverrides?.[config.theme];
+    const forAll = value => Object.fromEntries(Object.keys(shopThemes.presets)
+        .map(name => [name, JSON.parse(JSON.stringify(value))]));
+    return { ...config, theme: 'main', themeScenes: forAll(scene),
+        themeOverrides: override ? forAll(override) : {}, userThemesHidden: [] };
+}
+
 function readConfigFile() {
     try {
         if (!fs.existsSync(configPath)) {
-            return { ...defaults };
+            return migrate({ ...defaults });
         }
         const raw = fs.readFileSync(configPath, 'utf8');
         const parsed = JSON.parse(raw);
-        return { ...defaults, ...parsed };
+        return migrate({ ...defaults, ...parsed });
     } catch (error) {
-        return { ...defaults };
+        return migrate({ ...defaults });
     }
 }
 
@@ -72,5 +102,6 @@ function setConfig(config) {
 
 module.exports = {
     getConfig,
-    setConfig
+    setConfig,
+    migrate
 };

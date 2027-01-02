@@ -7,7 +7,7 @@ const {actionsLogger, ordersLogger} = require('../module/logger');
 const uiConfigStore = require('../module/tools/uiConfigStore');
 const localImages = require('../module/utils/localImages');
 const loaderConfig = require('../module/tools/loaderConfig');
-const shopThemes = require('../public/js/theme-presets');
+const themeScenes = require('../module/tools/themeScenes');
 
 const localizationService = require('../module/localization/LocalizationService');
 
@@ -26,12 +26,9 @@ routerApp.get('/', async function (req, res) {
     const lang = req.session?.lang || 'he';
     const messages = getMessages(req);
     const ui = messages.ui[0];
-    const config = publicUiConfig();
+    const config = publicUiConfig(req);
     const loader = loaderConfig.resolve(config.loader);
-    // Themes that live in a CSS file are linked up front; the others are only variables.
-    const preset = config.theme !== 'default' && shopThemes.presets[config.theme];
     res.render('index', {
-        themeCss: preset && !preset.font ? `./css/themes/${config.theme}.css` : '',
         lang,
         headerHtml: require('../module/html/main/header').buildHtml(ui),
         topMenuHtml: require('../module/html/main/topMenu').buildHtml(ui),
@@ -40,7 +37,13 @@ routerApp.get('/', async function (req, res) {
             placeholder: config.shopText?.[lang === 'en' ? 'placeholderEn' : 'placeholderHe'] ||
                 messages.client[0].inputPlaceholder,
             order: ui.buttonOrder,
-            cancel: ui.buttonCancel
+            cancel: ui.buttonCancel,
+            scrollMore: ui.scrollMoreItems,
+            scrollBack: ui.scrollBackItems,
+            muteMessages: ui.muteDisplayMessages,
+            showMessages: ui.showDisplayMessages,
+            messageMuteLoadError: ui.messageMuteLoadError,
+            messageMuteSaveError: ui.messageMuteSaveError
         },
         loader,
         loaderText: loaderConfig.pickText(lang === 'he' ? loader.textHe : loader.textEn),
@@ -63,15 +66,16 @@ routerApp.get('/messages', async function (req, res) {
 });
 
 routerApp.get('/theme', async function (req, res) {
-    const config = uiConfigStore.getConfig();
-    res.json({
+    const config = publicUiConfig(req);
+    res.set('Cache-Control', 'no-store').json({
         theme: config.theme,
         backgroundMode: config.backgroundMode
     });
 });
 
-function publicUiConfig() {
-    const { themeScenes, ...config } = uiConfigStore.getConfig();
+function publicUiConfig(req) {
+    const { themeScenes: scenes, productCardSets, ...config } =
+        themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle);
     return {
         ...config,
         backgroundImage: localImages.backgroundImage(config.backgroundImage) ? config.backgroundImage : '',
@@ -82,7 +86,7 @@ function publicUiConfig() {
 
 routerApp.get('/ui-config', async function (req, res) {
     res.set('Cache-Control', 'no-store');
-    res.json(publicUiConfig());
+    res.json(publicUiConfig(req));
 });
 
 routerApp.get('/header', function (req, res) {

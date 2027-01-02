@@ -66,3 +66,17 @@ test('long forums are summarized or cut to the newest messages within the maximu
     const failed = await buildForumContext({ ...base, maxChars: 90, summarize: true }, '', async () => { throw new Error('down'); });
     assert.equal(failed, cut);
 });
+
+test('relevance fits strongest forum posts into the budget before restoring chronological order', async () => {
+    rows = [
+        { postid: 3, user: 1, post: 'hours tomorrow maybe' },
+        { postid: 2, user: 1, post: 'Opening hours tonight' },
+        { postid: 1, user: 1, post: 'Football scores' }
+    ];
+    const relevance = { enabled: true, minLevel: 10, minScore: 25, maxPerSource: 6, rules: [] };
+    const text = await buildForumContext({ ...base, maxChars: 140, relevance }, 'Opening hours tonight', null, 4);
+    assert.ok(text.length <= 140);
+    assert.match(text, /^\[relevance \d+\/100; level 50\/100; tags:/);
+    assert.match(text, /Opening hours tonight/);
+    assert.doesNotMatch(text, /tomorrow|Football/);
+});

@@ -2,7 +2,6 @@
 
 let personalSelectedClient = null;
 let personalInviteClient = null;
-let personalInviteSequence = 0;
 
 async function personalManageRequest(path, body) {
     const response = await fetch('/manage/personal/' + path, body === undefined ? { cache: 'no-store' } : {
@@ -11,6 +10,121 @@ async function personalManageRequest(path, body) {
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     return response.json();
 }
+
+function setupPersonalInvite({ hours, link, create, copy, status, selectedClient }) {
+    let sequence = 0;
+    function reset() {
+        sequence++;
+        link.value = '';
+        status.textContent = '';
+        create.disabled = selectedClient() === null;
+    }
+    hours.addEventListener('input', reset);
+    create.addEventListener('click', async () => {
+        link.value = '';
+        status.textContent = '';
+        if (!hours.reportValidity()) return;
+        const clientId = selectedClient();
+        if (clientId === null) {
+            status.textContent = 'יש לבחור משתמש תחילה.';
+            return;
+        }
+        const current = ++sequence;
+        create.disabled = true;
+        try {
+            const { token } = await personalManageRequest('invite', { clientId, hours: Number(hours.value) });
+            if (current !== sequence) return;
+            link.value = `${location.origin}/personal/#invite=${token}`;
+            link.select();
+            status.textContent = 'הקישור נוצר. יש להעתיק ולשלוח אותו באופן פרטי.';
+        } catch (error) {
+            if (current !== sequence) return;
+            console.error('Unable to create personal invitation:', error);
+            status.textContent = 'יצירת הקישור נכשלה. ודאו שהמשתמש אינו חסום ונסו שוב.';
+        } finally {
+            if (current === sequence) create.disabled = false;
+        }
+    });
+    copy.addEventListener('click', async () => {
+        if (!link.value) {
+            status.textContent = 'יש ליצור קישור תחילה.';
+            return;
+        }
+        const current = sequence;
+        try {
+            if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Clipboard unavailable');
+            await navigator.clipboard.writeText(link.value);
+            if (current !== sequence) return;
+            status.textContent = 'הקישור הועתק. יש לשלוח אותו באופן פרטי.';
+        } catch (error) {
+            if (current !== sequence) return;
+            console.error('Unable to copy invitation:', error);
+            link.focus();
+            link.select();
+            status.textContent = 'לא ניתן להעתיק אוטומטית. העתיקו את הקישור מהשדה.';
+        }
+    });
+    return reset;
+}
+
+function createCustomerInvite() {
+    const card = document.createElement('section');
+    card.className = 'personalCard';
+    const title = document.createElement('h4');
+    title.textContent = 'קישור הרשמה אישי';
+    const row = document.createElement('div');
+    row.className = 'personalInlineForm';
+    const hoursLabel = document.createElement('label');
+    hoursLabel.className = 'botConfigField';
+    hoursLabel.textContent = 'תוקף הקישור בשעות (1–720)';
+    const hours = document.createElement('input');
+    hours.id = 'personalCustomerInviteHours';
+    hours.type = 'number';
+    hours.min = '1';
+    hours.max = '720';
+    hours.step = '1';
+    hours.value = '24';
+    hours.required = true;
+    hoursLabel.append(hours);
+    const create = document.createElement('button');
+    create.id = 'personalCustomerInvite';
+    create.type = 'button';
+    create.className = 'green';
+    create.textContent = 'יצירת קישור';
+    const linkRow = document.createElement('div');
+    linkRow.className = 'personalInlineForm';
+    const linkLabel = document.createElement('label');
+    linkLabel.className = 'botConfigField';
+    linkLabel.textContent = 'קישור להעתקה ולשליחה';
+    const link = document.createElement('input');
+    link.id = 'personalCustomerInviteLink';
+    link.readOnly = true;
+    linkLabel.append(link);
+    const copy = document.createElement('button');
+    copy.id = 'personalCustomerCopyInvite';
+    copy.type = 'button';
+    copy.textContent = 'העתקת הקישור';
+    const status = document.createElement('p');
+    status.id = 'personalCustomerInviteStatus';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    row.append(hoursLabel, create);
+    linkRow.append(linkLabel, copy);
+    card.append(title, row, linkRow, status);
+    const panel = document.getElementById('personalCustomerPanel');
+    panel.insertBefore(card, panel.children[1]);
+    return setupPersonalInvite({ hours, link, create, copy, status, selectedClient: () => personalSelectedClient });
+}
+
+const resetCustomerInvite = createCustomerInvite();
+const resetPersonalInvite = setupPersonalInvite({
+    hours: document.getElementById('personalInviteHours'),
+    link: document.getElementById('personalInviteLink'),
+    create: document.getElementById('personalInvite'),
+    copy: document.getElementById('personalCopyInvite'),
+    status: document.getElementById('personalInviteStatus'),
+    selectedClient: () => personalInviteClient
+});
 
 async function loadPersonalSettings() {
     const status = document.getElementById('personalSettingsStatus');
@@ -51,7 +165,7 @@ document.getElementById('personalSettingsForm').addEventListener('submit', async
 });
 
 document.getElementById('personalResetAll').addEventListener('click', async () => {
-    if (!confirm('לנתק את כל המשתמשים מכל המכשירים האישיים?')) return;
+    if (!await window.uiConfirm('לנתק את כל המשתמשים מכל המכשירים האישיים?', { danger: true })) return;
     try {
         await personalManageRequest('reset-sessions', { clientId: null });
         document.getElementById('personalSettingsStatus').textContent = 'כל המכשירים האישיים נותקו.';
@@ -98,7 +212,7 @@ async function loadPersonalCustomer(id) {
             remove.type = 'button';
             remove.textContent = 'מחיקה';
             remove.onclick = async () => {
-                if (!confirm('למחוק את ההודעה?')) return;
+                if (!await window.uiConfirm('למחוק את ההודעה?', { danger: true })) return;
                 try {
                     await personalManageRequest('delete-message', { clientId: id, messageId: Number(message.id) });
                     await loadPersonalCustomer(id);
@@ -112,6 +226,7 @@ async function loadPersonalCustomer(id) {
         }));
         status.textContent = '';
     } catch (error) {
+        if (personalSelectedClient !== id) return;
         console.error('Unable to load personal customer:', error);
         status.textContent = 'לא ניתן לטעון את המשתמש.';
     }
@@ -119,6 +234,7 @@ async function loadPersonalCustomer(id) {
 
 function selectPersonalCustomer(id) {
     personalSelectedClient = id;
+    resetCustomerInvite();
     document.getElementById('personalCustomerPanel').hidden = true;
     document.getElementById('personalCustomerSection').open = true;
     loadPersonalCustomer(id);
@@ -168,8 +284,8 @@ document.getElementById('personalRefreshRegistered').addEventListener('click', l
 
 document.getElementById('personalCustomerDetails').addEventListener('submit', async event => {
     event.preventDefault();
-    if (!confirm('הפרטים משותפים למסוף ולחשבונאות. לשמור את השינויים?')) return;
     const form = event.currentTarget;
+    if (!await window.uiConfirm('הפרטים משותפים למסוף ולחשבונאות. לשמור את השינויים?')) return;
     const status = document.getElementById('personalCustomerStatus');
     try {
         await personalManageRequest('customer-details', {
@@ -209,15 +325,17 @@ function setupPersonalCustomerSearch(searchId, resultsId, statusId, select, onIn
     });
 }
 
-setupPersonalCustomerSearch('personalCustomerSearch', 'personalCustomerResults', 'personalCustomerStatus', selectPersonalCustomer);
+setupPersonalCustomerSearch('personalCustomerSearch', 'personalCustomerResults', 'personalCustomerStatus', selectPersonalCustomer, () => {
+    personalSelectedClient = null;
+    resetCustomerInvite();
+    document.getElementById('personalCustomerPanel').hidden = true;
+});
 setupPersonalCustomerSearch('personalInviteSearch', 'personalInviteResults', 'personalInviteStatus', id => {
     personalInviteClient = id;
-    document.getElementById('personalInvite').disabled = false;
+    resetPersonalInvite();
 }, () => {
-    personalInviteSequence++;
     personalInviteClient = null;
-    document.getElementById('personalInvite').disabled = true;
-    document.getElementById('personalInviteLink').value = '';
+    resetPersonalInvite();
 });
 
 document.getElementById('personalAllProducts').addEventListener('change', event => {
@@ -235,7 +353,7 @@ document.getElementById('personalSaveProducts').addEventListener('click', async 
     }
 });
 document.getElementById('personalResetCustomer').addEventListener('click', async () => {
-    if (!confirm('לנתק את המשתמש מכל המכשירים האישיים?')) return;
+    if (!await window.uiConfirm('לנתק את המשתמש מכל המכשירים האישיים?', { danger: true })) return;
     try {
         await personalManageRequest('reset-sessions', { clientId: personalSelectedClient });
         document.getElementById('personalCustomerStatus').textContent = 'המכשירים נותקו.';
@@ -245,69 +363,18 @@ document.getElementById('personalResetCustomer').addEventListener('click', async
     }
 });
 document.getElementById('personalDeleteCustomer').addEventListener('click', async () => {
-    if (!confirm('למחוק את המשתמש מהאפליקציה האישית? הוא ינותק וייאלץ להירשם מחדש בקישור חדש.')) return;
+    if (!await window.uiConfirm('למחוק את המשתמש מהאפליקציה האישית? הוא ינותק וייאלץ להירשם מחדש בקישור חדש.', { danger: true })) return;
     const status = document.getElementById('personalCustomerStatus');
     try {
         await personalManageRequest('delete-user', { clientId: personalSelectedClient });
+        personalSelectedClient = null;
+        resetCustomerInvite();
         document.getElementById('personalCustomerPanel').hidden = true;
         status.textContent = 'המשתמש נמחק מהאפליקציה האישית.';
         if (document.getElementById('personalRegisteredSection').open) await loadPersonalRegistered();
     } catch (error) {
         console.error('Unable to delete personal user:', error);
         status.textContent = 'מחיקת המשתמש נכשלה.';
-    }
-});
-document.getElementById('personalInviteHours').addEventListener('input', () => {
-    personalInviteSequence++;
-    document.getElementById('personalInviteLink').value = '';
-    document.getElementById('personalInviteStatus').textContent = '';
-    document.getElementById('personalInvite').disabled = personalInviteClient === null;
-});
-document.getElementById('personalInvite').addEventListener('click', async () => {
-    const field = document.getElementById('personalInviteHours');
-    const input = document.getElementById('personalInviteLink');
-    const button = document.getElementById('personalInvite');
-    const status = document.getElementById('personalInviteStatus');
-    input.value = '';
-    status.textContent = '';
-    if (!field.reportValidity()) return;
-    const clientId = personalInviteClient;
-    if (clientId === null) {
-        status.textContent = 'יש לבחור משתמש תחילה.';
-        return;
-    }
-    const sequence = ++personalInviteSequence;
-    button.disabled = true;
-    try {
-        const { token } = await personalManageRequest('invite', { clientId, hours: Number(field.value) });
-        if (sequence !== personalInviteSequence) return;
-        input.value = `${location.origin}/personal/#invite=${token}`;
-        input.select();
-        status.textContent = 'הקישור נוצר. יש להעתיק ולשלוח אותו באופן פרטי.';
-    } catch (error) {
-        if (sequence !== personalInviteSequence) return;
-        console.error('Unable to create personal invitation:', error);
-        status.textContent = 'יצירת הקישור נכשלה. ודאו שהמשתמש אינו חסום ונסו שוב.';
-    } finally {
-        if (sequence === personalInviteSequence) button.disabled = false;
-    }
-});
-document.getElementById('personalCopyInvite').addEventListener('click', async () => {
-    const input = document.getElementById('personalInviteLink');
-    const status = document.getElementById('personalInviteStatus');
-    if (!input.value) {
-        status.textContent = 'יש ליצור קישור תחילה.';
-        return;
-    }
-    try {
-        if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Clipboard unavailable');
-        await navigator.clipboard.writeText(input.value);
-        status.textContent = 'הקישור הועתק. יש לשלוח אותו באופן פרטי.';
-    } catch (error) {
-        console.error('Unable to copy invitation:', error);
-        input.focus();
-        input.select();
-        status.textContent = 'לא ניתן להעתיק אוטומטית. העתיקו את הקישור מהשדה.';
     }
 });
 document.getElementById('personalMessageForm').addEventListener('submit', async event => {

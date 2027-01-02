@@ -36,7 +36,7 @@ const connection = {
         if (sql.includes('SELECT session_version FROM `orders_test_personal_profiles`')) return [];
         if (sql.includes('SELECT `sum` FROM `clients_test`')) return [{ sum: balance }];
         if (sql.includes('SELECT orderid, `sum`, info, sign')) return [{ orderid: 42, sum: 14, info: 'Tea', sign: legacyOrderSign }];
-        if (sql.includes('SELECT orderid, `sum` FROM `orders_test`')) return [{ orderid: lastOrderId, sum: 14 }];
+        if (sql.includes('SELECT orderid, `sum`, info FROM `orders_test`')) return [{ orderid: lastOrderId, sum: 14, info: 'Tea - 2, ' }];
         if (sql.includes('SELECT settings FROM `orders_test_personal_settings`')) return [{ settings: JSON.stringify({ ...require('../module/tools/personalSettings').defaults, orderingEnabled }) }];
         if (sql.includes('SELECT blocked FROM `orders_test_personal_directory`')) return [{ blocked: blocked ? 1 : 0 }];
         if (sql.includes('SELECT registered, blocked FROM `orders_test_personal_directory`')) return [{ registered: 1, blocked: blocked ? 1 : 0 }];
@@ -231,7 +231,7 @@ test('changing a personal block revokes sessions in the same transaction', async
 });
 
 test('deleting the last personal order validates identity and commits the balance atomically', async () => {
-    await db.dbDeletePersonalLastOrder(1, 42, 0, 0);
+    assert.deepEqual(await db.dbDeletePersonalLastOrder(1, 42, 0, 0), { orderId: 42, info: 'Tea - 2, ', total: 14 });
     assert.ok(calls.some(call => call.sql && call.sql.includes('DELETE FROM `orders_test`')));
     assert.deepEqual(calls.slice(-2), ['commit', 'release']);
     calls.length = 0;

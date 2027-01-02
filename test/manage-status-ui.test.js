@@ -192,6 +192,69 @@ test('messages subtab opens ticker sections without creating tabs for their nest
     assert.equal(ticker.classList.values.has('is-tab-hidden'), true);
 });
 
+test('robot menus combine related sections and restore the active group after rebuilding', () => {
+    function node(tag) {
+        return {
+            children: [], classList: {
+                values: new Set(),
+                toggle(name, enabled) { if (enabled) this.values.add(name); else this.values.delete(name); },
+                remove(name) { this.values.delete(name); }
+            },
+            setAttribute(name, value) { this[name] = value; },
+            append(...children) { this.children.push(...children); },
+            addEventListener(type, handler) { this[type] = handler; },
+            remove() { if (tag === 'nav') page.nav = null; }
+        };
+    }
+    const page = {
+        id: 'chatbot', nav: null, closest: () => null, hasAttribute: () => false,
+        querySelector(selector) {
+            if (selector === '[data-personal-tab]') return null;
+            return this.nav?.children.find(button => button.classList.values.has('is-active')) || null;
+        },
+        querySelectorAll(selector) {
+            if (selector === '.pageSubnav') return this.nav ? [this.nav] : [];
+            if (selector === '.is-tab-hidden') return this.sections.filter(section => section.classList.values.has('is-tab-hidden'));
+            if (selector === 'details.staff-section') return this.sections;
+            return [];
+        },
+        insertBefore(nav) { this.nav = nav; }
+    };
+    const definitions = [
+        ['chatbot', '', 'Chat'], ['relevance', '', 'Relevance'], ['webSearch', '', 'Web'],
+        ['forum', '', 'Forum'], ['instructions', '', 'Instructions'], ['painter', '', 'Painter'],
+        ['alerts', '', 'Alerts'], ['commands_he', '', 'Hebrew'], ['commands_en', '', 'English'],
+        ['', '', 'מפתחות API'], ['', 'botTestSection', 'Test'],
+        ['', 'botFactsSection', 'Facts'], ['', 'botErrorsSection', 'Errors']
+    ];
+    page.sections = definitions.map(([key, id, text]) => ({
+        dataset: { section: key }, id, parentElement: page, classList: node('section').classList,
+        querySelector: () => ({ childNodes: [{ nodeType: 3, textContent: text }] }),
+        closest: () => null
+    }));
+    const context = { window: {}, document: { querySelectorAll: () => [], createElement: node } };
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/manage-tabs.js'), 'utf8'), context);
+    context.window.buildManageTabs(page);
+    assert.deepEqual(page.nav.children.map(button => button.textContent),
+        ['צ׳אטבוט', 'רובוט התמונות', 'פקודות והוראות', 'שירות ותחזוקה']);
+    const visible = () => page.sections.filter(section => !section.classList.values.has('is-tab-hidden'))
+        .map(section => section.dataset.section || section.id || 'credentials');
+    assert.deepEqual(visible(), ['chatbot', 'relevance', 'webSearch', 'forum', 'botTestSection', 'botFactsSection']);
+    page.nav.children[1].click();
+    assert.deepEqual(visible(), ['painter']);
+    page.nav.children[2].click();
+    assert.deepEqual(visible(), ['instructions', 'commands_he', 'commands_en']);
+    page.nav.children[3].click();
+    assert.deepEqual(visible(), ['alerts', 'credentials', 'botErrorsSection']);
+    assert.equal(page.nav.children[3]['aria-pressed'], 'true');
+    context.window.buildManageTabs(page);
+    assert.equal(page.nav.children[3].classList.values.has('is-active'), true);
+    context.window.showManageSection(page.sections[1]);
+    assert.equal(page.nav.children[0].classList.values.has('is-active'), true);
+    assert.equal(page.sections[1].open, true);
+    assert.equal(page.sections[1].classList.values.has('is-tab-hidden'), false);
+});
+
 test('main menu keeps the active group visible after direct or category navigation', () => {
     let update;
     let height;
@@ -233,7 +296,7 @@ test('main menu keeps the active group visible after direct or category navigati
     assert.equal(height, '110px');
 });
 
-test('grouped page sections remain visible and restore selection when rebuilt', () => {
+test('design categories sort related sections, remember selections and restore them when rebuilt', () => {
     function node(tag) {
         return {
             tag, children: [], classList: {
@@ -262,8 +325,14 @@ test('grouped page sections remain visible and restore selection when rebuilt', 
         },
         insertBefore(nav) { this.nav = nav; }
     };
-    page.sections = ['ערכת תצוגה', 'רקע'].map((text, index) => ({
-        id: index === 1 ? 'backgroundSettingsSection' : '',
+    page.sections = [
+        ['ערכת תצוגה', 'themeGallerySection'], ['רקע', 'backgroundSettingsSection'],
+        ['הדרכה', 'usageCoachPanel'], ['אנימציית שם המשתמש', 'nameInvitePanel'],
+        ['משחקים', 'gamesPanel'], ['כותרת', 'touchAnimationPanel'],
+        ['טעינה', 'loaderDesignSection'], ['צלילים', 'audioDesignSection'],
+        ['פס גלילה', 'productScrollbarPanel'], ['חלון משתמש', 'userWindowPanel'], ['כרטיסי מוצרים', 'productCardsPanel']
+    ].map(([text, id]) => ({
+        id,
         parentElement: page, classList: node('section').classList,
         querySelector: () => ({ childNodes: [{ nodeType: 3, textContent: text }] }),
         closest: () => null, hasAttribute: () => false
@@ -271,7 +340,24 @@ test('grouped page sections remain visible and restore selection when rebuilt', 
     const context = { window: {}, document: { querySelectorAll: () => [], createElement: node } };
     vm.runInNewContext(fs.readFileSync(require.resolve('../public/js/manage-tabs.js'), 'utf8'), context);
     context.window.buildManageTabs(page);
-    assert.deepEqual(page.nav.children.map(group => group.children[0].textContent), ['ערכת עיצוב', 'רקע']);
+    assert.deepEqual(page.nav.children.map(group => group.children[0].textContent),
+        ['ערכת עיצוב', 'רקע', 'רכיבי החנות', 'אנימציות', 'מגע ומשחקים', 'צלילים וטעינה']);
+    assert.deepEqual(page.nav.children[2].children[1].children.map(button => button.textContent), ['כרטיסי מוצרים', 'פס גלילה', 'חלון משתמש']);
+    page.nav.children[2].children[1].children[1].click();
+    assert.equal(page.sections[8].open, true);
+    assert.equal(page.sections[8].classList.values.has('is-tab-hidden'), false);
+    assert.deepEqual(page.nav.children[3].children[1].children.map(button => button.textContent), ['אנימציית שם המשתמש', 'הדרכה']);
+    assert.deepEqual(page.nav.children[4].children[1].children.map(button => button.textContent), ['כותרת', 'משחקים']);
+    assert.deepEqual(page.nav.children[5].children[1].children.map(button => button.textContent), ['צלילים', 'טעינה']);
+    page.nav.children[3].children[0].click();
+    assert.equal(page.sections[3].open, true);
+    assert.equal(page.sections[3].classList.values.has('is-tab-hidden'), false);
+    page.nav.children[3].children[1].children[1].click();
+    page.nav.children[4].children[0].click();
+    assert.equal(page.sections[5].classList.values.has('is-tab-hidden'), false);
+    page.nav.children[3].children[0].click();
+    assert.equal(page.sections[2].classList.values.has('is-tab-hidden'), false);
+    assert.equal(page.nav.children.filter(group => group.classList.values.has('is-current')).length, 1);
     page.nav.children[1].children[1].children[0].click();
     assert.equal(page.sections[1].open, true);
     context.window.buildManageTabs(page);

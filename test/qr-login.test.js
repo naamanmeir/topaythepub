@@ -122,6 +122,7 @@ test('QR entry title is configurable per language, escaped, authorized and audit
     await once(server, 'listening');
     t.after(async () => {
         await new Promise(resolve => server.close(resolve));
+        await audit.list();
         await fs.rm(directory, { recursive: true, force: true });
     });
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -138,7 +139,11 @@ test('QR entry title is configurable per language, escaped, authorized and audit
     }
     const title = '<script>alert(1)</script>';
     assert.equal((await post({ he: ` ${title} `, en: 'Hello pub' })).status, 200);
-    assert.deepEqual(await (await get('/manage/qr-login/page-title')).json(), { he: title, en: 'Hello pub' });
+    const settings = await (await get('/manage/qr-login/page-title')).json();
+    assert.equal(settings.he, title);
+    assert.equal(settings.en, 'Hello pub');
+    assert.equal(settings.invalidHe, '');
+    assert.equal(settings.offlineEn, '');
     const hebrew = await (await get('/q')).text();
     assert.match(hebrew, /<h1>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/h1>/);
     assert.match(await (await get('/q', { 'x-lang': 'en' })).text(), /<h1>Hello pub<\/h1>/);
@@ -149,6 +154,33 @@ test('QR entry title is configurable per language, escaped, authorized and audit
     assert.equal((await post({ he: '', en: '' })).status, 200);
     assert.match(await (await get('/q')).text(), /הקיוסק של הפאב/);
     assert.match(await (await get('/q', { 'x-lang': 'en' })).text(), /Pub kiosk/);
+    const message = '<script>custom message</script>';
+    assert.equal((await post({ he: '', en: '', invalidHe: ` ${message} `, invalidEn: 'Ask staff' })).status, 200);
+    assert.equal(uiConfig.qrLoginInvalidHe, message);
+    const page = await (await get('/q')).text();
+    assert.ok(page.includes('\\u003cscript>custom message\\u003c/script>'));
+    assert.match(await (await get('/q', { 'x-lang': 'en' })).text(), /Ask staff/);
+    assert.equal((await post({ he: '', en: '', invalidHe: null, invalidEn: '' })).status, 400);
+    assert.equal((await post({ he: '', en: '', invalidHe: 'x'.repeat(1001), invalidEn: '' })).status, 400);
+    assert.equal((await post({ he: '', en: '', invalidHe: '\u0000', invalidEn: '' })).status, 400);
+    assert.ok(!JSON.stringify((await audit.list()).entries).includes('custom message'));
+    assert.equal((await post({ he: '', en: '', invalidHe: '', invalidEn: '' })).status, 200);
+    assert.match(await (await get('/q')).text(), /קוד ה-QR כבר לא בתוקף/);
+    assert.match(await (await get('/q', { 'x-lang': 'en' })).text(), /This QR code is no longer valid/);
+    const additional = Object.fromEntries(['paused', 'closed', 'full', 'busy', 'failed', 'offline']
+        .flatMap(key => ['He', 'En'].map(lang => [key + lang, `${key}-${lang}`])));
+    assert.equal((await post({ he: '', en: '', ...additional })).status, 200);
+    for (const lang of ['He', 'En']) {
+        const html = await (await get('/q', { 'x-lang': lang === 'En' ? 'en' : 'he' })).text();
+        for (const key of ['paused', 'closed', 'full', 'busy', 'failed', 'offline']) {
+            assert.ok(html.includes(`${key}-${lang}`));
+        }
+    }
+    assert.equal((await post({ he: '', en: '', offlineHe: null })).status, 400);
+    assert.equal((await post({ he: '', en: '', closedEn: 'x'.repeat(1001) })).status, 400);
+    const blanks = Object.fromEntries(Object.keys(additional).map(key => [key, '']));
+    assert.equal((await post({ he: '', en: '', ...blanks })).status, 200);
+    assert.match(await (await get('/q')).text(), /אין חיבור לשרת/);
 });
 
 test('QR title editor loads before allowing edits and reports save failures', async () => {
@@ -156,11 +188,15 @@ test('QR title editor loads before allowing edits and reports save failures', as
     const template = await fs.readFile(path.join(__dirname, '../views/manage.ejs'), 'utf8');
     assert.match(template, /id="qrPageTitleFields" disabled/);
     const form = {
-        elements: { he: { value: '' }, en: { value: '' } },
+        elements: { he: { value: '' }, en: { value: '' }, invalidHe: { value: '' }, invalidEn: { value: '' } },
         button: { disabled: false },
         addEventListener(event, callback) { this.submit = callback; },
         querySelector() { return this.button; }
     };
+    for (const key of ['paused', 'closed', 'full', 'busy', 'failed', 'offline']) {
+        form.elements[key + 'He'] = { value: '' };
+        form.elements[key + 'En'] = { value: '' };
+    }
     const status = { textContent: '' };
     const fields = { disabled: true };
     let fail = true;
@@ -172,7 +208,8 @@ test('QR title editor loads before allowing edits and reports save failures', as
         api: async (route, body) => {
             if (fail) throw new Error('unavailable');
             if (body) { posted = body; return body; }
-            return { he: 'שלום', en: 'Hello' };
+            return { ...Object.fromEntries(Object.keys(form.elements).map(key => [key, ''])),
+                he: 'שלום', en: 'Hello', invalidHe: 'פנו לצוות', invalidEn: 'Ask staff', closedHe: 'סגור' };
         },
         run: task => task(), loadList: async () => {}, loadOrders: async () => {}, loadLog: async () => {},
         loadActions: async () => {}
@@ -185,14 +222,74 @@ test('QR title editor loads before allowing edits and reports save failures', as
     await window.loadQrLogins();
     assert.equal(fields.disabled, false);
     assert.equal(form.elements.he.value, 'שלום');
+    assert.equal(form.elements.invalidHe.value, 'פנו לצוות');
+    assert.equal(form.elements.closedHe.value, 'סגור');
     form.elements.he.value = 'כותרת חדשה';
     await form.submit({ preventDefault() {} });
     assert.equal(posted.he, 'כותרת חדשה');
-    assert.match(status.textContent, /נשמרה/);
+    assert.equal(posted.invalidEn, 'Ask staff');
+    assert.equal(posted.closedHe, 'סגור');
+    assert.match(status.textContent, /נשמרו/);
     fail = true;
     await form.submit({ preventDefault() {} });
     assert.match(status.textContent, /נכשלה/);
     assert.equal(form.button.disabled, false);
+});
+
+test('QR entry selects the matching failure message and distinguishes offline from server errors', async () => {
+    const template = await fs.readFile(path.join(__dirname, '../views/qrLogin.ejs'), 'utf8');
+    const code = template.slice(template.indexOf('            async function enter()'), template.indexOf("            button.addEventListener('click', enter)"));
+    const status = {};
+    const button = {};
+    const messages = Object.fromEntries(['wait', 'invalid', 'busy', 'failed', 'paused', 'closed', 'full', 'offline']
+        .map(key => [key, key]));
+    let response;
+    const context = {
+        status, button, messages, location: { hash: '#code', replace() {} },
+        device: async () => undefined,
+        fetch: async () => { if (response instanceof Error) throw response; return response; }
+    };
+    vm.runInNewContext(code, context);
+    for (const [httpStatus, error, expected] of [[404, 'invalid_link', 'invalid'],
+        [429, 'too_many_attempts', 'busy'], [403, 'paused', 'paused'],
+        [403, 'closed', 'closed'], [403, 'full', 'full'], [500, 'error', 'failed']]) {
+        response = { ok: false, status: httpStatus, json: async () => ({ error }) };
+        await context.enter();
+        assert.equal(status.textContent, expected);
+    }
+    response = new Error('Network failure');
+    await context.enter();
+    assert.equal(status.textContent, 'offline');
+    assert.equal(button.hidden, false);
+    response = { ok: false, json: async () => { throw new Error('Invalid JSON'); } };
+    await context.enter();
+    assert.equal(status.textContent, 'failed');
+});
+
+test('QR entry text uses foldable bilingual fields and one shared save bar', async () => {
+    const template = await fs.readFile(path.join(__dirname, '../views/manage.ejs'), 'utf8');
+    const markup = template.slice(template.indexOf('<details class="staff-section" id="qrPageTitleSection">'),
+        template.indexOf('<details class="staff-section" id="qrNew">'));
+    const rendered = require('ejs').render(markup);
+    assert.equal((rendered.match(/class="qrFold"/g) || []).length, 8);
+    for (const key of ['invalid', 'paused', 'closed', 'full', 'busy', 'offline', 'failed']) {
+        for (const lang of ['He', 'En']) assert.match(rendered, new RegExp(`name="${key}${lang}"`));
+    }
+    assert.equal((rendered.match(/type="submit"/g) || []).length, 1);
+    assert.match(rendered, /class="qrEntryTextSave">[\s\S]*id="qrPageTitleStatus"/);
+    const styles = await fs.readFile(path.join(__dirname, '../public/css/staff.css'), 'utf8');
+    assert.match(styles, /\.qrEntryTextPair\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+    assert.match(styles, /@media \(max-width: 600px\)\s*\{\s*\.staff-panel \.qrEntryTextPair\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+});
+
+test('QR usage follows configuration and has a bounded scrollable table', async () => {
+    const template = await fs.readFile(path.join(__dirname, '../views/manage.ejs'), 'utf8');
+    const editor = template.slice(template.indexOf('id="qrEditor"'), template.indexOf('id="qrStatusLine"'));
+    assert.ok(editor.indexOf('id="qrUsageSection"') > editor.indexOf('id="qrDesignForm"'));
+    assert.ok(editor.indexOf('id="qrUsageSection"') > editor.indexOf('id="qrDownload"'));
+    assert.match(editor, /id="qrUsageSection"[\s\S]*class="qrTableWrap" tabindex="0" role="region"/);
+    const styles = await fs.readFile(path.join(__dirname, '../public/css/staff.css'), 'utf8');
+    assert.match(styles, /#qrUsageSection \.qrTableWrap\s*\{[^}]*max-height: min\(45vh, 360px\);[^}]*overflow: auto/);
 });
 
 test('QR usage tables isolate IPv4 and IPv6 addresses in left-to-right text', async () => {

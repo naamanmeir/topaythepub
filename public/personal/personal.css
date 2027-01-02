@@ -2,11 +2,96 @@
 .personal-page { direction: inherit; }
 .personal-page.personal-custom-colors { background: var(--personal-background); }
 .personal-page [hidden] { display: none !important; }
+.personal-page #messageGreetingRow {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-block: 6px 8px;
+}
+.personal-page #divTopMenu .topMenuDiv:has(#userIndic) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(40%);
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    min-height: 44px;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+}
+body.personal-page #divTopMenu .topMenuDiv:has(#userIndic) #userPageButton {
+    grid-area: 1 / 1;
+    justify-self: start;
+    width: 100%;
+    height: auto;
+    min-height: 50px;
+    max-width: 240px;
+    padding: 8px 10px;
+    gap: 8px;
+    font-size: calc(1rem * var(--shop-font-scale, 1));
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+.personal-page #divTopMenu .topMenuDiv:has(#userIndic) #userPageButton::before {
+    width: 28px;
+    height: 28px;
+}
+.personal-page #divTopMenu .topMenuDiv:has(#userIndic) #userIndic {
+    grid-area: 1 / 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-self: stretch;
+    gap: 6px;
+    min-width: 0;
+    max-width: 160px;
+}
+body.personal-page #messageGreetingRow:has(> #display[data-messages-muted="on"]:not([hidden]))
+    .topMenuDiv:has(#userIndic .logged) {
+    grid-template-columns: minmax(0, 1fr) fit-content(40%);
+}
+body.personal-page #divTopMenu .topMenuDiv #userIndic button.indicHint.personal-game-launcher {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    margin: 0;
+    height: auto;
+    min-height: 44px;
+    padding: 6px 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+body.personal-page #divTopMenu .topMenuDiv #userIndic button.indicHint.personal-game-launcher::after {
+    display: none;
+}
+.personal-page #userIndic .personal-game-launcher:not(:disabled) { cursor: grab; }
+.personal-page .personal-game-launcher:not(:disabled)::before { content: "🧺"; }
+.personal-page .personal-game-launcher:not(:disabled)::after { content: "🍎"; }
+.personal-page .personal-game-launcher::before,
+.personal-page .personal-game-launcher::after { flex-shrink: 0; }
+.personal-page #userIndic .personal-game-launcher.picking { cursor: grabbing; box-shadow: none; }
 .personal-page #divFullPage { position: relative; }
+html:not(.page-ready) .personal-page :is(#buttons, .personal-cart-total, #boardButtonContainer) { opacity: 0; pointer-events: none; }
+.personal-page #deleteReview::backdrop { background: rgba(0, 0, 0, .6); }
+.personal-page #deleteReview { margin: 0; }
+.personal-page #deleteReview button:disabled { opacity: .5; cursor: not-allowed; }
 .personal-page #personalMenuSpacer { flex: 0 0 64px; }
-.personal-page #divHeader:not([hidden]) + #personalMenuSpacer { display: none; }
+.personal-page #divFullPage:has(#divHeader:not([hidden])) #personalMenuSpacer { display: none; }
 .personal-page #divContent { display: flex; flex-direction: column; }
 .personal-page #selectedCustomer { cursor: default; min-width: 0; flex: 1 1 auto; }
+.personal-page #userIndic { min-width: 0; max-width: 100%; }
+.personal-page #balanceGameScores { max-width: 100%; }
+.personal-page #accountWindow #balanceGameScores { margin-block: 6px; }
+.personal-page #balanceGameScores .userGameScores { gap: 6px; margin-top: 0; }
 .personal-page #registration {
     align-self: center;
     width: min(100%, 560px);
@@ -50,42 +135,30 @@
     color: var(--text01);
     font-size: .9rem;
 }
-.personal-page #productsDiv .itemCount {
-    left: auto;
-    right: auto;
-    inset-inline-start: 8px;
-    z-index: 2;
-    min-width: 54px;
-    min-height: 54px;
-    padding: 8px;
-    border: 2px solid #fff;
-    background: #174c3b;
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
-    font-size: 1.6rem;
-    line-height: 1;
-    pointer-events: auto;
-    cursor: pointer;
-}
-.personal-page #productsDiv .item.has-count:not(.has-image) itemName,
-.personal-page #productsDiv .item.has-count:not(.has-image) itemPrice {
-    max-width: 100%;
-    padding-inline-start: 62px;
-}
-.personal-page #productsDiv .itemCount:focus-visible { outline: 3px solid var(--text04); outline-offset: 2px; }
 .personal-page .personal-cart-total { order: 4; color: var(--text01); text-align: center; font-weight: 700; }
-.personal-page #review ul { text-align: start; }
 .personal-page #accountStatus { font-size: 1rem; }
+.personal-page #accountWindow { gap: 6px; }
+.personal-page #accountIdentity { flex: none; }
+.personal-page #accountHistory { min-height: 0; }
+.personal-page #accountWindow #userInfoTableDiv { margin: 0; max-height: 34dvh; }
+.personal-page .personalHistoryTools { flex: none; color: var(--text01); text-align: start; }
+.personal-page .personalHistoryFilters { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+.personal-page .personalHistoryFilters > input { flex: 1 1 100%; min-width: 0; }
+.personal-page .personalHistoryFilters label { display: flex; flex: 1 1 120px; flex-direction: column; min-width: 0; }
+.personal-page .personalHistoryFilters :is(input, button) { min-height: 40px; min-width: 0; font: inherit; }
+.personal-page .personalHistoryFilters input { width: 100%; padding: 4px 8px; border: 1px solid var(--border01); border-radius: 10px; background: var(--bg03); color: var(--text01); }
+.personal-page .personalAccountSummary { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; color: var(--text01); font-size: .85rem; }
+.personal-page #accountWindow #windowButtons { flex-wrap: wrap; }
+.personal-page #accountWindow .windowButton:disabled { opacity: .5; cursor: not-allowed; }
 .personal-page #audioHistory { margin: 12px 0; color: var(--text01); }
 .personal-page #audioHistoryList { max-height: 12rem; overflow-y: auto; }
+.personal-page #audioHistoryList li { padding: 6px 8px; text-align: start; border-bottom: 1px solid var(--border01); }
+.personal-page #audioHistoryList p { margin-block: 4px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .personal-page #audioHistory button { min-height: 44px; font: inherit; }
 .personal-page .messageWindowAudio { align-self: center; min-height: 44px; padding: 8px 16px; font: inherit; }
-.personal-page #divSideMenu { max-height: 100dvh; overflow-y: auto; transition: width .6s, border-width .6s; }
-.personal-page #divSideMenu.is-open { width: 10rem; border-width: 2px; }
 .personal-page #divSideMenu .sideMenuDiv button:disabled,
 .personal-page #buttons button:disabled { opacity: .5; cursor: not-allowed; }
 .personal-page #personalBoardStatus { margin: 0 12px; color: var(--text01); }
-.personal-page #contextMenu .cmenuItems { border: 0; cursor: pointer; }
 
 /* Same non-selectable behavior as the main app; typing fields and forum posts stay usable. */
 .personal-page, .personal-page * {

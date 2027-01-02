@@ -64,7 +64,7 @@ test('unified device list supports editing, reveal, activity and refresh failure
     const response = data => ({ ok: true, headers: { get: () => 'application/json' }, json: async () => data });
     const context = {
         window: {
-            confirm: () => confirm,
+            uiConfirm: () => confirm,
             setInterval(callback, delay) { assert.equal(delay, 5000); poll = callback; },
             setTimeout(callback, delay) { if (delay === 30000) expire = callback; else callback(); }
         },

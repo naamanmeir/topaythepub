@@ -1,16 +1,21 @@
 const { randomUUID } = require('node:crypto');
 
 const maxBytes = 400 * 1024;
+const maxStoredBytes = 64 * 1024 * 1024;
 const lifetimeMs = 2 * 60 * 1000;
 const clips = new Map();
 
-function decodeWav(encoded) {
-    if (typeof encoded !== 'string' || encoded.length > Math.ceil(maxBytes / 3) * 4 ||
-        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
-        throw new TypeError('Invalid WAV data');
+function decodeWav(encoded, { maxDuration = 10, maxSize = maxBytes } = {}) {
+    let data;
+    if (Buffer.isBuffer(encoded)) data = encoded;
+    else {
+        if (typeof encoded !== 'string' || encoded.length > Math.ceil(maxSize / 3) * 4 ||
+            encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) {
+            throw new TypeError('Invalid WAV data');
+        }
+        data = Buffer.from(encoded, 'base64');
     }
-    const data = Buffer.from(encoded, 'base64');
-    if (data.length < 44 || data.length > maxBytes || data.toString('ascii', 0, 4) !== 'RIFF' ||
+    if (data.length < 44 || data.length > maxSize || data.toString('ascii', 0, 4) !== 'RIFF' ||
         data.readUInt32LE(4) !== data.length - 8 || data.toString('ascii', 8, 12) !== 'WAVE') {
         throw new TypeError('Invalid WAV file');
     }
@@ -39,8 +44,8 @@ function decodeWav(encoded) {
         }
         offset = end + (length % 2);
     }
-    if (!format || !samples || samples % format.align || samples / format.byteRate > 10) {
-        throw new TypeError('WAV clip must be at most 10 seconds');
+    if (!format || !samples || samples % format.align || samples / format.byteRate > maxDuration) {
+        throw new TypeError(`WAV clip must be at most ${maxDuration} seconds`);
     }
     return data;
 }
@@ -55,6 +60,9 @@ function removeExpired() {
 function store(data, recipients) {
     removeExpired();
     if (clips.size >= 16) throw new Error('Audio clip capacity reached');
+    let total = data.length;
+    for (const clip of clips.values()) total += clip.data.length;
+    if (total > maxStoredBytes) throw new Error('Audio clip capacity reached');
     const id = randomUUID();
     clips.set(id, { data, recipients: new Set(recipients), expires: Date.now() + lifetimeMs });
     const timer = setTimeout(() => clips.delete(id), lifetimeMs);

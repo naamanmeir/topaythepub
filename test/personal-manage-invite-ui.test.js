@@ -6,14 +6,21 @@ const vm = require('node:vm');
 function setup() {
     const elements = new Map();
     function element() {
-        return {
+        const item = {
             value: '', textContent: '', disabled: false, children: [], handlers: {},
             addEventListener(type, handler) { this.handlers[type] = handler; },
             replaceChildren(...children) { this.children = children; this.textContent = ''; },
-            append(child) { this.children.push(child); },
+            append(...children) { this.children.push(...children); },
+            insertBefore(child, reference) {
+                const index = this.children.indexOf(reference);
+                this.children.splice(index < 0 ? this.children.length : index, 0, child);
+            },
+            setAttribute(name, value) { this[name] = value; },
             reportValidity() { return true; },
             select() {}, focus() {}
         };
+        Object.defineProperty(item, 'id', { set(id) { elements.set(id, item); } });
+        return item;
     }
     const get = id => {
         if (!elements.has(id)) elements.set(id, element());
@@ -35,6 +42,7 @@ function setup() {
             if (url.includes('customers?q=')) {
                 return { ok: true, json: async () => [{ id: 1, name: 'Alice', nick: 'Ali' }, { id: 2, name: 'Bob', nick: '' }] };
             }
+            if (url.includes('/customer/')) return new Promise(() => {});
             return new Promise(resolve => requests.push({ url, body: JSON.parse(options.body), resolve }));
         }
     };
@@ -47,7 +55,8 @@ function setup() {
             timers.clear();
             await Promise.all(pending.map(fn => fn()));
         },
-        copied: () => copy
+        copied: () => copy,
+        selectCustomer: id => context.selectPersonalCustomer(id)
     };
 }
 
@@ -108,4 +117,38 @@ test('changing the selected customer clears the link and ignores stale creation 
     requests[1].resolve({ ok: true, json: async () => ({ token: 'new' }) });
     await next;
     assert.match(get('personalInviteLink').value, /#invite=new$/);
+});
+
+test('selected customer can create and copy a fresh single-use link', async () => {
+    const { get, requests, copied, selectCustomer } = setup();
+    selectCustomer(2);
+    get('personalCustomerInviteHours').value = '48';
+    const pending = get('personalCustomerInvite').handlers.click();
+    assert.deepEqual(requests[0].body, { clientId: 2, hours: 48 });
+    requests[0].resolve({ ok: true, json: async () => ({ token: 'new-link' }) });
+    await pending;
+    assert.equal(get('personalCustomerInviteLink').value, 'https://pub.example/personal/#invite=new-link');
+    await get('personalCustomerCopyInvite').handlers.click();
+    assert.equal(copied(), 'https://pub.example/personal/#invite=new-link');
+    get('personalCustomerInviteHours').handlers.input();
+    assert.equal(get('personalCustomerInviteLink').value, '');
+});
+
+test('customer link is cleared on search and stale invitation responses cannot appear for another customer', async () => {
+    const { get, requests, selectCustomer } = setup();
+    selectCustomer(1);
+    const pending = get('personalCustomerInvite').handlers.click();
+    get('personalCustomerSearch').handlers.input();
+    assert.equal(get('personalCustomerInvite').disabled, true);
+    assert.equal(get('personalCustomerPanel').hidden, true);
+    selectCustomer(2);
+    requests[0].resolve({ ok: true, json: async () => ({ token: 'old-link' }) });
+    await pending;
+    assert.equal(get('personalCustomerInviteLink').value, '');
+    assert.equal(get('personalCustomerInvite').disabled, false);
+    const next = get('personalCustomerInvite').handlers.click();
+    assert.equal(requests[1].body.clientId, 2);
+    requests[1].resolve({ ok: false, status: 403 });
+    await next;
+    assert.match(get('personalCustomerInviteStatus').textContent, /נכשלה/);
 });

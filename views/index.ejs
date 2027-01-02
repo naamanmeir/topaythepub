@@ -11,9 +11,17 @@
     <link rel="manifest" href="/install/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/install/icon-192.png">
     <link rel="stylesheet" href="./css/style.css?version=#">
-    <link rel="stylesheet" id="themeStylesheet" href="<%= locals.themeCss || '' %>">
     <link rel="stylesheet" href="./css/shop.css">
     <link rel="stylesheet" href="./css/board-composer.css">
+    <link rel="stylesheet" href="./css/forum-look.css">
+    <link rel="stylesheet" href="./css/name-invite.css">
+    <link rel="stylesheet" href="./css/games.css">
+    <link rel="stylesheet" href="./css/product-cards.css">
+    <link rel="stylesheet" href="./css/usage-coach.css">
+    <link rel="stylesheet" href="./css/ui-elements.css">
+    <link rel="stylesheet" href="./css/ui-dialogs.css">
+    <link rel="stylesheet" href="./css/about-window.css">
+    <script src="js/ui-dialogs.js"></script>
     <link rel="stylesheet" href="/css/sound.css">
     <link rel="stylesheet" href="/css/loader.css">
     <link rel="stylesheet" href="/css/scroll-border.css">
@@ -28,8 +36,16 @@
 
     <!-- The theme is applied before anything is drawn, so the default light page never flashes. -->
     <script type="application/json" id="initialUiConfig"><%- uiConfigJson %></script>
+    <script src="js/power-saver.js"></script>
     <script src="js/theme-presets.js"></script>
+    <script src="js/forum-look.js"></script>
+    <script src="js/ui-elements.js"></script>
+    <script src="js/product-image-zoom.js"></script>
+    <script src="js/product-cards.js"></script>
+    <script src="js/product-card.js"></script>
+    <script src="js/product-scroll.js" defer></script>
     <script src="js/shop-appearance.js"></script>
+    <script src="js/touch-nag.js" defer></script>
     <script src="js/touch-forest.js" defer></script>
     <script src="js/initial-appearance.js"></script>
 
@@ -38,12 +54,19 @@
     <div class="divFullPage" id="divFullPage">
 
         <div class="header" id="divHeader"><%- headerHtml %></div>
+        <button type="button" data-sound-toggle></button>
 
-        <div class="display" id="display" hidden>
-            <div class="displayMessage" id="displayMessage"></div>
+        <div class="messageGreetingRow" id="messageGreetingRow">
+            <div class="display" id="display" data-message-toggle="on" hidden>
+                <button type="button" id="displayMessagesToggle" aria-pressed="false"
+                    aria-label="<%= labels.muteMessages %>" data-mute-label="<%= labels.muteMessages %>"
+                    data-show-label="<%= labels.showMessages %>" data-load-error="<%= labels.messageMuteLoadError %>"
+                    data-save-error="<%= labels.messageMuteSaveError %>">📣</button>
+                <div class="displayMessage" id="displayMessage"></div>
+            </div>
+
+            <div class="topmenu" id="divTopMenu"><%- topMenuHtml %></div>
         </div>
-
-        <div class="topmenu" id="divTopMenu"><%- topMenuHtml %></div>
 
         <div class="sidemenu" id="divSideMenu"></div>  
 
@@ -55,8 +78,6 @@
 
         <div class="messageBoard" id="divMessageBoard"></div>
 
-        <div class="divAboutClose" id="divAbout"></div>
-
         <div class="footerDiv" id="divFooter"><%- footerHtml %></div>
 
         <script src="/js/display-messages.js"></script>
@@ -67,11 +88,21 @@
         <script src="js/view-prefs.js"></script>
         <script src="js/image-delivery.js" defer></script>
         <script src="js/message-window.js"></script>
+        <script src="js/order-receipt.js"></script>
+        <script src="js/about-window.js"></script>
+        <script src="js/side-menu.js"></script>
         <script src="js/script_main.js"></script>
+        <script src="js/style-picker.js"></script>
         <script src="js/board-composer.js"></script>
         <script src="js/board-tools.js"></script>
+        <script src="js/board-actions.js"></script>
         <script src="js/board-upload.js"></script>
         <script src="js/script_mboard.js"></script>
+        <script src="js/name-invite.js"></script>
+        <script src="js/game-registry.js"></script>
+        <script src="js/badge-pick.js"></script>
+        <script src="js/lasso-game.js"></script>
+        <script src="js/usage-coach.js"></script>
 
     </div>
 

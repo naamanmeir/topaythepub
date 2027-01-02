@@ -4,10 +4,9 @@ const os = require('node:os');
 const path = require('node:path');
 
 const maxInput = 10 * 1024 * 1024;
-const maxSamples = 16000 * 10;
 let active = 0;
 
-function decode(data, filename) {
+function decode(data, filename, maxDuration) {
     return new Promise((resolve, reject) => {
         const input = filename
             ? ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov', '-enable_drefs', '0', '-i', filename]
@@ -15,7 +14,7 @@ function decode(data, filename) {
         const child = spawn('ffmpeg', [
             '-hide_banner', '-loglevel', 'error', '-nostdin', '-threads', '1',
             ...input, '-map', '0:a:0',
-            '-vn', '-sn', '-dn', '-t', '10.02', '-ac', '1', '-ar', '16000',
+            '-vn', '-sn', '-dn', '-t', String(maxDuration + 0.02), '-ac', '1', '-ar', '16000',
             '-f', 's16le', 'pipe:1'
         ], { stdio: [filename ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
         const chunks = [];
@@ -35,7 +34,7 @@ function decode(data, filename) {
         }
         child.stdout.on('data', chunk => {
             size += chunk.length;
-            if (size > maxSamples * 2) {
+            if (size > 16000 * maxDuration * 2) {
                 failure = new RangeError('audio_duration');
                 child.kill();
             } else {
@@ -51,20 +50,21 @@ function decode(data, filename) {
     });
 }
 
-async function decodeMov(data) {
+async function decodeMov(data, maxDuration) {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pub-audio-'));
     const filename = path.join(directory, 'input');
     try {
         await fs.writeFile(filename, data, { mode: 0o600 });
-        return await decode(data, filename);
+        return await decode(data, filename, maxDuration);
     } finally {
         await fs.rm(filename, { force: true });
         await fs.rmdir(directory);
     }
 }
 
-async function convertAudio(data) {
+async function convertAudio(data, maxDuration = 10) {
     if (!Buffer.isBuffer(data) || !data.length || data.length > maxInput) throw new TypeError('audio_size');
+    if (!Number.isInteger(maxDuration) || maxDuration < 1 || maxDuration > 300) throw new TypeError('audio_duration');
     if (active >= 2) {
         const error = new Error('audio_busy');
         error.code = 'AUDIO_BUSY';
@@ -74,11 +74,11 @@ async function convertAudio(data) {
     try {
         let pcm;
         try {
-            pcm = await decode(data);
+            pcm = await decode(data, undefined, maxDuration);
         } catch (error) {
             if (!(error instanceof TypeError) || error.message !== 'audio_format' ||
                 data.subarray(0, 64).indexOf('ftyp') < 4) throw error;
-            pcm = await decodeMov(data);
+            pcm = await decodeMov(data, maxDuration);
         }
         const header = Buffer.alloc(44);
         header.write('RIFF', 0);

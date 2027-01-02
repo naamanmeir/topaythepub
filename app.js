@@ -228,7 +228,7 @@ app.use('/img', sessionClassMW(100), imageDelivery.middleware(), express.static(
 app.use('/photobot', imageDelivery.middleware('photobot'), express.static(__dirname + '/public/img/photobot'));
 app.use('/qrCode', sessionClassMW(100), express.static(__dirname + '/public/img/qrCode'));
 app.use('/posts', sessionClassMW(100), imageDelivery.middleware('posts'), express.static(__dirname + '/public/img/posts'));
-app.use('/fonts', sessionClassMW(100), express.static(__dirname + '/public/fonts'));
+app.use('/fonts', express.static(__dirname + '/public/fonts'));
 // Accounting exports are not part of the kiosk, so QR visitors cannot read them.
 app.use('/report', require('./routes/accountingReports').reportAccess,
     express.static(__dirname + '/public/report'));

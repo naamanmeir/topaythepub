@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const formidable = require('formidable');
 const library = require('../module/tools/mediaLibrary');
+const storage = require('../module/tools/storageReport');
 const { errorLogger } = require('../module/logger');
 
 const router = express.Router();
@@ -36,6 +37,14 @@ function fail(res, error) {
 router.get('/', async (req, res) => {
     try {
         res.set('Cache-Control', 'no-store').json({ ok: true, ...(await library.list()) });
+    } catch (error) {
+        fail(res, error);
+    }
+});
+
+router.get('/storage', async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store').json({ ok: true, ...(await storage.report()) });
     } catch (error) {
         fail(res, error);
     }

@@ -1,6 +1,21 @@
 (function () {
     const display = document.getElementById('display');
     const track = document.getElementById('displayMessage');
+    const muteButton = document.getElementById('displayMessagesToggle');
+    const storageKey = 'shopMessagesMuted';
+    let muted = false;
+    let preferenceError = '';
+    if (muteButton) {
+        try {
+            const saved = window.localStorage.getItem(storageKey);
+            if (saved !== null && saved !== '0' && saved !== '1') throw new Error('Invalid message visibility preference');
+            muted = saved === '1';
+        } catch (error) {
+            console.warn('Unable to read message visibility preference:', error);
+            preferenceError = muteButton.dataset.loadError || 'Unable to read the saved message preference.';
+        }
+        display.dataset.messageToggle = 'on';
+    }
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let messages = [];
     let signature = '';
@@ -8,6 +23,12 @@
     let animations = [];
     let timer;
     let position = 0;
+    // One pass over the messages, so a random order is not redrawn at every turn.
+    let round = null;
+    // Pinned since the last load: these are shown first.
+    let fresh = [];
+    // The zoom effect takes turns: grows away, then shrinks away.
+    let zoomedOut = false;
     const announcements = [];
     let requestInFlight = false;
     let refreshPending = false;
@@ -35,7 +56,26 @@
         zoom: ['scale(.4)', 'scale(1.35)'],
         flip: ['rotateX(90deg)', 'rotateX(-90deg)'],
         bounce: ['scale(.2)', 'translateY(110%)'],
-        typewriter: ['none', 'none']
+        typewriter: ['none', 'none'],
+        drop: ['translateY(-140%)', 'translateY(140%)'],
+        swing: ['rotate(-22deg) translateY(-80%)', 'rotate(22deg) translateY(80%)'],
+        spin: ['rotate(-360deg) scale(0)', 'rotate(360deg) scale(0)'],
+        grow: ['translateY(60%) scale(1, 0)', 'scale(1.2, 0)'],
+        breeze: ['translateX(-45%) skewX(25deg)', 'translateX(45%) skewX(-25deg)'],
+        heartbeat: ['scale(.2)', 'scale(1.7)'],
+        dance: ['translateX(-50%) rotate(-18deg)', 'translateX(50%) rotate(18deg)'],
+        hop: ['translateY(130%) scale(.7)', 'translateY(-130%) scale(.7)'],
+        disco: ['rotateY(270deg) scale(.3)', 'rotateY(-270deg) scale(.3)']
+    };
+    // Movement while a message is up. It uses properties that the entrance and exit leave alone.
+    const idle = {
+        breeze: [1600, [{ rotate: '-1.5deg' }, { rotate: '1.5deg' }, { rotate: '-1.5deg' }]],
+        heartbeat: [1100, [1, 1.14, 1, 1.09, 1, 1].map(scale => ({ scale }))],
+        dance: [900, [['0 0', '0deg'], ['-6px -3px', '-4deg'], ['0 0', '0deg'], ['6px -3px', '4deg'], ['0 0', '0deg']]
+            .map(([translate, rotate]) => ({ translate, rotate }))],
+        hop: [800, [{ translate: '0 0', scale: '1 1' }, { translate: '0 -18%', scale: '.96 1.06' }, { translate: '0 0', scale: '1.06 .92' },
+            { translate: '0 0', scale: '1 1' }]],
+        disco: [2400, [0, 90, 180, 270, 360].map(turn => ({ filter: `hue-rotate(${turn}deg) saturate(2)` }))]
     };
 
     function clamp(value, min, max, fallback) {
@@ -49,6 +89,39 @@
         if (timer) clearTimeout(timer);
         timer = null;
     }
+
+    function updateMuteButton() {
+        if (!muteButton) return;
+        display.dataset.messagesMuted = muted ? 'on' : 'off';
+        muteButton.textContent = muted ? '⏸' : display.dataset.icon || '📣';
+        muteButton.setAttribute('aria-pressed', String(muted));
+        const label = muted ? muteButton.dataset.showLabel || 'Show messages' : muteButton.dataset.muteLabel || 'Hide messages';
+        muteButton.title = preferenceError ? label + ' — ' + preferenceError : label;
+        muteButton.setAttribute('aria-label', muteButton.title);
+    }
+
+    window.refreshDisplayLabels = updateMuteButton;
+    muteButton?.addEventListener('click', () => {
+        display.dataset.muteMotion = !document.hidden && !reducedMotion.matches &&
+            document.body.dataset?.shopMotion !== 'off' && !window.powerSaver?.resting &&
+            window.powerSaver?.level !== 'saver' ? 'on' : 'off';
+        muted = !muted;
+        preferenceError = '';
+        try {
+            window.localStorage.setItem(storageKey, muted ? '1' : '0');
+        } catch (error) {
+            console.warn('Unable to save message visibility preference:', error);
+            preferenceError = muteButton.dataset.saveError || 'Unable to save this preference. It applies only to this page.';
+        }
+        play();
+    });
+    display.addEventListener('transitionend', event => {
+        if (event.target !== display || event.propertyName !== 'width' || display.dataset.muteMotion !== 'on') return;
+        display.dataset.muteMotion = 'off';
+        // Recalculate message travel using the expanded viewport.
+        if (!muted) play();
+    });
+    updateMuteButton();
 
     function createItem(text) {
         const item = document.createElement('span');
@@ -75,18 +148,22 @@
         return result;
     }
 
-    // Shows one message at a time: appear, hold (panning if too wide), disappear.
+    // Shows one message at a time: appear, slide to its end if too wide, hold, disappear.
     function present(item, effect, holdMs, done) {
         track.replaceChildren(item);
         const name = effect === 'mix' ? Object.keys(effects)[Math.floor(Math.random() * Object.keys(effects).length)] :
             effects[effect] ? effect : 'fade';
         const shown = reducedMotion.matches ? 'fade' : name;
         const fade = config.scrollFadeMs;
+        const available = track.clientWidth || display.clientWidth;
         const overflow = reducedMotion.matches ? 0 :
-            Math.max(0, (item.getBoundingClientRect?.().width || 0) - display.clientWidth + 24);
-        const hold = Math.max(holdMs, overflow * 15);
-        const total = hold + fade * 2;
-        const [from, to] = effects[shown];
+            Math.max(0, (item.getBoundingClientRect?.().width || 0) - available + 24);
+        const wait = overflow ? config.scrollLongStartSec * 1000 : 0;
+        const pan = overflow / config.scrollLongPxPerSec * 1000;
+        // The display time starts only after the last word has arrived.
+        const total = fade * 2 + wait + pan + holdMs;
+        const [from, to] = shown === 'zoom' && (zoomedOut = !zoomedOut) === false ?
+            ['scale(1.8)', 'scale(.3)'] : effects[shown];
         const start = overflow ? (window.getComputedStyle?.(item).direction === 'ltr' ? 1 : -1) * overflow / 2 : 0;
         const at = (x, transform) => `translateX(${x}px)` + (transform === 'none' ? '' : ' ' + transform);
         const typing = shown === 'typewriter';
@@ -96,15 +173,28 @@
             { opacity: typing ? 1 : 0, transform: at(start, from), offset: 0, ...clip(closed),
                 easing: shown === 'bounce' ? 'cubic-bezier(.3, 1.7, .5, 1)' : typing ? 'steps(30, end)' : 'ease-out' },
             { opacity: 1, transform: at(start, 'none'), offset: fade / total, ...clip('inset(0 0 0 0)'), easing: 'linear' },
+            ...(overflow ? [
+                { opacity: 1, transform: at(start, 'none'), offset: (fade + wait) / total, ...clip('inset(0 0 0 0)'), easing: 'linear' },
+                { opacity: 1, transform: at(-start, 'none'), offset: (fade + wait + pan) / total, ...clip('inset(0 0 0 0)'), easing: 'linear' }
+            ] : []),
             { opacity: 1, transform: at(-start, 'none'), offset: 1 - fade / total, ...clip('inset(0 0 0 0)'), easing: 'ease-in' },
             { opacity: 0, transform: at(-start, to), offset: 1, ...clip('inset(0 0 0 0)') }
         ], { duration: total, fill: 'both' });
         animations = [animation];
+        if (idle[shown]) {
+            const [duration, frames] = idle[shown];
+            animations.push(item.animate(frames, { duration, iterations: Infinity }));
+        }
         animation.onfinish = () => { timer = setTimeout(done, config.scrollGapMs); };
     }
 
     function play() {
         stop();
+        updateMuteButton();
+        if (muted) {
+            announcements.length = 0;
+            fresh = [];
+        }
         const sessionHidden = display.dataset.sessionGuard && document.getElementById(display.dataset.sessionGuard).hidden;
         const announcement = announcements[0];
         const single = Boolean(announcement) || config.scrollEffect !== 'scroll';
@@ -116,6 +206,10 @@
             track.replaceChildren();
             return;
         }
+        if (muted) {
+            track.replaceChildren();
+            return;
+        }
         if (announcement) {
             present(createItem(announcement), config.scrollEventEffect, config.scrollEventSeconds * 1000, () => {
                 announcements.shift();
@@ -123,15 +217,29 @@
             });
             return;
         }
-        const ordered = prioritized();
         if (single) {
-            position %= ordered.length;
-            present(createItem(ordered[position].post), config.scrollEffect, config.scrollHoldSec * 1000, () => {
-                position++;
+            if (fresh.length) {
+                present(createItem(fresh[0].post), config.scrollEffect, config.scrollHoldSec * 1000, () => {
+                    fresh.shift();
+                    play();
+                });
+                return;
+            }
+            round = round || prioritized();
+            position %= round.length;
+            present(createItem(round[position].post), config.scrollEffect, config.scrollHoldSec * 1000, () => {
+                if (++position >= round.length) {
+                    position = 0;
+                    round = null;
+                }
                 play();
             });
             return;
         }
+        const isFresh = message => fresh.some(item => item.postid === message.postid);
+        const rest = prioritized().filter(message => !isFresh(message));
+        // The first to enter is at the right end when moving right, and at the left end when moving left.
+        const ordered = config.scrollDirection === 'left' ? [...rest, ...fresh] : [...fresh, ...rest];
         track.replaceChildren(...ordered.map(message => createItem(message.post)));
         if (reducedMotion.matches) return;
         const width = track.getBoundingClientRect().width;
@@ -142,7 +250,10 @@
         const animation = track.animate(edges.map(transform => ({ transform })),
             { duration: (width + viewportWidth) * config.scrollDelayMs, easing: 'linear' });
         animations = [animation];
-        animation.onfinish = play;
+        animation.onfinish = () => {
+            fresh = [];
+            play();
+        };
     }
 
     async function refresh() {
@@ -168,8 +279,15 @@
             const next = data.filter(item => typeof item.post === 'string' && item.post.trim());
             const nextSignature = JSON.stringify(next);
             if (nextSignature !== signature) {
+                if (signature) {
+                    const known = new Set(messages.map(message => message.postid));
+                    const current = new Set(next.map(message => message.postid));
+                    fresh = [...fresh.filter(message => current.has(message.postid)),
+                        ...next.filter(message => !known.has(message.postid))];
+                }
                 messages = next;
                 signature = nextSignature;
+                round = null;
                 if (!announcements.length) play();
             } else if (display.hidden) {
                 play();
@@ -187,7 +305,7 @@
 
     window.requestDisplayInfoRefresh = refresh;
     window.showDisplayAnnouncement = function (text) {
-        if (!config.scrollEventsEnabled || typeof text !== 'string' || !text.trim() || announcements.length >= 5) return;
+        if (muted || !config.scrollEventsEnabled || typeof text !== 'string' || !text.trim() || announcements.length >= 5) return;
         announcements.push(text);
         if (announcements.length === 1) play();
     };
@@ -201,6 +319,8 @@
             scrollFadeMs: clamp(next.scrollFadeMs, 200, 5000, 1000),
             scrollHoldSec: clamp(next.scrollHoldSec, 1, 60, 6),
             scrollGapMs: clamp(next.scrollGapMs, 0, 10000, 300),
+            scrollLongPxPerSec: clamp(next.scrollLongPxPerSec, 20, 200, 60),
+            scrollLongStartSec: clamp(next.scrollLongStartSec, 0, 10, 1),
             scrollPriorityMode: next.scrollPriorityMode || 'all',
             scrollEventsEnabled: next.scrollEventsEnabled !== false,
             scrollEventEffect: next.scrollEventEffect || 'bounce',
@@ -214,15 +334,29 @@
         document.documentElement.style.setProperty('--scroll-text-spacing', (Number(next.scrollTextSpacing) || 0) + 'px');
         window.shopThemes?.applyBorder(display, next.scrollBorder);
         const fullPage = document.getElementById('divFullPage');
+        const messageRow = document.getElementById('messageGreetingRow');
         const anchor = document.getElementById(next.scrollLocation === 'bottom' ? 'divFooter' : 'divTopMenu');
-        if (fullPage && anchor) fullPage.insertBefore(display, anchor);
+        if (fullPage && anchor) {
+            const host = next.scrollLocation !== 'bottom' && messageRow ? messageRow : fullPage;
+            host.insertBefore(display, anchor);
+        }
+        round = null;
         play();
     };
 
     window.addEventListener('load', () => {
         window.applyScrollConfig(window.shopUiConfig || { scrollEnabled: true });
         refresh();
-        setInterval(refresh, 10000);
+        let rested = 0;
+        // Nothing is fetched for a hidden page, and a resting one asks a third as often.
+        setInterval(() => {
+            if (document.hidden || (window.powerSaver?.resting && ++rested % 3)) return;
+            refresh();
+        }, 10000);
+        document.addEventListener?.('visibilitychange', () => {
+            if (document.hidden) display.dataset.muteMotion = 'off';
+            else refresh();
+        });
     });
     window.addEventListener('resize', play);
     reducedMotion.addEventListener('change', play);

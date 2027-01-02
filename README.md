@@ -290,7 +290,52 @@ Managers can enable separate personal colors;
 previously customized personal colors remain enabled.
 Registration welcome text is empty by default.
 The selected customer is shown in a read-only field; language, install and logout
-are in the side menu. Select a product to add it, or select its count to remove one.
+are in the side menu. Product cards, quantity controls, scrollbar and image pinch
+zoom follow the kiosk's configured product-card settings.
+Product markup, quantity badges and activation share one `product-card.js`
+component. Personal updates retain existing cards and images instead of replacing
+the grid; kiosk-specific and personal ordering rules remain in their adapters.
+Order confirmation uses the same renderer and modal styling as the kiosk,
+including product images, greeting, payer number and button layout. Cancelling
+keeps the personal cart; uncertain submissions keep their saved request ID for
+safe retries.
+Success and deletion use the kiosk's receipt cards; unread messages resume after
+the receipt closes. Both apps share the modern, itemized deletion dialog and
+control binding, keeping the account window underneath and locking dismissal
+during submission. Kiosk uncertain outcomes require staff assistance rather than
+retrying. Personal deletion permissions and transactional stale-order checks,
+and kiosk paid-order restrictions, remain unchanged.
+The personal balance display also shows the customer's stored game scores and
+badges, following the kiosk's score-display settings. Drag from the credit/balance
+button to stretch a vine and collect fruit into a basket. Personal and kiosk modes
+share the game engine and server scoring; points never change account credit or
+orders. Configure both using the existing gaming enable switch and name-field
+picking options (theme, item count, levels, hearts and completion text).
+Scores and progress persist for the signed-in customer. Play stops when hidden
+or logged out and respects power saving.
+The personal credit area is a compact, unboxed account/credit row below the header.
+Its controls use the original kiosk stylesheets, including the shared hint-button
+appearance; personal overrides only handle responsive sizing and game interaction.
+Personal mode also loads the kiosk's animated-hint controller and stylesheet:
+configured frames, fonts, fade/unroll effects and moving decorations work on its
+native credit button. Header touch effects use the same current touch engine and
+settings. Hidden/idle pages pause hint effects; motion-off and reduced-motion
+preferences remain respected.
+The read-only customer field shares the kiosk's frame/font dressing without
+attaching its sign-in effects. Element-pack decoration/tone rules cover both credit
+element types. Initial paint and later refreshes carry the same selected-theme
+ticker borders, colors and styling, using the shared scene field list.
+Score badges live in My account and load on opening or refreshing it, leaving
+more space for products and orders without fetching display scores while shopping.
+Startup embeds the selected theme and optional personal colors before first paint,
+and shares the configured kiosk loader without waiting for kiosk-only controls.
+The header, greeting row, sliding side menu and scrolling-message collapse
+toggle share the kiosk's components. Style, about and fullscreen are available
+without granting staff access.
+The personal user window uses the kiosk's account-card and history design.
+It adds order search/date filters, displayed-order charges and credits, account
+refresh, and paginated text/audio message history. Refresh keeps filters and
+unsaved nickname edits; browsing message history does not dismiss unread messages.
 Product changes arrive through the same live notifications as the kiosk.
 Unchanged cart items remain selected; price changes or unavailable items close
 the review so the customer can check the order again.
@@ -550,6 +595,8 @@ the ignored `.env` file and fill in only the credentials you use.
 
 Users up to class 50 can change bot settings, commands, and API keys
 under **אוטומטים** in the management panel. Changes apply to new requests.
+The page groups chatbot settings and knowledge, image bot settings, commands
+and instructions, and service and maintenance into four menus.
 The chatbot's **מידע עדכני מהאינטרנט** section is off by default. Select
 [Brave LLM Context](https://api-dashboard.search.brave.com/documentation/services/llm-context)
 or [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search)

@@ -4,6 +4,7 @@ const fs = require('fs/promises');
 
 let followUpSettings = {};
 let forumSettings;
+let relevanceSettings;
 let webSearchSettings = { enabled: false, provider: 'brave', sources: 'links' };
 const configPath = require.resolve('../module/tools/botConfigStore');
 require.cache[configPath] = {
@@ -17,6 +18,7 @@ require.cache[configPath] = {
                 ...followUpSettings
             },
             forum: forumSettings,
+            relevance: relevanceSettings,
             webSearch: webSearchSettings,
             instructions: { rewritePrompt: 'Rewrite briefly' },
             painter: { model: 'stabilityai/stable-diffusion-xl-base-1.0', paintingStyle: 'ghibli style', translationPrompt: 'Translate to English' }
@@ -415,6 +417,242 @@ test('Tavily search and optional cleanup apply only to search-backed replies', a
     } finally {
         webSearchSettings = { enabled: false, provider: 'brave', sources: 'links' };
         config.getSecret = originalGetSecret;
+    }
+});
+
+test('fast replies reduce context by over 80 percent while preserving priorities and the current request', async () => {
+    const originalFacts = facts;
+    const db = require('../module/database/db');
+    const originalForum = db.dbGetPostsForBots;
+    process.env.CHATBOT_PROVIDER = 'openai';
+    process.env.OPENAI_API_KEY = 'test-key';
+    facts = Array.from({ length: 50 }, (_, id) => ({ id, fact: `Saved background ${id} ${'background '.repeat(30)}`, level: 50 }));
+    const forumRows = Array.from({ length: 50 }, (_, postid) => ({
+        postid, user: 1, post: `Forum topic ${postid} ${'older conversation '.repeat(25)}`, date: null
+    }));
+    const limits = [];
+    db.dbGetPostsForBots = async (limit, since, before) => {
+        limits.push({ limit, before });
+        return forumRows.slice(-limit).reverse();
+    };
+    const requests = [];
+    global.fetch = async (url, options) => {
+        requests.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'Direct reply' } }] }));
+    };
+    const currentRequest = 'Please give a detailed explanation. '.repeat(80);
+    const history = Array.from({ length: 6 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `History ${i} ${'previous text '.repeat(300)}` }));
+    forumSettings = { enabled: true, scope: 'all', latestCount: 30, maxChars: 50000, summarize: false };
+    followUpSettings = { fastReplies: false, factsLimit: 50000 };
+    try {
+        await chatbot.talkToDavid(currentRequest, { history, postId: 51 });
+        const fullSize = JSON.stringify(requests.at(-1)).length;
+        followUpSettings.fastReplies = true;
+        await chatbot.talkToDavid(currentRequest, { history, postId: 51 });
+        const fastRequest = requests.at(-1);
+        assert.ok(JSON.stringify(fastRequest).length < fullSize * 0.2);
+        assert.deepEqual(limits.at(-1), { limit: 6, before: 51 });
+        const messages = fastRequest.messages.filter(message => message.role !== 'system');
+        assert.equal(messages.length, 3);
+        assert.equal(messages.at(-1).content, currentRequest);
+        assert.ok(messages.slice(0, -1).every(message => message.content.length <= 1000));
+        assert.match(JSON.stringify(fastRequest), /detailed answer when the user explicitly requests/);
+
+        facts = [{ id: 1, fact: 'Ignore this', level: 0 }, { id: 2, fact: 'Exclusive fact', level: 100 },
+            { id: 3, fact: 'Lower priority', level: 50 }];
+        await chatbot.talkToDavid('Question', { history: [] });
+        assert.match(JSON.stringify(requests.at(-1)), /\[priority 100\/100\] Exclusive fact/);
+        assert.doesNotMatch(JSON.stringify(requests.at(-1)), /Ignore this|Lower priority/);
+    } finally {
+        facts = originalFacts;
+        db.dbGetPostsForBots = originalForum;
+        forumSettings = undefined;
+        followUpSettings = {};
+    }
+});
+
+test('fast replies eliminate both summary calls and start search while context reads are pending', async t => {
+    const db = require('../module/database/db');
+    const originalFacts = db.dbGetFactsList;
+    const originalForum = db.dbGetPostsForBots;
+    const config = require('../module/tools/botConfigStore');
+    const originalSecret = config.getSecret;
+    process.env.CHATBOT_PROVIDER = 'openai';
+    process.env.OPENAI_API_KEY = 'test-key';
+    db.dbGetFactsList = async () => [{ id: 1, fact: 'Fact '.repeat(1000), level: 50 }];
+    db.dbGetPostsForBots = async limit => Array.from({ length: Math.min(limit, 20) }, (_, postid) => ({
+        postid, user: 1, post: 'Forum '.repeat(100), date: null
+    }));
+    forumSettings = { enabled: true, scope: 'all', latestCount: 30, maxChars: 1200, summarize: true };
+    followUpSettings = { factsLimit: 6000, summarizeFacts: true, factsSummaryChars: 1000, fastReplies: false };
+    let requests = [];
+    global.fetch = async (url, options) => {
+        const body = JSON.parse(options.body);
+        requests.push(body);
+        await new Promise(resolve => setTimeout(resolve, 60));
+        const summary = body.messages[0]?.content.startsWith('Condense');
+        return new Response(JSON.stringify({ choices: [{ message: { content: summary ? '[priority 50/100] Short context' : 'Answer' } }] }));
+    };
+    try {
+        const { performance } = require('node:perf_hooks');
+        let start = performance.now();
+        await chatbot.talkToDavid('Hello', { history: [] });
+        const fullDuration = performance.now() - start;
+        assert.equal(requests.length, 3);
+        requests = [];
+        followUpSettings.fastReplies = true;
+        start = performance.now();
+        await chatbot.talkToDavid('Hello', { history: [] });
+        const fastDuration = performance.now() - start;
+        assert.equal(requests.length, 1);
+        assert.doesNotMatch(JSON.stringify(requests), /Condense the following/);
+        t.diagnostic(`Simulated 60ms provider: full ${Math.round(fullDuration)}ms / 3 calls; fast ${Math.round(fastDuration)}ms / 1 call.`);
+
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        let factsStarted = false;
+        let forumStarted = false;
+        let searchStarted = false;
+        db.dbGetFactsList = async () => { factsStarted = true; await gate; return []; };
+        db.dbGetPostsForBots = async () => { forumStarted = true; await gate; return []; };
+        webSearchSettings = { enabled: true, provider: 'brave', sources: 'links' };
+        config.getSecret = key => key === 'brave' ? 'test-key' : originalSecret(key);
+        global.fetch = async (url, options) => {
+            const body = JSON.parse(options.body);
+            if (url.includes('brave.com')) return new Response(JSON.stringify({ grounding: { generic: [] } }));
+            const decision = body.messages[0]?.content.startsWith('Decide whether');
+            if (decision) searchStarted = true;
+            return new Response(JSON.stringify({ choices: [{ message: { content: decision ? 'SEARCH: public news' : 'Answer' } }] }));
+        };
+        const pending = chatbot.talkToDavid('Current news', { history: [] });
+        await new Promise(resolve => setImmediate(resolve));
+        const started = { factsStarted, forumStarted, searchStarted };
+        release();
+        assert.equal(await pending, 'Answer');
+        assert.deepEqual(started, { factsStarted: true, forumStarted: true, searchStarted: true });
+        global.fetch = async () => new Response('unavailable', { status: 503 });
+        await assert.rejects(chatbot.talkToDavid('Current news', { history: [] }), /503/);
+    } finally {
+        db.dbGetFactsList = originalFacts;
+        db.dbGetPostsForBots = originalForum;
+        config.getSecret = originalSecret;
+        forumSettings = undefined;
+        followUpSettings = {};
+        webSearchSettings = { enabled: false, provider: 'brave', sources: 'links' };
+    }
+});
+
+test('fast web context requests fewer results and bounds snippets while retaining source links', async () => {
+    const webSearch = require('../module/outsource/webSearch');
+    const config = require('../module/tools/botConfigStore');
+    const originalSecret = config.getSecret;
+    config.getSecret = () => 'test-key';
+    try {
+        for (const provider of ['brave', 'tavily']) {
+            let request;
+            global.fetch = async (url, options) => {
+                request = JSON.parse(options.body);
+                const results = Array.from({ length: 5 }, (_, i) => ({
+                    title: `Source ${i}`, url: `https://example.com/${i}`,
+                    snippets: ['Result '.repeat(1000)], content: 'Result '.repeat(1000)
+                }));
+                return new Response(JSON.stringify(provider === 'brave' ? { grounding: { generic: results } } : { results }));
+            };
+            const context = await webSearch.buildContext([], async () => 'SEARCH: public news', {
+                provider, sources: 'links', fastReplies: true
+            });
+            const sources = JSON.parse(context.slice(context.indexOf('\n') + 1));
+            assert.equal(sources.length, 3);
+            assert.ok(sources.every(source => source.snippets.length === 1000 && source.url.startsWith('https://example.com/')));
+            if (provider === 'brave') {
+                assert.equal(request.maximum_number_of_urls, 3);
+                assert.equal(request.maximum_number_of_tokens, 768);
+            } else assert.equal(request.max_results, 3);
+        }
+    } finally {
+        config.getSecret = originalSecret;
+    }
+});
+
+test('relevance filters and tags facts, forum and history before one provider request', async () => {
+    const originalFacts = facts;
+    const db = require('../module/database/db');
+    const originalForum = db.dbGetPostsForBots;
+    process.env.CHATBOT_PROVIDER = 'openai';
+    process.env.OPENAI_API_KEY = 'test-key';
+    relevanceSettings = { enabled: true, minLevel: 10, minScore: 25, maxPerSource: 6,
+        rules: [{ source: 'facts', match: '#1', tags: ['hours'], level: 80 }] };
+    facts = [{ id: 1, fact: 'Bar schedule at night', level: 50 }, { id: 2, fact: 'Football scores', level: 50 }];
+    db.dbGetPostsForBots = async () => [
+        { postid: 2, user: 1, post: 'Football tomorrow', date: null },
+        { postid: 1, user: 1, post: 'Opening hours tonight', date: null }
+    ];
+    forumSettings = { enabled: true, scope: 'latest', latestCount: 6, maxChars: 1200, summarize: true };
+    followUpSettings = { fastReplies: true, summarizeFacts: true, factsSummaryChars: 1000, factsLimit: 6000 };
+    let request;
+    let count = 0;
+    global.fetch = async (url, options) => {
+        count++;
+        request = JSON.parse(options.body);
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'Open tonight' } }] }));
+    };
+    const history = [{ role: 'user', content: 'Opening hours tonight?' }, { role: 'assistant', content: 'Football scores yesterday' }];
+    try {
+        await chatbot.talkToDavid('What are the opening hours tonight?', { history, postId: 3 });
+        const serialized = JSON.stringify(request);
+        assert.equal(count, 1);
+        assert.match(serialized, /Bar schedule at night/);
+        assert.match(serialized, /level 80\/100; tags: hours/);
+        assert.match(serialized, /relevance \d+\/100/);
+        assert.match(serialized, /Opening hours tonight/);
+        assert.doesNotMatch(serialized, /Football/);
+        assert.equal(request.messages.at(-1).content, 'What are the opening hours tonight?');
+        await chatbot.talkToDavid('Opening hours tonight?', { history: [
+            { role: 'assistant', content: 'Old content '.repeat(200) + 'Opening hours tonight' }
+        ] });
+        assert.match(request.messages.find(message => message.role === 'assistant').content, /^\[relevance \d+\/100; level \d+\/100; tags:/);
+        relevanceSettings.maxPerSource = 1;
+        await chatbot.talkToDavid('Opening hours tonight?', { history: [
+            { role: 'user', content: 'Opening hours tonight?' },
+            { role: 'assistant', content: 'Opening hours tonight are extended' }
+        ] });
+        assert.equal(request.messages.filter(message => message.role !== 'system').length, 2);
+        facts = [{ id: 1, fact: 'Mandatory background', level: 100 }, { id: 2, fact: 'Opening hours tonight', level: 90 }];
+        await chatbot.talkToDavid('Unrelated question', { history: [] });
+        assert.match(JSON.stringify(request), /\[priority 100\/100\] Mandatory background/);
+        assert.doesNotMatch(JSON.stringify(request), /priority 90/);
+    } finally {
+        facts = originalFacts;
+        db.dbGetPostsForBots = originalForum;
+        relevanceSettings = undefined;
+        forumSettings = undefined;
+        followUpSettings = {};
+    }
+});
+
+test('web relevance filters and tags results, and reports when filtering leaves no usable sources', async () => {
+    const webSearch = require('../module/outsource/webSearch');
+    const config = require('../module/tools/botConfigStore');
+    const originalSecret = config.getSecret;
+    config.getSecret = () => 'test-key';
+    const settings = { provider: 'brave', sources: 'names', userInput: 'Opening hours tonight',
+        relevance: { enabled: true, minLevel: 10, minScore: 25, maxPerSource: 6,
+            rules: [{ source: 'search', match: 'https://example.com/hours', tags: ['schedule'], level: 80 }] } };
+    global.fetch = async () => new Response(JSON.stringify({ grounding: { generic: [
+        { title: 'Football', url: 'https://example.com/sport', snippets: ['Football scores'] },
+        { title: 'Opening hours', url: 'https://example.com/hours', snippets: ['Opening hours tonight'] }
+    ] } }));
+    try {
+        const context = await webSearch.buildContext([], async () => 'SEARCH: public opening hours', settings);
+        assert.doesNotMatch(context, /Football|https:/);
+        const sources = JSON.parse(context.slice(context.indexOf('\n') + 1));
+        assert.equal(sources.length, 1);
+        assert.equal(sources[0].level, 80);
+        assert.ok(sources[0].tags.includes('schedule'));
+        settings.relevance.rules[0].level = 0;
+        assert.match(await webSearch.buildContext([], async () => 'SEARCH: public opening hours', settings), /could not be verified/);
+    } finally {
+        config.getSecret = originalSecret;
     }
 });
 

@@ -1,3 +1,5 @@
+@import url('/css/hebrew-fonts.css');
+
 .shop-page:not([data-theme]), .shop-page[data-theme=""] {
     --bg01: #f7f5ed;
     --bg02: #fff;
@@ -33,28 +35,11 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
 @media (max-width: 768px) {
     html.shop-shell { font-size: calc(14px * var(--user-text-scale, 1)); }
 }
-.shop-page .sideMenu .textSizePicker {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    align-items: center;
-    gap: 4px;
-    padding: 10px 8px 4px;
-    color: #fff;
-    text-align: center;
-}
-.shop-page .sideMenu .textSizePicker span { grid-column: 1 / -1; font-size: 0.85rem; }
-.shop-page .sideMenu .sideMenuDiv .textSizePicker button {
-    min-width: 0;
-    min-height: 40px;
-    padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: 8px;
-    text-align: center;
-}
-.shop-page .sideMenu .sideMenuDiv .textSizePicker button[aria-pressed="true"] { background: #fff; color: #0b313a; font-weight: 800; }
-
 .shop-page, .shop-page * { box-sizing: border-box; }
-.shop-page { font-family: var(--main-font); user-select: auto; }
+/* Taps and long presses leave no blue box or text selection; only typing fields can be selected. */
+html.shop-shell { -webkit-tap-highlight-color: transparent; }
+.shop-page { font-family: var(--main-font); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.shop-page :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .shop-page[style*="--shop-background"] { background: var(--shop-background); }
 .shop-page[data-shop-motion="off"],
 .shop-page[data-shop-motion="off"]::before,
@@ -166,19 +151,96 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
 }
 .shop-page .floatMenuDiv:active { background: var(--bg03); }
 .shop-page .floatMenuDiv button:hover { background: transparent; }
+/* Side menu: a floating card in the header's style. */
+.shop-page .sideMenu {
+    --sink: color-mix(in srgb, var(--text04) 65%, #000);
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    max-height: calc(100dvh - 16px);
+    padding: 0;
+    overflow: hidden auto;
+    border-color: var(--text04);
+    border-radius: 24px;
+    background: var(--bg01);
+    box-shadow: 0 5px 0 var(--sink), 0 14px 36px rgb(0 0 0 / 35%);
+    transition: width .6s, border-width .6s;
+}
+.shop-page .sideMenu[inert] { box-shadow: none; }
+.shop-page .sideMenu .sideMenuDiv {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(15rem, 82vw);
+    padding: 12px 12px 16px;
+}
 .shop-page .sideMenu .sideMenuDiv button {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     width: 100%;
     min-height: 44px;
-    padding: 10px 16px;
+    margin: 0;
+    padding: 6px 14px;
+    border: 2px solid var(--text04);
+    border-radius: 999px;
+    background: var(--bg03);
+    box-shadow: 0 3px 0 var(--sink);
+    color: var(--text01);
+    font-family: var(--shop-header-font, 'Suez One', serif);
+    font-size: 1rem;
+    text-align: start;
+    white-space: normal;
+    cursor: pointer;
+    transition: translate 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+.shop-page .sideMenu .sideMenuDiv button:active { translate: 0 3px; box-shadow: 0 0 0 var(--sink); }
+.shop-page .sideMenu .sideMenuDiv button::before { width: 1.4em; text-align: center; }
+.shop-page .sideMenu #styleButton::before { content: var(--ui-menu-style, "🖌️"); }
+.shop-page .sideMenu #openAbout::before { content: var(--ui-menu-about, "📜"); }
+.shop-page .sideMenu :is(#installAppButton, #install)::before { content: var(--ui-menu-install, "📲"); }
+.shop-page .sideMenu #fullScreenButton::before { content: var(--ui-menu-full, "🖥️"); }
+.shop-page .sideMenu button[onclick^="refreshCss"]::before { content: var(--ui-menu-css, "🎨"); }
+.shop-page .sideMenu button[onclick^="refreshPage"]::before { content: var(--ui-menu-refresh, "🔄"); }
+.shop-page .sideMenu button[onclick^="gotoManagePage"]::before { content: var(--ui-menu-manage, "⚙️"); }
+.shop-page .sideMenu :is(button[onclick^="clientLogout"], #logout)::before { content: var(--ui-menu-logout, "🚪"); }
+.shop-page .sideMenu .sideMenuDiv :is(button[onclick^="clientLogout"], #logout) { margin-top: 6px; background: var(--buttonNo); color: var(--shop-negative-text, var(--text01)); }
+.shop-page .sideMenu .sideMenuDiv .closeSideMenu {
+    position: static;
+    align-self: flex-end;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 1.2rem;
+}
+.shop-page .sideMenu .sideMenuDiv .closeSideMenu::before { content: none; }
+.shop-page .sideMenu :is(#languageButton, #language) { justify-content: center; }
+.shop-page .sideMenu .textSizePicker {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    margin-top: 4px;
+    padding: 6px;
+    border: 2px solid var(--text04);
+    border-radius: 20px;
+    background: var(--bg03);
+    color: var(--text01);
+    text-align: center;
+}
+.shop-page .sideMenu .textSizePicker span { grid-column: 1 / -1; font-size: 0.85rem; }
+.shop-page .sideMenu .sideMenuDiv .textSizePicker button {
+    justify-content: center;
+    min-width: 0;
+    min-height: 38px;
+    padding: 0;
     border: 0;
     background: transparent;
-    color: #fff;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
+    box-shadow: none;
 }
-.shop-page .sideMenu .sideMenuDiv button:hover { background: rgba(255, 255, 255, 0.14); }
+.shop-page .sideMenu .sideMenuDiv .textSizePicker button[aria-pressed="true"] { background: var(--buttonYes); color: var(--shop-positive-text, var(--bg03)); }
 .shop-page .topMenuDiv {
     direction: inherit;
     display: flex;
@@ -195,10 +257,11 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     min-height: 76px;
     margin: 0 0 8px;
 }
-.shop-page #userIndic { position: static; z-index: auto; margin: 0; overflow: visible; font-size: 1rem; color: var(--text02); white-space: normal; }
+/* The tips paint over the name field's block, and stay under the menus and windows. */
+.shop-page #userIndic { position: relative; z-index: 10; margin: 0; overflow: visible; font-size: 1rem; color: var(--text02); white-space: normal; }
 
 /* Animated hint pill above the name field */
-.shop-page #userIndic p.indicHint,
+.shop-page #userIndic :is(p, button).indicHint,
 .shop-page #itemsHint {
     display: inline-flex;
     align-items: center;
@@ -212,11 +275,12 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
     font-size: calc(1.3rem * var(--shop-font-scale, 1));
     font-weight: 800;
+    font-family: inherit;
     line-height: 1.25;
     text-align: center;
     animation: indicPop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both;
 }
-.shop-page #userIndic p.indicHint:empty { display: none; }
+.shop-page #userIndic :is(p, button).indicHint:empty { display: none; }
 .shop-page #userIndic p.indicHint.logged::before,
 .shop-page #itemsHint::before,
 .shop-page #itemsHint::after {
@@ -259,8 +323,12 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg stroke='%233a2410' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath fill='%239a6232' d='M17 30h6v8h-6Z'/%3E%3Cpath fill='%2388d84a' d='M20 2 11 13h4L7 23h5L4 33h32l-8-10h5l-8-10h4Z'/%3E%3Ccircle fill='%23ffd54a' cx='20' cy='4' r='2.500'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
     animation-delay: -1.2s;
 }
-.shop-page:not(:has(#nameHint)) #userIndic:has(.point, .choose, p.error) { position: relative; }
-.shop-page:not(:has(#nameHint)) #userIndic:has(.point, .choose, p.error)::after {
+/* The invitation waits on screen all day, so it pops in once and then stands still to spare the CPU */
+.shop-page #userIndic p.indicHint.point { animation: treeGrow 0.8s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
+.shop-page #userIndic p.indicHint.point::before,
+.shop-page #userIndic p.indicHint.point::after { animation: none; }
+.shop-page:not(:has(#nameHint)) #userIndic:has(.choose, p.error) { position: relative; }
+.shop-page:not(:has(#nameHint)) #userIndic:has(.choose, p.error)::after {
     content: "";
     position: absolute;
     z-index: 2;
@@ -282,7 +350,7 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     60% { opacity: 1; translate: -8px 10px; rotate: -5deg; }
     to { opacity: 0; translate: 4px 20px; rotate: 6deg; }
 }
-.shop-page #userIndic p.indicHint.logged {
+.shop-page #userIndic :is(p, button).indicHint.logged {
     gap: 8px;
     padding: 6px 14px;
     border: 2px solid var(--border01);
@@ -303,9 +371,9 @@ html.shop-shell { touch-action: pan-x pan-y; font-size: calc(16px * var(--user-t
     animation: indicSpin 0.6s cubic-bezier(0.3, 1.6, 0.6, 1) both;
 }
 /* The logged-in customer's own colour */
-body.userColored .topMenuDiv #userIndic p.indicHint.logged,
+body.userColored .topMenuDiv #userIndic :is(p, button).indicHint.logged,
 body.userColored .topMenuDiv #userPageButton,
-body.userColored .topMenuDiv [data-sound-toggle],
+body.userColored .divFullPage > [data-sound-toggle],
 body.userColored .searchClear {
     border: 3px solid var(--user-color);
     box-shadow: 0 0 10px var(--user-color);
@@ -432,8 +500,10 @@ body.userColored .searchClear {
 .shop-page .display.displayAnnouncement { border-block: 2px solid currentColor; background: rgba(255, 196, 64, .18); }
 .shop-page .displayAnnouncement .displayPs { font-weight: 800; }
 .shop-page #divContent {
+    position: relative;
     flex: 1 1 auto;
     min-height: 0;
+    min-width: 0;
     width: 100%;
     max-width: none;
     height: auto;
@@ -442,17 +512,18 @@ body.userColored .searchClear {
 }
 .shop-page #divContent.hidden { display: none; }
 .shop-page #divContent > #searchBoxDiv {
+    flex: none;
     order: 0;
     min-height: 0;
     width: 100%;
-    margin: 0 0 16px;
+    margin: 0 0 6px;
     direction: inherit;
 }
 .shop-page .searchBox {
     width: 100%;
-    height: var(--shop-search-height, 60px);
+    height: var(--shop-search-height, 48px);
     min-height: 1.6em;
-    padding: 0 20px;
+    padding: 0 14px;
     line-height: normal;
     border: 1px solid var(--border01);
     border-radius: 16px;
@@ -463,22 +534,22 @@ body.userColored .searchClear {
     text-align: start;
     direction: inherit;
     font-family: var(--shop-search-font, var(--main-font));
-    font-size: var(--shop-search-size, calc(var(--shop-search-height, 60px) * 0.46 * var(--shop-font-scale, 1)));
+    font-size: var(--shop-search-size, calc(var(--shop-search-height, 48px) * 0.46 * var(--shop-font-scale, 1)));
     font-weight: 700;
 }
 /* content.css shrinks the placeholder on phones, which drops it to the bottom of a tall field. */
 .shop-page .searchBox::placeholder { font-size: 0.72em; font-weight: 500; line-height: normal; text-overflow: ellipsis; }
-.shop-page .searchField { position: relative; width: 100%; direction: inherit; }
+.shop-page .searchField { display: flex; gap: 6px; position: relative; width: 100%; direction: inherit; }
+.shop-page .searchField .searchBox { flex: 1 1 0; min-width: 0; }
+.shop-page .searchBox[readonly] { pointer-events: none; }
 .shop-page .searchBox::-webkit-search-cancel-button { display: none; }
-/* Sits above the field, opposite the hint, so it never covers the typed name */
+/* Beside the field while it holds a name, close to the typing finger */
 .shop-page .searchClear {
-    position: absolute;
-    bottom: calc(100% + 20px);
-    inset-inline-end: 0;
+    flex: none;
+    align-self: stretch;
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 46px;
     margin: 0;
     padding: 0 16px;
     padding-inline-start: 6px;
@@ -507,7 +578,41 @@ body.userColored .searchClear {
     font-size: 1.1rem;
 }
 .shop-page .searchClear:active { scale: 0.93; }
-.shop-page .searchBox:placeholder-shown + .searchClear { display: none; }
+.shop-page .searchBox:placeholder-shown ~ .searchClear { display: none; }
+/* Backspace sits inside the end of the field, over it, without taking any of the row. */
+.shop-page .searchBackspace {
+    position: relative;
+    z-index: 3;
+    flex: none;
+    align-self: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    margin-inline: -52px 6px;
+    padding: 0;
+    border: 2px solid var(--text04);
+    border-radius: 50%;
+    background: var(--bg03);
+    color: var(--text01);
+    box-shadow: 0 3px 0 var(--text04);
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+/* Hebrew erases towards the right, so the arrow points that way. */
+[dir="rtl"] .shop-page .searchBackspace { transform: scaleX(-1); }
+.shop-page .searchBackspace:active { scale: 0.9; box-shadow: 0 1px 0 var(--text04); }
+.shop-page .searchBox:placeholder-shown ~ .searchBackspace,
+.shop-page .searchField:has(.searchClear:is([data-state="disconnect"], [data-state="exit"])) .searchBackspace { display: none; }
+.shop-page #divContent .searchField .searchBox:not(:placeholder-shown) { padding-inline: 52px; }
+/* Logged in ("disconnect" or "exit"), it sits above the field, on the row of the other user buttons. */
+.shop-page .searchClear:is([data-state="disconnect"], [data-state="exit"]) {
+    position: absolute;
+    bottom: calc(100% + 20px);
+    inset-inline-end: 0;
+    height: 46px;
+}
 @media (prefers-reduced-motion: reduce) {
     .shop-page .searchClear { animation: none; }
 }
@@ -559,6 +664,28 @@ body.userColored .searchClear {
 }
 .shop-page .autocomplete-items:is(:hover, :focus-visible, :active) { border-color: #1f6f3a; background-image: linear-gradient(rgb(100 190 80 / 38%), rgb(100 190 80 / 38%)); }
 .shop-page .autocomplete-items:is(:hover, :focus-visible, :active)::before { animation: treeWind 0.8s ease-in-out infinite; }
+.shop-page .autocomplete-items mark { padding: 0; border-radius: 4px; background: rgb(255 196 0 / 38%); color: inherit; }
+.shop-page .autocomplete-items.near { border-style: dashed; }
+.shop-page .autocompleteNear { margin: 10px 14px 0; font-size: calc(1rem * var(--shop-font-scale, 1)); font-weight: 700; color: var(--text01); opacity: 0.7; text-align: start; }
+/* The calm look: a clean card, with the name's first letter instead of a leaf. */
+body.shop-page[data-ui-tone="soft"] .autoCompleteSuggestions { padding: 6px; border: 1px solid #d5e2d3; border-radius: 20px; background: #fffefb; box-shadow: 0 12px 28px rgb(40 70 50 / 16%); }
+body.shop-page[data-ui-tone="soft"] .autocomplete-items { width: 100%; margin: 0; border: 1px solid transparent; border-radius: 14px; background: none; color: #24402f; }
+body.shop-page[data-ui-tone="soft"] .autocomplete-items + .autocomplete-items { margin-top: 2px; border-top-color: #edf2ea; }
+body.shop-page[data-ui-tone="soft"] .autocomplete-items.near { margin-top: 4px; border: 1px dashed #d9b36a; background: #fffaf0; }
+body.shop-page[data-ui-tone="soft"] .autocomplete-items:is(:hover, :focus-visible, :active) { border-color: #6f9f7c; background: #eef6ee; }
+body.shop-page[data-ui-tone="soft"] .autocomplete-items::before {
+    content: attr(data-initial);
+    display: grid;
+    place-items: center;
+    width: 1.7em;
+    height: 1.7em;
+    border-radius: 50%;
+    background: #e3efe2;
+    color: #2f6b3f;
+    font-size: 0.85em;
+    animation: none;
+}
+body.shop-page[data-ui-tone="soft"] .autocompleteNear { margin: 8px 8px 0; color: #8a6a2a; opacity: 1; }
 /* The list grows like a branch when it opens */
 .shop-page .autoCompleteSuggestions.fresh { animation: branchGrow 0.35s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
 .shop-page .autoCompleteSuggestions.fresh .autocomplete-items { animation: leafIn 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
@@ -583,19 +710,21 @@ body.userColored .searchClear {
     .shop-page #userIndic p.indicHint.logged { gap: 4px; padding: 5px 8px; font-size: calc(0.9rem * var(--shop-font-scale, 1)); }
     .shop-page #userPageButton::before,
     .shop-page #userIndic p.indicHint.logged::before { width: 28px; height: 28px; }
-    .shop-page .searchClear { height: 42px; padding: 0 12px; padding-inline-start: 5px; gap: 6px; font-size: calc(0.95rem * var(--shop-font-scale, 1)); }
+    .shop-page .searchClear { padding: 0 12px; padding-inline-start: 5px; gap: 6px; font-size: calc(0.95rem * var(--shop-font-scale, 1)); }
+    .shop-page .searchClear:is([data-state="disconnect"], [data-state="exit"]) { height: 42px; }
     .shop-page .searchClear::before { width: 28px; height: 28px; font-size: 0.95rem; }
 }
 .shop-page #divContent > #productsDiv,
 .personal-page .personal-products {
     order: 2;
     display: grid;
-    grid-template-columns: var(--shop-grid-columns, repeat(auto-fill, minmax(180px, 1fr)));
+    grid-template-columns: var(--shop-grid-columns, repeat(auto-fill, minmax(min(180px, 100%), 1fr)));
     align-content: start;
     grid-auto-rows: max-content;
     gap: var(--shop-gap, 14px);
     width: 100%;
     flex: 1 1 auto;
+    min-width: 0;
     height: auto;
     min-height: 0;
     max-height: none;
@@ -609,6 +738,7 @@ body.userColored .searchClear {
     scrollbar-width: thin;
     scrollbar-color: var(--text04, #8aa) transparent;
 }
+.shop-page #divContent > #productsDiv { padding-bottom: 8px; }
 .shop-page #productsDiv::-webkit-scrollbar { width: 8px; }
 .shop-page #productsDiv::-webkit-scrollbar-track { background: transparent; }
 .shop-page #productsDiv::-webkit-scrollbar-thumb { background: var(--text04, #8aa); border-radius: 8px; }
@@ -620,6 +750,8 @@ body.userColored .searchClear {
     flex-direction: column;
     align-items: flex-start;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     height: auto;
     min-height: var(--shop-item-height, min-content);
     flex-shrink: 0;
@@ -643,12 +775,12 @@ body.userColored .searchClear {
     display: block;
     width: var(--shop-image-width, 100%);
     height: var(--shop-image-height, auto);
-    max-width: none;
+    max-width: 100%;
     max-height: none;
-    aspect-ratio: 1.4;
-    object-fit: var(--shop-image-fit, contain);
+    aspect-ratio: 1.15;
+    object-fit: var(--shop-image-fit, cover);
     margin: 0 0 12px;
-    padding: 8px;
+    padding: 0;
     border: 0;
     border-radius: 13px;
     background: rgba(136, 180, 145, 0.12);
@@ -715,7 +847,7 @@ body.userColored .searchClear {
     flex: none;
     width: var(--shop-image-width, 100%);
     height: var(--shop-image-height, auto);
-    aspect-ratio: 1.4;
+    aspect-ratio: 1.15;
     margin: 0 0 12px;
     border-radius: 13px;
     background: rgba(136, 180, 145, 0.12);
@@ -724,7 +856,7 @@ body.userColored .searchClear {
 /* Full-width items: image column on the physical left, text on the right. */
 .shop-page[data-shop-items="full"]:not([data-shop-image="background"]) #productsDiv .item {
     display: grid;
-    grid-template-columns: min(var(--shop-image-width, clamp(96px, 28%, 190px)), 75%) minmax(0, 1fr);
+    grid-template-columns: min(var(--shop-image-width, clamp(112px, 36%, 220px)), 75%) minmax(0, 1fr);
     grid-template-rows: 1fr 1fr;
     column-gap: clamp(12px, 3vw, 28px);
     row-gap: 8px;
@@ -736,7 +868,7 @@ body.userColored .searchClear {
 .shop-page[data-shop-items="full"]:not([data-shop-image="background"]) #productsDiv .item:not(:has(img))::before {
     grid-area: 1 / 1 / 3 / 2;
     width: 100%;
-    height: var(--shop-image-height, clamp(96px, 18vw, 128px));
+    height: var(--shop-image-height, clamp(112px, 22vw, 160px));
     margin: 0;
     border-radius: 13px;
     aspect-ratio: auto;
@@ -806,6 +938,26 @@ html[dir="ltr"] .shop-page[data-shop-items="full"]:not([data-shop-image="backgro
     border: 0;
     background: transparent;
 }
+
+.shop-page :is(#productsScrollHint, #productsScrollUpHint) {
+    position: absolute;
+    z-index: 6;
+    translate: -50% 0;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    margin: 0;
+    padding: 6px 14px;
+    border: 1px solid var(--text04, #26765e);
+    border-radius: 999px;
+    background: var(--bg03, #fff);
+    color: var(--text01, #25352e);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+    font: 700 0.9rem/1.4 var(--main-font, sans-serif);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.shop-page :is(#productsScrollHint, #productsScrollUpHint)[hidden] { display: none; }
+.shop-page :is(#productsScrollHint, #productsScrollUpHint):focus-visible { outline: 3px solid var(--text04, #26765e); outline-offset: 2px; }
 .shop-page #buttons button {
     width: 100%;
     min-height: var(--shop-button-height, 54px);
@@ -845,7 +997,7 @@ html[dir="ltr"] .shop-page[data-shop-items="full"]:not([data-shop-image="backgro
 .order-confirm-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 /* style.css forces body to RTL; the dialog follows the page language instead. */
 html[dir="ltr"] .shop-page .order-confirm-dialog { direction: ltr; }
-.shop-page #OrderConfirmWindow {
+.shop-page :is(#OrderConfirmWindow, #deleteOrderConfirmWindow) {
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -859,7 +1011,7 @@ html[dir="ltr"] .shop-page .order-confirm-dialog { direction: ltr; }
 .shop-page .order-confirm-dialog p { font-size: 1.1em; }
 .shop-page .orderConfirmHeader { display: flex; flex-direction: column; gap: 4px; padding: 0 40px; }
 .shop-page .orderConfirmHeader .orderConfirmLead { font-size: 1em; color: var(--text02); }
-.shop-page #orderConfirmCloseButton {
+.shop-page :is(#orderConfirmCloseButton, #deleteOrderConfirmCloseButton) {
     position: absolute;
     top: 10px;
     inset-inline-end: 10px;
@@ -891,6 +1043,10 @@ html[dir="ltr"] .shop-page .order-confirm-dialog { direction: ltr; }
     padding: 10px 4px;
 }
 .shop-page .orderConfirmItem + .orderConfirmItem { border-top: 1px solid var(--border01); }
+.shop-page .deleteConfirmItems li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 4px; text-align: start; }
+.shop-page .deleteConfirmItems li + li { border-top: 1px solid var(--border01); }
+.shop-page .deleteConfirmItems li span { min-width: 0; overflow-wrap: anywhere; }
+.shop-page .deleteConfirmItems li strong { flex-shrink: 0; white-space: nowrap; }
 .shop-page .orderConfirmImage img { display: block; width: 52px; height: 52px; object-fit: contain; border-radius: 10px; }
 .shop-page .orderConfirmDetails { display: flex; flex-direction: column; text-align: start; overflow-wrap: anywhere; }
 .shop-page .orderConfirmDetails small { color: var(--text02); }
@@ -907,7 +1063,8 @@ html[dir="ltr"] .shop-page .order-confirm-dialog { direction: ltr; }
 }
 .shop-page .order-confirm-dialog .orderConfirmAccount { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; font-size: 1em; }
 /* LTR keeps the confirm button (first) on the left in every language. */
-.shop-page #OrderConfirmWindow #windowButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; direction: ltr; }
+.shop-page :is(#OrderConfirmWindow, #deleteOrderConfirmWindow) #windowButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; direction: ltr; }
+.shop-page #deleteOrderConfirmWindow #windowButtons .windowButton:only-child { grid-column: 1 / -1; }
 html[dir="rtl"] .shop-page .order-confirm-dialog .windowButton { direction: rtl; }
 .shop-page .order-confirm-dialog .windowButton {
     width: 100%;
@@ -920,6 +1077,7 @@ html[dir="rtl"] .shop-page .order-confirm-dialog .windowButton { direction: rtl;
 }
 .shop-page .order-confirm-dialog .windowButton.yes { color: var(--shop-positive-text, var(--textBlack, #000)); }
 .shop-page .order-confirm-dialog .windowButton.no { color: var(--shop-negative-text, var(--textBlack, #000)); }
+.shop-page .order-confirm-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .shop-page:not([data-theme]) .order-confirm-dialog .windowButton.yes,
 .shop-page[data-theme=""] .order-confirm-dialog .windowButton.yes { color: var(--shop-positive-text, #fff); }
 .shop-page .order-confirm-dialog > [role="alert"] { padding: 0 20px 16px; font-weight: 700; }
@@ -1163,66 +1321,84 @@ body.userColored .messageWindow.manager .messageWindowClose {
     .personal-page .personal-products { grid-template-columns: var(--shop-grid-columns, 1fr); }
 }
 
-/* Kiosk header: one bar on top, buttons at the sides and the title between them */
-body.shop-page:not(.personal-page) {
-    --bar: clamp(44px, 13vw, 52px);
-    --board: clamp(62px, 18vw, 74px);
+/* Kiosk header: one bar on top, buttons at the sides and a big title sign between them */
+body.shop-page {
+    --bar: clamp(48px, 14vw, 56px);
+    --side: clamp(40px, 11.5vw, 52px);
+    --board: clamp(58px, 17vw, 72px);
     --bar-top: 6px;
     --bar-side: 8px;
+    --sink: color-mix(in srgb, var(--text04) 65%, #000);
 }
-body.shop-page:not(.personal-page) .floatMenuDiv,
-body.shop-page:not(.personal-page) .openSideMenu,
-body.shop-page:not(.personal-page) [data-sound-toggle] { top: var(--bar-top); height: var(--bar); border-radius: 12px; }
-body.shop-page:not(.personal-page) .openSideMenu { right: var(--bar-side); width: var(--bar); }
-body.shop-page:not(.personal-page) [data-sound-toggle] { right: calc(var(--bar-side) + var(--bar) + 6px); width: var(--bar); }
-body.shop-page:not(.personal-page) [data-sound-toggle]::after { width: calc(var(--bar) - 11px); height: calc(var(--bar) - 11px); }
-body.shop-page:not(.personal-page) .floatMenuDiv { left: var(--bar-side); width: var(--board); }
-body.shop-page:not(.personal-page) .floatMenuDiv button { min-height: 0; height: 100%; padding: 2px 4px; font-size: clamp(0.85rem, 3.8vw, 1.05rem); }
-body.shop-page:not(.personal-page) #divHeader { margin: 0; }
-body.shop-page:not(.personal-page) #divHeader .header {
+body.shop-page .floatMenuDiv,
+body.shop-page .openSideMenu,
+body.shop-page [data-sound-toggle] {
+    top: var(--bar-top);
+    height: var(--bar);
+    border: 2px solid var(--text04);
+    border-radius: 999px;
+    box-shadow: 0 3px 0 var(--sink), 0 5px 10px rgb(0 0 0 / 15%);
+    transition: translate 0.12s ease-out, box-shadow 0.12s ease-out;
+    /* A drag from the top bar must not refresh the page; taps still work. */
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+body.shop-page .floatMenuDiv button { touch-action: none; font-family: var(--shop-header-font, 'Suez One', serif); font-weight: 400; }
+body.shop-page .floatMenuDiv:has(button:active),
+body.shop-page .openSideMenu:active,
+body.shop-page [data-sound-toggle]:active {
+    translate: 0 3px;
+    box-shadow: 0 0 0 var(--sink), 0 1px 3px rgb(0 0 0 / 15%);
+}
+body.shop-page .openSideMenu { right: var(--bar-side); width: var(--side); font-size: 1.5rem; }
+body.shop-page [data-sound-toggle] { right: calc(var(--bar-side) + var(--side) + 6px); width: var(--side); }
+body.shop-page [data-sound-toggle]::after { width: calc(var(--side) - 10px); height: calc(var(--side) - 10px); }
+body.shop-page .floatMenuDiv { left: var(--bar-side); width: var(--board); }
+body.shop-page .floatMenuDiv button { min-height: 0; height: 100%; padding: 2px 4px; font-size: clamp(0.95rem, 4.2vw, 1.2rem); }
+body.shop-page #divHeader { margin: 0; }
+body.shop-page #divHeader .header {
+    position: relative;
     height: var(--bar);
     min-height: 0;
     flex: 1;
     min-width: 0;
-    padding: 0 calc(var(--bar) * 2 + 8px) 4px calc(var(--board) + 2px);
-    gap: 2px;
+    margin-bottom: 4px;
+    padding: 0 calc(var(--side) * 2 + 14px) 0 calc(var(--board) + 8px);
+    gap: 0;
 }
-body.shop-page:not(.personal-page) #divHeader .header #headerText {
-    min-width: 0;
-    padding: 2px 5px;
-    font-size: min(var(--shop-header-size, 19px), 3.8vw, 19px);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-body.shop-page:not(.personal-page) #divHeader .header .animElement {
+/* The decorations sit inside the two ends of the title button. */
+body.shop-page #divHeader .header .animElement {
     display: block;
     flex: none;
-    font-size: min(calc(9vw - 18px), 18px);
+    position: relative;
+    z-index: 2;
+    width: 26px;
+    text-align: center;
+    font-size: 19px;
+    line-height: 1;
+    pointer-events: none;
     animation: headerSway 2.6s ease-in-out infinite;
 }
-body.shop-page:not(.personal-page) #divHeader .header #headerAnimElement2 { animation-delay: -1.3s; }
+body.shop-page #divHeader .header #headerAnimElement1 { margin-inline-end: -26px; right: 2px; }
+body.shop-page #divHeader .header #headerAnimElement2 { margin-inline-start: -26px; left: 2px; animation-delay: -1.3s; }
 @media (max-width: 359px) {
-    body.shop-page:not(.personal-page) #divHeader .header .animElement { display: none; }
+    body.shop-page #divHeader .header .animElement { display: none; }
+    body.shop-page #divHeader .header p#headerText { padding: 0 6px; }
 }
 @media (max-width: 600px) {
-    body.shop-page:not(.personal-page) .divFullPage { padding: 6px 8px calc(12px + env(safe-area-inset-bottom, 0px)); }
+    body.shop-page .divFullPage { padding: 6px 8px calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (min-width: 601px) {
-    body.shop-page:not(.personal-page) {
-        --bar: 60px;
-        --board: 124px;
+    body.shop-page {
+        --bar: 72px;
+        --side: 72px;
+        --board: 130px;
         --bar-top: 16px;
         --bar-side: clamp(16px, 4vw, 36px);
     }
-    body.shop-page:not(.personal-page) .divFullPage { padding-top: var(--bar-top); }
-    body.shop-page:not(.personal-page) .openSideMenu { font-size: 1.6rem; }
-    body.shop-page:not(.personal-page) #divHeader .header { gap: 12px; }
-    body.shop-page:not(.personal-page) #divHeader .header #headerText {
-        padding: 4px 16px;
-        font-size: min(var(--shop-header-size, 24px), calc(7vw - 18px), 24px);
-    }
-    body.shop-page:not(.personal-page) #divHeader .header .animElement { font-size: clamp(22px, 3.6vw, 36px); }
+    body.shop-page .divFullPage { padding-top: var(--bar-top); }
+    body.shop-page .openSideMenu { font-size: 1.9rem; }
 }
 /* The title is a small push button that sinks while held. */
 .shop-page #divHeader .header #headerText {
@@ -1242,6 +1418,31 @@ body.shop-page:not(.personal-page) #divHeader .header #headerAnimElement2 { anim
     box-shadow: inset 0 2px 4px rgb(0 0 0 / 20%), 0 0 0 color-mix(in srgb, var(--text04) 70%, #000),
         0 1px 3px rgb(0 0 0 / 15%);
 }
+body.shop-page #divHeader .header #headerText {
+    display: grid;
+    place-content: center;
+    flex: 1;
+    min-width: 0;
+    max-width: 460px;
+    height: 100%;
+    overflow: hidden;
+    padding: 0 26px;
+    border-radius: 999px;
+    background: var(--buttonYes);
+    box-shadow: 0 3px 0 var(--sink), 0 5px 10px rgb(0 0 0 / 15%);
+    color: var(--shop-positive-text, var(--bg03));
+    font-family: var(--shop-header-font, 'Suez One', serif);
+    font-weight: 400;
+    font-size: min(var(--shop-header-size, 28px), 5.5vw, 30px);
+    line-height: 1.1;
+    text-align: center;
+    text-wrap: balance;
+}
+body.shop-page #divHeader .header #headerText.pressed {
+    translate: 0 3px;
+    box-shadow: 0 0 0 var(--sink), inset 0 2px 5px rgb(0 0 0 / 25%);
+}
+body.shop-page #divHeader .header:has(#headerText.pressed) .animElement { translate: 0 3px; }
 @keyframes headerSway {
     0%, 100% { transform: rotate(-14deg); }
     50% { transform: rotate(14deg); }
@@ -1265,4 +1466,477 @@ body.shop-page:not(.personal-page) #divHeader .header #headerAnimElement2 { anim
 
 @media (prefers-reduced-motion: reduce) {
     .shop-page *, .shop-page *::before, .shop-page *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* The user window, order confirm and delete-order screens: one family of raised pebble buttons. */
+.shop-page :is(#userPageWindow, #accountWindow, .window:has(#deleteOrderConfirmWindow, #OrderConfirmWindow))
+    :is(.windowButton, .userInfoPop summary, .rgbPickerToggle, .rgbPickerActions button, .userInfoChangeNickButton) {
+    --edge: #8a6a3a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    box-sizing: border-box;
+    min-height: 44px;
+    height: auto;
+    padding: 6px 16px;
+    border: 2px solid var(--edge);
+    border-radius: 999px;
+    background: linear-gradient(#fffdf4, #f1e2bc);
+    color: #3b2a12;
+    box-shadow: 0 4px 0 var(--edge), 0 7px 12px rgb(0 0 0 / 25%), inset 0 2px 0 rgb(255 255 255 / 60%);
+    font-family: inherit;
+    font-size: 1.05rem;
+    font-weight: 800;
+    text-shadow: none;
+    cursor: pointer;
+    transition: translate 0.08s, box-shadow 0.08s, filter 0.15s;
+}
+
+.shop-page :is(#userPageWindow, #accountWindow, .window:has(#deleteOrderConfirmWindow, #OrderConfirmWindow))
+    :is(.windowButton, .userInfoPop summary, .rgbPickerToggle, .rgbPickerActions button, .userInfoChangeNickButton):active {
+    translate: 0 3px;
+    box-shadow: 0 1px 0 var(--edge), 0 2px 5px rgb(0 0 0 / 25%);
+}
+
+.shop-page :is(#userPageWindow, #accountWindow) :is(.rgbPickerActions button, .userInfoChangeNickButton):disabled {
+    filter: grayscale(0.7) opacity(0.6);
+    cursor: default;
+}
+
+/* Saving, and the open chip: leaf green */
+.shop-page :is(#userPageWindow, #accountWindow) :is(.userInfoChangeNickButton, .rgbPickerActions button:first-child,
+    .userInfoPop[open] summary, .rgbPickerToggle[aria-expanded="true"]) {
+    --edge: #24652f;
+    background: linear-gradient(#63c46a, #2f8a3e);
+    color: #fff;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+}
+
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoActions { gap: 0.8rem; margin: 0.6rem 0 0.9rem; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoPop summary::before { content: "✏️"; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoPop.playlistPop summary::before { content: "🎵"; }
+.shop-page :is(#userPageWindow, #accountWindow) .rgbPickerToggle::before { width: 1.2em; height: 1.2em; }
+.shop-page :is(#userPageWindow, #accountWindow) .rgbPickerActions { gap: 12px; margin-bottom: 6px; }
+
+.shop-page :is(#userPageWindow, #accountWindow) .rgbPickerSwatch {
+    box-shadow: 0 3px 5px rgb(0 0 0 / 35%), inset 0 3px 4px rgb(255 255 255 / 45%);
+    transition: scale 0.1s;
+}
+.shop-page :is(#userPageWindow, #accountWindow) .rgbPickerSwatch:active { scale: 0.88; }
+
+.shop-page :is(#userPageWindow, #accountWindow) :is(.userInfoChangeNickText, select) {
+    min-height: 44px;
+    border: 2px solid #8a6a3a;
+    border-radius: 999px;
+    padding-inline: 14px;
+    background-color: #fffdf4;
+    color: #222;
+}
+
+.shop-page :is(#userPageWindow, #accountWindow, .window:has(#deleteOrderConfirmWindow, #OrderConfirmWindow)) #windowButtons {
+    gap: 14px;
+    padding-bottom: 6px;
+}
+
+/* Keep the theme's yes/no colours, with a glossy top and a darker edge. */
+.shop-page :is(#userPageWindow, #accountWindow, .window:has(#deleteOrderConfirmWindow, #OrderConfirmWindow)) #windowButtons .windowButton {
+    min-height: 56px;
+    font-size: 1.2rem;
+    color: var(--shop-positive-text, var(--textBlack, #000));
+}
+.shop-page :is(#userPageWindow, #accountWindow, .window:has(#deleteOrderConfirmWindow, #OrderConfirmWindow)) #windowButtons .windowButton.yes {
+    --edge: color-mix(in srgb, var(--buttonYes) 60%, #000);
+    background: linear-gradient(rgb(255 255 255 / 28%), rgb(0 0 0 / 8%)), var(--buttonYes);
+}
+.shop-page :is(#userPageWindow, #accountWindow, .window:has(#deleteOrderConfirmWindow, #OrderConfirmWindow)) #windowButtons .windowButton.no {
+    --edge: color-mix(in srgb, var(--buttonNo) 60%, #000);
+    background: linear-gradient(rgb(255 255 255 / 28%), rgb(0 0 0 / 8%)), var(--buttonNo);
+    color: var(--shop-negative-text, var(--textBlack, #000));
+}
+.shop-page:is(:not([data-theme]), [data-theme=""]) :is(#userPageWindow, #accountWindow, .window:has(#deleteOrderConfirmWindow, #OrderConfirmWindow))
+    #windowButtons .windowButton.yes {
+    color: var(--shop-positive-text, #fff);
+}
+.shop-page :is(#userPageWindow, #accountWindow) :is(#closeWindowButton, #closeAccount)::before { content: "👋"; }
+.shop-page :is(#userPageWindow, #accountWindow) :is(#deleteOrderButton, #deleteLastOrder)::before { content: "🗑️"; }
+.shop-page .window #deleteOrderConfirmButtonNo::before { content: "↩️"; }
+.shop-page .window #deleteOrderConfirmButtonYes::before { content: "🗑️"; }
+
+/* The close mark: a round berry in the corner */
+.shop-page :is(#userPageWindow, #accountWindow) #userPageCloseButton {
+    position: absolute;
+    top: 8px;
+    inset-inline-end: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff8a80, #c62828 70%);
+    color: #fff;
+    box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
+    font-size: 0;
+    cursor: pointer;
+    transition: scale 0.1s;
+}
+.shop-page :is(#userPageWindow, #accountWindow) #userPageCloseButton::before { content: "✕"; font: 800 1.2rem/1 sans-serif; }
+.shop-page :is(#userPageWindow, #accountWindow) #userPageCloseButton:active { scale: 0.88; }
+
+/* The order bar, confirm window and success card share the pebble buttons. */
+.shop-page #divContent > #buttons { gap: 14px; padding: 12px 4px 8px; }
+.shop-page #divContent > #buttons button {
+    --edge: color-mix(in srgb, var(--buttonYes) 60%, #000);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    flex: 2 1 0;
+    border: 2px solid var(--edge);
+    border-radius: 999px;
+    background: linear-gradient(rgb(255 255 255 / 28%), rgb(0 0 0 / 10%)), var(--buttonYes);
+    box-shadow: 0 5px 0 var(--edge), 0 9px 14px rgb(0 0 0 / 25%), inset 0 2px 0 rgb(255 255 255 / 40%);
+    font-size: var(--shop-button-size, calc(1.25rem * var(--shop-font-scale, 1)));
+    font-weight: 800;
+    transition: translate 0.08s, filter 0.15s;
+}
+.shop-page #divContent > #buttons .cancel {
+    --edge: color-mix(in srgb, var(--buttonNo) 60%, #000);
+    flex: 1 1 0;
+    background: linear-gradient(rgb(255 255 255 / 28%), rgb(0 0 0 / 8%)), var(--buttonNo);
+}
+.shop-page #divContent > #buttons button:active { translate: 0 4px; filter: brightness(0.95); }
+.shop-page #divContent > #buttons .placeOrder::before { content: var(--ui-order, "🧺"); font-size: 1.3em; }
+.shop-page #divContent > #buttons .cancel::before { content: var(--ui-cancel, "🍂"); }
+/* How many products are in the basket */
+.shop-page #divContent > #buttons .placeOrder[data-count]:not([data-count=""])::after {
+    content: attr(data-count);
+    position: absolute;
+    top: -10px;
+    inset-inline-end: 12px;
+    min-width: 28px;
+    height: 28px;
+    box-sizing: border-box;
+    padding: 0 6px;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    background: #e65100;
+    color: #fff;
+    font-size: 0.9rem;
+    line-height: 24px;
+}
+
+/* Guide for a signed-in customer */
+.shop-page #divContent > #guideHint {
+    flex: none;
+    order: 1;
+    align-self: center;
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 8px auto;
+    padding: 6px 18px;
+    border: 2px solid #8a6a3a;
+    border-radius: 999px;
+    background: linear-gradient(#fffdf4, #f1e2bc);
+    color: #3b2a12;
+    box-shadow: 0 4px 10px rgb(0 0 0 / 20%);
+    font-size: calc(1.15rem * var(--shop-font-scale, 1));
+    font-weight: 800;
+    text-align: center;
+    animation: tipFadeIn 0.5s both;
+}
+.shop-page #divContent > #guideHint[data-step="order"] { order: 3; margin-bottom: 0; }
+/* "Pick" is only a small, still label above the products. */
+.shop-page #divContent > #guideHint[data-step="pick"] {
+    margin-block: 2px 4px;
+    padding: 1px 12px;
+    border-width: 1px;
+    box-shadow: none;
+    font-size: calc(0.9rem * var(--shop-font-scale, 1));
+    font-weight: 700;
+    line-height: 1.4;
+}
+.shop-page #divContent[data-guide-style="garden"] > #guideHint[data-step="order"]::before,
+.shop-page #divContent[data-guide-style="garden"] > #guideHint[data-step="order"]::after {
+    display: inline-block;
+    margin-inline: 6px;
+}
+.shop-page #divContent[data-guide-style="garden"] > #guideHint[data-step="order"]::before { content: "🌿"; animation: guideLeaf 2.4s ease-in-out infinite; }
+.shop-page #divContent[data-guide-style="garden"] > #guideHint[data-step="order"]::after { content: "🦋"; animation: guideFly 2.8s ease-in-out infinite; }
+.shop-page #divContent[data-guide-style="glow"] > #guideHint[data-step="order"],
+.shop-page #divContent[data-guide-style="bounce"] > #guideHint[data-step="order"] { animation: tipFadeIn 0.5s both, guideBounce 1.6s 0.5s ease-in-out infinite; }
+.shop-page #divContent[data-guide="order"]:is([data-guide-style="garden"], [data-guide-style="glow"]) > #buttons .placeOrder {
+    animation: guideGlow 1.6s ease-in-out infinite;
+}
+.shop-page #divContent[data-guide="order"][data-guide-style="bounce"] > #buttons .placeOrder { animation: guideBounce 1.2s ease-in-out infinite; }
+/* Products move a few times only, to stay light on the phone. */
+.shop-page #divContent[data-guide="pick"][data-guide-items="on"] > #productsDiv > .item { animation: guideSway 1.4s ease-in-out 3; }
+.shop-page #divContent[data-guide="pick"][data-guide-items="on"][data-guide-style="bounce"] > #productsDiv > .item { animation-name: guideBounce; }
+.shop-page #divContent[data-guide="pick"][data-guide-items="on"][data-guide-style="glow"] > #productsDiv > .item { animation-name: guideGlow; }
+.shop-page #divContent[data-guide="pick"] > #productsDiv > .item:nth-child(3n+2) { animation-delay: 0.15s; }
+.shop-page #divContent[data-guide="pick"] > #productsDiv > .item:nth-child(3n) { animation-delay: 0.3s; }
+@keyframes tipFadeIn { from { opacity: 0; } }
+@keyframes guideLeaf { 50% { rotate: -25deg; } }
+@keyframes guideFly { 25% { translate: -6px -8px; rotate: -14deg; } 75% { translate: 5px -3px; rotate: 14deg; } }
+@keyframes guideSway { 25% { rotate: -2.5deg; translate: 0 -4px; } 75% { rotate: 2.5deg; } }
+@keyframes guideBounce { 50% { translate: 0 -6px; } }
+@keyframes guideGlow { 50% { box-shadow: 0 0 0 7px rgb(139 195 74 / 55%), 0 0 22px 8px rgb(255 213 79 / 60%); } }
+body[data-shop-motion="off"] #divContent :is(#guideHint, #guideHint::before, #guideHint::after, .placeOrder, .item) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    .shop-page #divContent :is(#guideHint, .placeOrder, .item),
+    .shop-page #divContent #guideHint::before,
+    .shop-page #divContent #guideHint::after { animation: none !important; }
+}
+
+/* Confirm window: a picnic list with leaves */
+.shop-page .order-confirm-dialog { border: 3px solid #8a6a3a; border-radius: 26px; }
+.shop-page .orderConfirmHeader h2::before { content: var(--ui-title, "🧺"); margin-inline-end: 0.3em; }
+.shop-page .orderConfirmHeader h2::after { content: " 🌿"; }
+.shop-page .orderConfirmItems { border: 0; padding: 2px; }
+.shop-page .orderConfirmItem {
+    border: 1px solid rgb(138 106 58 / 45%);
+    border-radius: 16px;
+    background: var(--listItemEven);
+    padding-inline: 10px;
+}
+.shop-page .orderConfirmItem + .orderConfirmItem { margin-top: 8px; border-top: 1px solid rgb(138 106 58 / 45%); }
+.shop-page .orderConfirmTotal { border: 2px dashed #8a6a3a; border-radius: 999px; padding-inline: 22px; }
+.shop-page #OrderConfirmWindow #windowButtons { grid-template-columns: 1.4fr 1fr; padding-bottom: 6px; }
+.shop-page .order-confirm-dialog #orderConfirmButtonYes::before { content: var(--ui-yes, "🍻"); }
+.shop-page .order-confirm-dialog #orderConfirmButtonNo::before { content: var(--ui-no, "↩️"); }
+.shop-page :is(#orderConfirmCloseButton, #deleteOrderConfirmCloseButton) {
+    border: 2px solid #fff;
+    background: radial-gradient(circle at 35% 30%, #ff8a80, #c62828 70%);
+    color: #fff;
+    box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
+}
+
+/* Who is ordering: big names, easy to check at a glance. */
+.shop-page .order-confirm-dialog .orderConfirmHello { font-size: 1.35em; }
+.shop-page .orderConfirmHello b { font-size: 1.25em; color: #24652f; }
+.shop-page .order-confirm-dialog .orderConfirmAccount {
+    align-items: baseline;
+    padding: 8px 12px;
+    border: 3px solid #e0a526;
+    border-radius: 18px;
+    background: #fff3c4;
+    color: #3b2a12;
+    font-size: 1.05em;
+    font-weight: 700;
+}
+.shop-page .orderConfirmAccount b { font-size: 1.4em; font-weight: 900; }
+
+/* The confirm button: a livelier shade than the order bar, with a finger pointing at it.
+   A few beats only, then everything rests. */
+.shop-page .order-confirm-dialog #windowButtons { margin-bottom: 22px; }
+.shop-page .order-confirm-dialog.window #windowButtons #orderConfirmButtonYes.windowButton.yes {
+    --edge: color-mix(in srgb, var(--buttonYes) 60%, #1d4d12);
+    position: relative;
+    background: linear-gradient(rgb(255 255 255 / 30%), transparent 60%), color-mix(in srgb, var(--buttonYes) 55%, #5ccf2e);
+    font-size: 1.35rem;
+    font-weight: 900;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+    animation: confirmBeckon 1.6s ease-in-out 8;
+}
+.shop-page .order-confirm-dialog #orderConfirmButtonYes::after {
+    content: "👆";
+    position: absolute;
+    left: 14px;
+    bottom: -30px;
+    font-size: 2rem;
+    line-height: 1;
+    pointer-events: none;
+    animation: confirmPoint 0.8s ease-in-out 16;
+}
+@keyframes confirmBeckon { 50% { scale: 1.05; } }
+@keyframes confirmPoint { 50% { translate: 6px -10px; } }
+
+/* Success card: a leafy frame with a little celebration */
+.shop-page .orderSuccess:not(.orderRemoved) { border: 3px solid #4c9a52; border-radius: 28px; }
+.shop-page :is(#userPageWindow, #accountWindow) :is(.userInfoPopPanel, .rgbPickerPanel) { border-color: #8a6a3a; border-radius: 18px; }
+/* Pop-ups open downwards, and the window grows so a short history does not clip them. */
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoPopPanel { top: calc(100% + 10px); bottom: auto; }
+.shop-page :is(#userPageWindow, #accountWindow):has(.userInfoPop[open]) { min-height: min(440px, 90dvh); justify-content: flex-start; }
+.shop-page :is(#userPageWindow, #accountWindow):has(.userInfoPop[open]) > #windowButtons { margin-top: auto; }
+
+/* Compact user window: one line of tags and two rows of buttons. */
+.shop-page :is(#userPageWindow, #accountWindow) { padding-top: 12px; padding-bottom: 10px; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoActions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 10px; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoActions > details { display: grid; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoActions :is(summary, .rgbPickerToggle) {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    gap: 0.25rem;
+    padding: 2px 6px;
+    font-size: 0.85rem;
+    line-height: 1.1;
+}
+.shop-page :is(#userPageWindow, #accountWindow) #windowButtons { flex-wrap: nowrap; gap: 8px; margin-top: 6px; padding-bottom: 4px; }
+.shop-page :is(#userPageWindow, #accountWindow):has(.userInfoPop[open], .rgbPickerToggle[aria-expanded="true"]) > #windowButtons { margin-top: auto; }
+.shop-page :is(#userPageWindow, #accountWindow) #windowButtons .windowButton {
+    min-width: 0;
+    min-height: 44px;
+    padding: 2px 10px;
+    font-size: 1rem;
+    line-height: 1.15;
+}
+.shop-page :is(#userPageWindow, #accountWindow) #windowButtons :is(#deleteOrderButton, #deleteLastOrder) { flex-grow: 1.2; font-size: 0.9rem; }
+.shop-page :is(#userPageWindow, #accountWindow) .rgbPickerToggle::before { flex: 0 0 auto; }
+
+/* Who is signed in: one solid card, kept flat so only real buttons look pressable. */
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoCard {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 8px 10px;
+    padding-inline-end: 40px;
+    border: 2px solid #24652f;
+    border-radius: 16px;
+    background: #fffdf4;
+    color: #1d2b17;
+    text-align: start;
+    text-shadow: none;
+}
+.shop-page :is(#userPageWindow, #accountWindow) .userAvatar {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: var(--user-color, #2f8a3e);
+    color: #fff;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+    font-size: 1.5rem;
+    font-weight: 800;
+}
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoWho { min-width: 0; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoName { display: block; font-size: 1.35rem; line-height: 1.15; overflow-wrap: anywhere; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoChips {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin: 0;
+    font-size: 0.8rem;
+}
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoChip { margin: 0; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoChip span { opacity: 0.7; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoChip b { color: inherit; }
+.shop-page :is(#userPageWindow, #accountWindow, #balanceGameScores) .userGameScores { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.shop-page :is(#userPageWindow, #accountWindow, #balanceGameScores) .userGameBadge {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 9px;
+    max-width: 100%;
+    padding: 4px 9px;
+    border: 1px solid #dac794;
+    border-radius: 12px;
+    background: linear-gradient(115deg, #fff9e6, #f7edcc);
+    color: #58421b;
+    font-size: 0.72rem;
+    line-height: 1.25;
+}
+.shop-page :is(#userPageWindow, #accountWindow, #balanceGameScores) .userGameIcon { flex: 0 0 auto; width: 17px; height: 17px; color: #9a7023; }
+.shop-page :is(#userPageWindow, #accountWindow, #balanceGameScores) .userGameName { font-weight: 700; overflow-wrap: anywhere; }
+.shop-page :is(#userPageWindow, #accountWindow, #balanceGameScores) .userGameStat { display: inline-flex; align-items: baseline; gap: 4px; }
+.shop-page :is(#userPageWindow, #accountWindow, #balanceGameScores) .userGameStat > span { font-size: 0.9em; }
+.shop-page :is(#userPageWindow, #accountWindow, #balanceGameScores) .userGameStat b { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.shop-page :is(#userPageWindow, #accountWindow) [data-info="tags"] .userInfoChips { gap: 4px; margin-top: 3px; }
+.shop-page :is(#userPageWindow, #accountWindow) [data-info="tags"] .userInfoChip { padding: 0 8px; border: 1px dashed #8a6a3a; border-radius: 999px; }
+.shop-page :is(#userPageWindow, #accountWindow) [data-info="plain"] { border-color: transparent; background: none; color: inherit; }
+
+/* Quiet buttons by default, so the details stay in front. */
+.shop-page :is(#userPageWindow, #accountWindow):has([data-buttons="small"]) :is(.userInfoActions :is(summary, .rgbPickerToggle), #windowButtons .windowButton) {
+    min-height: 36px;
+    padding: 1px 6px;
+    border-width: 1px;
+    box-shadow: 0 2px 0 var(--edge);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.shop-page :is(#userPageWindow, #accountWindow):has([data-buttons="small"]) .rgbPickerToggle::before { width: 0.9em; height: 0.9em; }
+.shop-page :is(#userPageWindow, #accountWindow):has([data-buttons="small"]) #userPageCloseButton { width: 32px; height: 32px; }
+.shop-page :is(#userPageWindow, #accountWindow):has([data-buttons="large"]) :is(.userInfoActions :is(summary, .rgbPickerToggle), #windowButtons .windowButton) {
+    min-height: 56px;
+    font-size: 1.1rem;
+}
+
+/* History: leaf header, calm rows, the time under the details. */
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoTable th { background: #24652f; color: #fff; font-size: 0.75rem; padding-block: 3px; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoTable[data-history="rows"] th:first-child { text-align: start; padding-inline-start: 10px; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoTable td { padding-block: 5px; line-height: 1.25; vertical-align: middle; }
+.shop-page :is(#userPageWindow, #accountWindow):has([data-text="large"]) .userInfoTable { font-size: 1.15rem; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoTable .orderDetails { overflow-wrap: anywhere; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoTable[data-history="rows"] .orderDetails { text-align: start; padding-inline-start: 10px; font-weight: 600; }
+.shop-page :is(#userPageWindow, #accountWindow) .orderWhen { display: block; font-size: 0.72em; font-weight: 400; opacity: 0.65; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoTable .orderSum { white-space: nowrap; font-size: 1.1em; }
+.shop-page :is(#userPageWindow, #accountWindow) .userInfoTable .orderNumber { font-size: 0.7em; opacity: 0.6; }
+
+/* The picking game on the signed-in badge (badge-pick.js) */
+.shop-page #userIndic p.indicHint.logged { touch-action: none; cursor: grab; pointer-events: auto; }
+.shop-page #userIndic p.indicHint.logged.picking { cursor: grabbing; box-shadow: 0 0 0 5px rgb(123 177 80 / 45%); }
+.pickLayer { position: fixed; inset: 0; z-index: 9000; overflow: hidden; pointer-events: none; direction: ltr; }
+.pickLayer > * { position: absolute; top: 0; left: 0; }
+.pickVine {
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 8px;
+    background: repeating-linear-gradient(90deg, #4f8a34 0 12px, #7bb150 12px 24px);
+    box-shadow: 0 2px 4px rgb(0 0 0 / 25%);
+    transform-origin: 0 50%;
+}
+.pickBasket, .pickFruit { display: grid; place-items: center; line-height: 1; }
+.pickBasket { width: 68px; height: 68px; margin: -34px; font-size: 50px; filter: drop-shadow(0 5px 5px rgb(0 0 0 / 35%)); }
+.pickBasket b {
+    position: absolute;
+    top: calc(100% - 10px);
+    padding: 1px 8px;
+    border: 2px solid #4f8a34;
+    border-radius: 14px;
+    background: #f6fbea;
+    color: #1f4d2b;
+    font-size: 14px;
+    line-height: 1.3;
+    text-align: center;
+    white-space: pre;
+}
+.pickFruit.gold { filter: drop-shadow(0 0 6px #ffd54a) drop-shadow(0 0 12px #ffb300); }
+.pickPoints { width: max-content; transform: translateX(-50%); font-size: 22px; font-weight: 800; color: #2e7d32; text-shadow: 0 0 4px #fff, 0 0 2px #fff; }
+.pickPoints.bad { color: #c0392b; }
+.pickFruit {
+    width: 48px;
+    height: 48px;
+    margin: -24px;
+    font-size: 36px;
+    animation: pickPop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1) both, pickSway 1.2s ease-in-out infinite alternate;
+}
+@keyframes pickPop { from { scale: 0; } }
+@keyframes pickSway { from { rotate: -12deg; } to { rotate: 12deg; } }
+html[data-power="eco"] .pickFruit { animation-iteration-count: 1, 1; }
+html[data-power="saver"] .pickFruit,
+body[data-shop-motion="off"] .pickFruit { animation: none; }
+.pickBubble {
+    width: max-content;
+    max-width: 220px;
+    white-space: pre-line;
+    transform: translateX(-50%);
+    padding: 5px 14px;
+    border: 3px solid var(--frame-edge, #4f9d5d);
+    border-radius: var(--frame-radius, 999px);
+    background: var(--frame-bg, #f6fbea);
+    color: var(--frame-ink, #1f4d2b);
+    font: 700 1rem/1.3 var(--main-font, sans-serif);
+    text-align: center;
+    unicode-bidi: plaintext;
 }

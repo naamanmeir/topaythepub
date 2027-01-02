@@ -11,6 +11,12 @@ const uiConfigStore = require('../module/tools/uiConfigStore');
 const staffSession = require('../module/session/staffSession');
 const liveActivity = require('../module/tools/liveActivity');
 
+const entryMessageKeys = ['Invalid', 'Paused', 'Closed', 'Full', 'Busy', 'Failed', 'Offline'];
+function entryTextSettings(config) {
+    return Object.fromEntries(entryMessageKeys.flatMap(key => ['He', 'En'].map(lang =>
+        [key[0].toLowerCase() + key.slice(1) + lang, config['qrLogin' + key + lang] || ''])));
+}
+
 function sameOriginJson(req) {
     let origin;
     try { origin = new URL(req.get('origin')); } catch (error) { return false; }
@@ -104,8 +110,14 @@ function createPublicRouter() {
     router.get('/', (req, res) => {
         const lang = req.session?.lang === 'en' ? 'en' : 'he';
         const text = localizationService.getMessages(lang).ui[0];
-        const title = uiConfigStore.getConfig()[lang === 'en' ? 'qrLoginTitleEn' : 'qrLoginTitleHe'];
+        const config = uiConfigStore.getConfig();
+        const title = config[lang === 'en' ? 'qrLoginTitleEn' : 'qrLoginTitleHe'];
+        const messages = Object.fromEntries(entryMessageKeys.map(key => {
+            const value = config['qrLogin' + key + (lang === 'en' ? 'En' : 'He')];
+            return ['qrLogin' + key, typeof value === 'string' && value.trim() ? value : text['qrLogin' + key]];
+        }));
         res.render('qrLogin', { lang, text: { ...text,
+            ...messages,
             qrLoginTitle: typeof title === 'string' && title.trim() ? title : text.qrLoginTitle } });
     });
     // Only failures count: many customers can share the pub's network address.
@@ -206,16 +218,29 @@ function createManageRouter() {
     });
     router.get('/page-title', (req, res) => {
         const config = uiConfigStore.getConfig();
-        return res.json({ he: config.qrLoginTitleHe || '', en: config.qrLoginTitleEn || '' });
+        return res.json({ he: config.qrLoginTitleHe || '', en: config.qrLoginTitleEn || '',
+            ...entryTextSettings(config) });
     });
     router.post('/page-title', (req, res) => {
         const { he, en } = req.body || {};
         if ([he, en].some(value => typeof value !== 'string' || value.length > 120 || /[\u0000-\u001f\u007f]/.test(value))) {
             return res.status(400).json({ error: 'Invalid page title' });
         }
+        const fields = entryTextSettings({});
+        if (Object.keys(fields).some(key => {
+            const value = req.body[key];
+            return value !== undefined && (typeof value !== 'string' || value.length > 1000 ||
+                /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value));
+        })) {
+            return res.status(400).json({ error: 'Invalid entry message' });
+        }
+        const updates = Object.fromEntries(Object.keys(fields).filter(key => req.body[key] !== undefined)
+            .map(key => ['qrLogin' + key[0].toUpperCase() + key.slice(1), req.body[key].trim()]));
         const config = uiConfigStore.setConfig({ ...uiConfigStore.getConfig(),
+            ...updates,
             qrLoginTitleHe: he.trim(), qrLoginTitleEn: en.trim() });
-        return res.json({ he: config.qrLoginTitleHe, en: config.qrLoginTitleEn });
+        return res.json({ he: config.qrLoginTitleHe, en: config.qrLoginTitleEn,
+            ...entryTextSettings(config) });
     });
     // Each change names one link by body.id.
     const change = (path, apply) => router.post(path, wrap(async (req, res) => {

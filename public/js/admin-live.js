@@ -20,6 +20,7 @@
             requestBotFacts('GET');
         },
         botErrorsChanged: () => { if (botConfigLoaded) loadBotErrors(true); },
+        botAlertsChanged: () => window.refreshBotAlerts?.(),
         reloadItems: () => { if (typeof getProducts === 'function' && !typingIn('#products')) getProducts(); },
         reloadPosts: () => {
             if (typeof loadDisplayMessages === 'function' && !typingIn('#messages')
@@ -34,6 +35,7 @@
     const source = new EventSource('/events');
     source.addEventListener('open', () => {
         window.refreshAudioManager?.();
+        window.refreshBotAlerts?.();
         refreshPainterPickers();
     });
     source.addEventListener('message', event => {

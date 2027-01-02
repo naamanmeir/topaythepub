@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { createHash, randomUUID } = require('crypto');
+const contextRelevance = require('./contextRelevance');
 
 const rootId = createHash('sha256').update(path.resolve(__dirname, '../..')).digest('hex').slice(0, 16);
 const configDir = process.env.BOT_CONFIG_DIR || path.join(os.homedir(), '.config', 'topaythepub', rootId);
@@ -16,6 +17,7 @@ const busyNoticeFields = [
 const sections = [
     { key: 'chatbot', label: "דייויד - צ'אטבוט", fields: [
         { key: 'enabled', label: 'הפעל צ׳אטבוט', type: 'boolean', default: true },
+        { key: 'fastReplies', label: 'תשובות מהירות: הקשר קצר, עד 6 הודעות אחרונות, ללא קריאות סיכום', type: 'boolean', default: true },
         { key: 'followUpEnabled', label: 'אפשר להמשיך שיחה עם הצ׳אטבוט ללא קריאה בשמו', type: 'boolean', default: false },
         { key: 'followUpScope', label: 'מי יכול להמשיך שיחה ללא קריאה בשם', type: 'select', options: ['session', 'all'], optionLabels: { session: 'אותו חיבור לדפדפן בלבד', all: 'כל המשתמשים' }, default: 'session' },
         { key: 'followUpPosts', label: 'תשובת הצ׳אטבוט חייבת להיות בין מספר ההודעות האחרונות', type: 'number', min: 1, max: 20, default: 5 },
@@ -42,6 +44,13 @@ const sections = [
         { key: 'summarizeFacts', label: 'סכם את העובדות והמידע הכללי כשהם ארוכים (במקום למחוק עובדות ישנות)', type: 'boolean', default: false },
         { key: 'factsSummaryChars', label: 'אורך מקסימלי בתווים לסיכום העובדות', type: 'number', min: 100, max: 20000, default: 1500 }
     ] },
+    { key: 'relevance', label: 'רלוונטיות ותגיות להקשר הצ׳אט', fields: [
+        { key: 'enabled', label: 'סנן ודרג מידע לפי הבקשה הנוכחית', type: 'boolean', default: true },
+        { key: 'minLevel', label: 'רמה מינימלית למידע (0–100)', type: 'number', min: 0, max: 100, default: 10 },
+        { key: 'minScore', label: 'ציון רלוונטיות מינימלי (0–100)', type: 'number', min: 0, max: 100, default: 25 },
+        { key: 'maxPerSource', label: 'מקסימום פריטים מכל מקור', type: 'number', min: 1, max: 20, default: 6 },
+        { key: 'rules', label: 'כללי תגיות ורמות (הכלל האחרון קובע את הרמה)', type: 'relevanceRules', default: [] }
+    ] },
     { key: 'webSearch', label: 'מידע עדכני מהאינטרנט', fields: [
         { key: 'enabled', label: 'אפשר לצ׳אט לחפש מידע עדכני (שאילתות נשלחות לספק החיפוש ועשויות להיות בתשלום)', type: 'boolean', default: false },
         { key: 'provider', label: 'ספק חיפוש', type: 'select', options: ['brave', 'tavily'], optionLabels: { brave: 'Brave Search (LLM Context)', tavily: 'Tavily Search' }, default: 'brave' },
@@ -66,6 +75,11 @@ const sections = [
     ] },
     { key: 'painter', label: 'רובוט התמונות', fields: [
         { key: 'enabled', label: 'הפעל רובוט תמונות', type: 'boolean', default: true },
+        { key: 'followUpEnabled', label: 'אפשר בקשות תמונה נוספות ללא פקודת ציור', type: 'boolean', default: false },
+        { key: 'followUpScope', label: 'מי יכול להמשיך בקשת תמונה', type: 'select', options: ['session', 'all'], optionLabels: { session: 'אותו חיבור לדפדפן בלבד', all: 'כל המשתמשים' }, default: 'all' },
+        { key: 'followUpPosts', label: 'תמונת הרובוט חייבת להיות בין מספר ההודעות האחרונות', type: 'number', min: 1, max: 20, default: 5 },
+        { key: 'followUpMinutes', label: 'משך הזמן המרבי להמשך בקשת תמונה בדקות', type: 'number', min: 1, max: 120, default: 10 },
+        { key: 'followUpPrompt', label: 'הנחיה לבקשות תמונה נוספות', type: 'text', max: 2000, default: 'Generate a new image using the previous description and all additional requests below. Apply the latest request to the previous scene, preserving details that the user has not asked to change.' },
         ...busyNoticeFields,
         { key: 'provider', label: 'ספק תמונות (Google עשוי להיות בתשלום)', type: 'select', options: ['google', 'huggingface'], default: 'google' },
         { key: 'googleModel', label: 'מודל תמונות Google / Nano Banana', type: 'string', max: 150, default: () => process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image' },
@@ -84,12 +98,22 @@ const sections = [
         { key: 'width', label: 'רוחב Hugging Face בפיקסלים (ריק: ברירת מחדל)', type: 'optionalNumber', min: 64, max: 2048, default: null },
         { key: 'height', label: 'גובה Hugging Face בפיקסלים (ריק: ברירת מחדל)', type: 'optionalNumber', min: 64, max: 2048, default: null }
     ] },
+    { key: 'alerts', label: 'התראות על קרדיט רובוטים', fields: [
+        { key: 'enabled', label: 'זהה מצב שבו נגמר הקרדיט של ספק והפעל התראה', type: 'boolean', default: true },
+        { key: 'management', label: 'הצג התראה בדף הניהול', type: 'boolean', default: true },
+        { key: 'terminals', label: 'הצג גם בפס הרץ של מסופי החנות', type: 'boolean', default: false },
+        { key: 'users', label: 'שלח גם הודעה קופצת למשתמשים מחוברים', type: 'select', options: ['none', 'admins', 'listed', 'all'], optionLabels: { none: 'לא לשלוח', admins: 'מנהלים בלבד', listed: 'משתמשים מסוימים', all: 'כולם' }, default: 'none' },
+        { key: 'userNames', label: 'שמות המשתמשים, מופרדים בפסיקים (ל"משתמשים מסוימים")', type: 'string', max: 500, allowEmpty: true, default: '' },
+        { key: 'message', label: 'נוסח ההודעה למסופים ולמשתמשים', type: 'string', max: 300, default: 'הרובוט במנוחה: נגמר הקרדיט. אנא עדכנו את המנהל.' },
+        { key: 'repeatMinutes', label: 'חזור על ההתראה אם התקלה נמשכת, אחרי כמה דקות', type: 'number', min: 1, max: 10080, default: 60 }
+    ] },
     ...Object.entries(translations).map(([lang, ui]) => ({
         key: `commands_${lang}`, label: lang === 'he' ? 'פקודות בעברית' : 'פקודות באנגלית',
         fields: [
             { key: 'chatbotName1Variations', label: 'שמות הצ׳אטבוט (אחד בכל שורה)', type: 'lines', max: 50, default: ui.chatbotName1Variations },
             ...[
                 ['chatbotError', 'הודעת שגיאת צ׳אטבוט למשתמשים'], ['photobotError', 'הודעת שגיאת תמונה למשתמשים'],
+                ['chatbotNoCredit', 'תשובת הצ׳אטבוט כשנגמר הקרדיט'], ['photobotNoCredit', 'תשובת רובוט התמונות כשנגמר הקרדיט'],
                 ['chatbotBusy', 'הודעת צ׳אטבוט כשהוא עסוק'], ['photobotBusy', 'הודעת רובוט התמונות כשהוא עסוק'],
                 ['chatbotRememberCode', 'פקודת זכירה'], ['chatbotForgetCode', 'פקודת שכחה'],
                 ['chatbotForgetEverythingCode', 'פקודת שכחת הכל'],
@@ -205,6 +229,7 @@ function validateSettings(settings) {
             const value = values[field.key];
             let valid = false;
             if (field.type === 'boolean') valid = typeof value === 'boolean';
+            else if (field.type === 'relevanceRules') valid = contextRelevance.validRules(value);
             else if (field.type === 'number' || field.type === 'optionalNumber') valid = (field.type === 'optionalNumber' && value === null) || (Number.isSafeInteger(value) && value >= field.min && value <= field.max);
             else if (field.type === 'optionalDecimal') valid = value === null || (typeof value === 'number' && Number.isFinite(value) && value >= field.min && value <= field.max);
             else if (field.type === 'date') valid = typeof value === 'string' && (value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)));
@@ -259,6 +284,17 @@ function removeDisabledFactIds(ids) {
     }
 }
 
+function getAlerts() {
+    const alerts = readStored().alerts;
+    return Array.isArray(alerts) ? alerts : [];
+}
+
+function setAlerts(alerts) {
+    const stored = readStored();
+    stored.alerts = alerts;
+    writeStored(stored);
+}
+
 function save(settings, updates, clear) {
     validateSettings(settings);
     if (!updates || typeof updates !== 'object' || Array.isArray(updates) || !Array.isArray(clear)) throw new Error('Invalid credentials');
@@ -283,10 +319,12 @@ function getBoardSettings(ui, lang) {
         chatbotEnabled: settings.chatbot.enabled, painterEnabled: settings.painter.enabled,
         chatbotFollowUp: { enabled: settings.chatbot.followUpEnabled, scope: settings.chatbot.followUpScope,
             posts: settings.chatbot.followUpPosts, minutes: settings.chatbot.followUpMinutes },
+        painterFollowUp: { enabled: settings.painter.followUpEnabled, scope: settings.painter.followUpScope,
+            posts: settings.painter.followUpPosts, minutes: settings.painter.followUpMinutes, prompt: settings.painter.followUpPrompt },
         chatbotBusy: { mode: settings.chatbot.busyNoticeMode, delaySeconds: settings.chatbot.busyNoticeDelaySeconds },
         painterBusy: { mode: settings.painter.busyNoticeMode, delaySeconds: settings.painter.busyNoticeDelaySeconds },
         instructions: settings.instructions
     };
 }
 
-module.exports = { getDisabledFactIds, setFactEnabled, removeDisabledFactIds, getSettings, getSecret, getPublicConfig, getBoardSettings, redactSecrets, save };
+module.exports = { getAlerts, setAlerts, getDisabledFactIds, setFactEnabled, removeDisabledFactIds, getSettings, getSecret, getPublicConfig, getBoardSettings, redactSecrets, save };

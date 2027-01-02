@@ -25,13 +25,18 @@ function fixture() {
     const remove = element();
     const send = element();
     const progress = element();
+    const camera = Object.assign(element(), { files: [] });
+    const card = element();
+    const size = element();
+    const rotate = element();
     const status = Object.assign(element(), { dataset: {
-        uploading: 'uploading', invalid: 'invalid',
+        uploading: 'uploading', invalid: 'invalid', preparing: 'preparing',
         unsupported: 'unsupported', tooLarge: 'too large', busy: 'busy', failed: 'failed'
     } });
     const elements = {
         '#postInput': input, '#imageSelector': selector, '#postImgPreview': preview,
         '#imageAddButton': add, '#imageRemoveButton': remove, '#mboardSend': send,
+        '#imageCamera': camera, '#boardAttach': card, '.boardAttachSize': size, '#imageRotateButton': rotate,
         '#progBar': progress, '.boardUploadStatus': status
     };
     const requests = [];
@@ -66,9 +71,29 @@ function fixture() {
         selector.fire('change');
         if (preview.onload) preview.onload();
     };
-    return { input, selector, preview, remove, send, progress, status, requests, uploader, select, window, document, context,
-        successes: () => successes, refreshes: () => refreshes, onResume: callback => { resumeAction = callback; } };
+    return { input, selector, preview, remove, send, progress, status, requests, uploader, select, window, document, context,        successes: () => successes, refreshes: () => refreshes, onResume: callback => { resumeAction = callback; } };
 }
+
+test('large photos are shrunk before sending, even when send is pressed early', async () => {
+    const ui = fixture();
+    let drawn;
+    ui.window.createImageBitmap = async () => ({ width: 8000, height: 6000, close() {} });
+    ui.document.createElement = () => {
+        const canvas = {
+            getContext: () => ({ translate() {}, rotate() {}, drawImage: (bitmap, x, y, width, height) => drawn = [width, height] }),
+            toBlob: done => done({ size: 400 * 1024, type: 'image/jpeg' })
+        };
+        return canvas;
+    };
+    ui.select({ size: 30 * 1024 * 1024, type: 'image/jpeg' });
+    assert.equal(ui.uploader.hasImage(), true);
+    ui.uploader.send();
+    assert.equal(ui.requests.length, 0);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(drawn, [2048, 1536]);
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.requests[0].form.values.img.size, 400 * 1024);
+});
 
 test('failed uploads retain the draft and can be retried', () => {
     const ui = fixture();

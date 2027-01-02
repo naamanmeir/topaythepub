@@ -5,8 +5,14 @@ const db = require('../module/database/db');
 const validatorClient = require("../module/input/inputValidatorClient.js");
 const localizationService = require('../module/localization/LocalizationService');
 const spotify = require('../module/tools/spotifyService');
+const userPage = require('../module/html/content/userPage');
+const uiConfigStore = require('../module/tools/uiConfigStore');
+const themeScenes = require('../module/tools/themeScenes');
 const spotifyPlaylists = require('../module/tools/spotifyPlaylists');
 const rgbPresence = require('../module/hardware/rgbPresence');
+const { searchNames } = require('../module/tools/nameSearch');
+const gameScoring = require('../module/tools/gameScoring');
+const userWindowConfig = require('../module/tools/userWindowConfig');
 
 const activeClientLogins = new Map();
 const customerOperations = new Map();
@@ -30,6 +36,14 @@ routerClient.get('/rgb-color', async (req, res, next) => {
     catch (error) { return next(error); }
 });
 
+routerClient.get('/game-scores', async (req, res, next) => {
+    const customer = activeClientLogins.get(req.sessionID);
+    if (!customer) return res.status(401).json({ error: 'customer_required' });
+    try {
+        return res.set('Cache-Control', 'no-store').json(await db.dbGetGameScores(customer.id));
+    } catch (error) { return next(error); }
+});
+
 routerClient.post('/rgb-color', serializeCustomer(async (req, res, next) => {
     const customer = activeClientLogins.get(req.sessionID);
     if (!customer) return res.status(401).json({ error: 'customer_required' });
@@ -49,6 +63,23 @@ routerClient.post('/rgb-color', serializeCustomer(async (req, res, next) => {
         if (activeClientLogins.get(req.sessionID) !== customer) return res.status(409).json({ error: 'customer_changed' });
         rgbPresence.notify();
         return res.json({ color: color && color.toLowerCase() });
+    } catch (error) { return next(error); }
+}));
+
+routerClient.post('/game-score', serializeCustomer(async (req, res, next) => {
+    const customer = activeClientLogins.get(req.sessionID);
+    if (!customer) return res.status(401).json({ error: 'customer_required' });
+    let origin;
+    try { origin = new URL(req.get('origin')); } catch (error) { return res.status(403).json({ error: 'invalid_origin' }); }
+    if (origin.host !== req.get('host') || origin.protocol !== `${req.protocol}:` || !req.is('application/json') ||
+        (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin')) {
+        return res.status(403).json({ error: 'invalid_origin' });
+    }
+    const { customerId, game, round } = req.body || {};
+    if (Number(customerId) !== customer.id) return res.status(409).json({ error: 'customer_changed' });
+    try {
+        const result = await gameScoring.record(db, uiConfigStore.getConfig(), customer.id, game, round);
+        return res.status(result.status).json(result.body);
     } catch (error) { return next(error); }
 }));
 
@@ -99,9 +130,7 @@ function getMessages(req) {
 routerClient.post('/searchName/', async(req, res) => {
     try {
         if (!req.body || req.body == null) { res.end(); return; };
-        var query = (req.body.name);
-        let names = [];
-        names = await db.dbGetNameByNick(query);
+        const names = searchNames(await db.dbGetSearchableNames(), req.body.name);
         const messages = getMessages(req);
         if (names.length == 0) {
             res.send(JSON.stringify({ 'errorClient': messages.client[0].notExist }));
@@ -173,28 +202,21 @@ routerClient.post('/userLogout/', serializeCustomer(async(req, res) => {
 routerClient.post('/getUserPage/', async(req, res) => {
     try {
         if (!req.body.id || req.body.id == null) { res.end(); return; }
-        let reqId = req.body.id;
-        let userPageModule = require("../module/html/content/userPage");
-        let loggedUserDetails = [];
-        loggedUserDetails = await db.dbGetClientDetailsById(req.body.id);
-        if (loggedUserDetails.length < 1) {
+        const { id } = req.body;
+        const [client] = await db.dbGetClientDetailsById(id);
+        if (!client) {
             res.end();
             return;
-        };
-        const messages = getMessages(req);
-        loggedUserDetails = JSON.stringify({
-            'id': req.body.id,
-            'name': loggedUserDetails[0].name,
-            'nick': loggedUserDetails[0].nick,
-            'account': loggedUserDetails[0].account,
-            'message': messages.client[0].logged
-        });
-        loggedUserDetails = JSON.parse(loggedUserDetails);
-        let userDataFromDb = await db.dbGetClientInfoById(reqId);
-        let html = JSON.stringify(userPageModule.buildHtml(messages.ui[0], loggedUserDetails, userDataFromDb));
-        res.send(html);
-        delete require.cache[require.resolve("../module/html/content/userPage")];
-        return;
+        }
+        const look = userWindowConfig.resolve(themeScenes.forUser(uiConfigStore.getConfig(), req.cookies?.shopStyle).userWindow);
+        const [orders, gameScores] = await Promise.all([
+            db.dbGetClientInfoById(id),
+            look.showGameScores ? db.dbGetGameScores(id) : []
+        ]);
+        const html = userPage.buildHtml(getMessages(req).ui[0],
+            { id, name: client.name, nick: client.nick, account: client.account, gameScores },
+            orders, look);
+        res.send(JSON.stringify(html));
     } catch (err) {
         console.error("Error in getUserPage:", err);
         res.status(500).send("Server Error");

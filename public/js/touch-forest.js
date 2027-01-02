@@ -6,9 +6,15 @@
     // pressTime is the hold that gives full strength; springTime is how long the bounce takes to settle.
     const defaults = { off: [], spread: 'near', fadeIn: 0.4, duration: 2.5, fadeOut: 1,
         pressTime: 1.2, spring: 0.6, springTime: 1.2,
+        // How strongly a standing animation leans after the moving ones.
+        react: 1,
         // The reaction to a finger moving after it pressed the button.
         dragMode: 'trail', dragMotion: 'stay', dragStyle: 'same', releaseAt: 'finger', dragGap: 60, dragSize: 0.55,
-        dragLife: 0.6, dragScatter: 0, dragSpeed: 0, dragReach: 200, followCount: 5, followLag: 0.5 };
+        dragLife: 0.6, dragScatter: 0, dragSpeed: 0, dragReach: 200, followCount: 5, followLag: 0.5,
+        // Fingers added while the button is held; each one that joins makes the releases bigger.
+        maxFingers: 5, multiStyle: 'different', multiBoost: 0.4,
+        // A message for whoever keeps several fingers down for a long time.
+        ...window.touchNag?.defaults };
     // Where a trail copy has moved, t seconds after it appeared; vx and vy are the finger's direction.
     const motions = {
         stay: () => null,
@@ -39,7 +45,10 @@
     let context;
     let frame = 0;
     let drawnAt = 0;
-    let pressed = null;
+    // The fingers of the current gesture, by pointer id.
+    const fingers = new Map();
+    let nagTimer = 0;
+    let naggedAt = -Infinity;
 
     const random = (min, max) => min + Math.random() * (max - min);
     const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -97,6 +106,45 @@
             return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
         }));
     }
+
+    function heart(x, y, size, color) {
+        if (size <= 0) return;
+        oval(x - size * 0.42, y - size * 0.25, size * 0.6, size * 0.6, 0, color);
+        oval(x + size * 0.42, y - size * 0.25, size * 0.6, size * 0.6, 0, color);
+        shape(color, [x - size, y], [x, y + size * 1.1], [x + size, y], [x, y - size * 0.3]);
+    }
+
+    function emoji(symbol, x, y, size, turn = 0) {
+        if (size <= 1) return;
+        context.save();
+        context.translate(x, y);
+        context.rotate(turn);
+        context.font = `${size}px sans-serif`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillStyle = '#000';
+        context.fillText(symbol, 0, 0);
+        context.restore();
+    }
+
+    // Several emoji that each follow `path(one, seconds)`, which gives [x, y, turn].
+    function swarm(symbols, count, size, path) {
+        const group = times(count, index => ({ index, symbol: symbols[index % symbols.length], x: random(-85, 85),
+            y: random(-15, 75), size: size * random(0.75, 1.3), delay: random(0, 700), phase: random(0, 6) }));
+        return age => group.forEach(one => {
+            const t = (age - one.delay) / 1000;
+            if (t <= 0) return;
+            const [x, y, turn] = path(one, t);
+            emoji(one.symbol, x, y, one.size * ease(t / 0.5), turn);
+        });
+    }
+
+    // Circles around the pressed point, each on its own ring.
+    const orbit = (one, t) => {
+        const angle = one.index * 2.1 + t * (1.6 - one.index % 3 * 0.35);
+        const reach = (28 + one.index % 3 * 24) * ease(t / 0.9);
+        return [Math.cos(angle) * reach, 22 + Math.sin(angle) * reach * 0.65, Math.sin(t * 3 + one.phase) * 0.3];
+    };
 
     // Each animation makes its random shape once and returns a function that draws it at a given age.
     const animations = {
@@ -507,6 +555,92 @@
             });
         },
 
+        beers() {
+            return age => {
+                const size = ease(age / 600);
+                if (!size) return;
+                // Two mugs swing in, knock together and swing back.
+                const clink = Math.max(0, Math.sin(age / 260));
+                for (const side of [-1, 1]) {
+                    context.save();
+                    context.translate(side * (26 - 13 * clink) * size, 26);
+                    context.rotate(-side * 0.35 * clink);
+                    context.scale(size, size);
+                    ring(side * 12, 0, 8, side > 0 ? -1.4 : 1.7, side > 0 ? 1.4 : 4.5, '#b9d6e2', 4);
+                    shape('#f4ac1c', [-12, -14], [12, -14], [10, 18], [-10, 18]);
+                    stroke('#ffd66b', 3, [-4, -6], [-3, 12]);
+                    for (const [x, y, r] of [[-10, -16, 7], [0, -19, 9], [10, -16, 7]]) oval(x, y, r, r, 0, '#fffaf0');
+                    context.restore();
+                }
+                if (clink > 0.85) {
+                    for (const x of [-14, 0, 14]) stroke('#ffc533', 2.5, [x * 0.6, -2], [x, -14]);
+                }
+            };
+        },
+
+        music() {
+            const notes = times(7, index => ({ x: random(-55, 55), drift: random(8, 20), speed: random(28, 48),
+                delay: index * 180, color: pick([...colors, ...greens]), pair: index % 2 }));
+            return age => notes.forEach(note => {
+                const time = age - note.delay;
+                if (time <= 0) return;
+                const x = note.x + Math.sin(time / 320) * note.drift;
+                const y = 40 - time * note.speed / 1000;
+                const grown = ease(time / 500);
+                oval(x, y, 6 * grown, 4.5 * grown, -0.4, note.color);
+                stroke(note.color, 2, [x + 5 * grown, y], [x + 5 * grown, y - 20 * grown]);
+                if (!note.pair) {
+                    stroke(note.color, 2, [x + 5 * grown, y - 20 * grown], [x + 12 * grown, y - 12 * grown]);
+                    return;
+                }
+                oval(x + 16 * grown, y - 3 * grown, 6 * grown, 4.5 * grown, -0.4, note.color);
+                stroke(note.color, 2, [x + 21 * grown, y - 3 * grown], [x + 21 * grown, y - 23 * grown]);
+                stroke(note.color, 4, [x + 5 * grown, y - 20 * grown], [x + 21 * grown, y - 23 * grown]);
+            });
+        },
+
+        campfire() {
+            const sparks = times(9, () => ({ x: random(-16, 16), delay: random(0, 1200), speed: random(30, 60),
+                phase: random(0, 6) }));
+            return age => {
+                const size = ease(age / 700);
+                if (!size) return;
+                const flame = (width, height, color, phase) => {
+                    const tip = height * (1 + 0.14 * Math.sin(age / 90 + phase));
+                    shape(color, [-width * size, 30], [-width * 0.7 * size, 30 - tip * 0.45 * size],
+                        [Math.sin(age / 130 + phase) * 4, 30 - tip * size], [width * 0.6 * size, 30 - tip * 0.5 * size],
+                        [width * size, 30]);
+                };
+                flame(22, 52, '#f4511e', 0);
+                flame(15, 36, '#ff9800', 2);
+                flame(8, 22, '#ffd54a', 4);
+                stroke('#8a5a33', 7, [-24 * size, 28], [24 * size, 40]);
+                stroke('#a8672f', 7, [24 * size, 28], [-24 * size, 40]);
+                for (const spark of sparks) {
+                    const time = (age - spark.delay) % 1500;
+                    if (age < spark.delay) continue;
+                    oval(spark.x + Math.sin(time / 200 + spark.phase) * 5, 4 - time * spark.speed / 1000, 2, 2, 0,
+                        '#ffb300');
+                }
+            };
+        },
+
+        rain() {
+            const drops = times(16, () => ({ x: random(-42, 42), delay: random(0, 900), speed: random(90, 140) }));
+            return age => {
+                const size = ease(age / 600);
+                if (!size) return;
+                for (const drop of drops) {
+                    if (age < drop.delay) continue;
+                    const fall = ((age - drop.delay) * drop.speed / 1000) % 80;
+                    stroke('#4aa3df', 2.5, [drop.x - fall * 0.15, 18 + fall], [drop.x - fall * 0.15 - 2, 27 + fall]);
+                }
+                for (const [x, y, r] of [[-24, 8, 14], [-6, -2, 20], [18, 2, 17], [32, 10, 11], [0, 12, 16]]) {
+                    oval(x * size, y, r * size, r * size, 0, '#c4d6e4');
+                }
+            };
+        },
+
         spiral() {
             const turn = pick([-1, 1]);
             const color = pick(colors);
@@ -524,6 +658,385 @@
                     else flower(x, y, 6, color, ease((age - i * 20) / 900));
                 }
             };
+        },
+
+        // Trees and nature.
+        sakura() {
+            const puffs = [[-34, -6], [-18, -24], [4, -30], [26, -20], [38, -2], [12, -8], [-12, -4], [-2, -18]]
+                .map(([x, y], index) => ({ x, y, delay: 500 + index * 110,
+                    color: pick(['#f8bbd0', '#f48fb1', '#fce4ec']), size: random(11, 16) }));
+            const falling = times(14, () => ({ x: random(-48, 48), delay: random(1400, 3000), phase: random(0, 6) }));
+            return age => {
+                const grown = ease(age / 800);
+                stroke('#6d4630', 7, [0, 62], [-3, 62 - 30 * grown], [2, 62 - 52 * grown]);
+                const branch = ease((age - 400) / 600);
+                if (branch) {
+                    stroke('#6d4630', 3.5, [-2, 30], [-28 * branch, 30 - 30 * branch]);
+                    stroke('#6d4630', 3.5, [1, 20], [30 * branch, 20 - 26 * branch]);
+                }
+                for (const puff of puffs) {
+                    const size = puff.size * ease((age - puff.delay) / 600);
+                    if (size) oval(puff.x, puff.y, size, size * 0.85, 0, puff.color);
+                }
+                for (const puff of puffs) flower(puff.x, puff.y, 4, '#fff', ease((age - puff.delay - 700) / 500));
+                for (const petal of falling) {
+                    const t = (age - petal.delay) / 1000;
+                    if (t <= 0) continue;
+                    oval(petal.x + Math.sin(t * 3 + petal.phase) * 12, -10 + t * 34, 4.5, 2.8, t * 3 + petal.phase, '#f48fb1');
+                }
+            };
+        },
+
+        grove() {
+            const group = [-70, -38, -2, 34, 68].map((x, index) => ({ x: x + random(-6, 6), height: random(30, 56),
+                delay: index * 160, kind: index % 3, color: pick(greens), phase: random(0, 6) }));
+            return age => {
+                const ground = ease(age / 500);
+                oval(0, 66, 90 * ground, 7 * ground, 0, '#8fbf6a');
+                for (const tree of group) {
+                    const grown = ease((age - tree.delay) / 900);
+                    if (!grown) continue;
+                    const height = tree.height * grown;
+                    const sway = Math.sin(age / 450 + tree.phase) * 2.5 * grown;
+                    const top = 66 - height;
+                    stroke('#8a5a36', 4.5, [tree.x, 66], [tree.x + sway / 2, top + height * 0.35]);
+                    if (tree.kind === 0) {
+                        oval(tree.x + sway, top, height * 0.36, height * 0.36, 0, tree.color);
+                        for (const [dx, dy] of [[-0.14, -0.08], [0.16, 0.06], [-0.02, 0.18]]) {
+                            oval(tree.x + sway + dx * height, top + dy * height, 2.6 * grown, 2.6 * grown, 0, '#e5484d');
+                        }
+                    } else if (tree.kind === 1) {
+                        for (const [dx, dy, size] of [[-0.24, 0.1, 0.24], [0.24, 0.1, 0.24], [0, -0.1, 0.32]]) {
+                            oval(tree.x + sway + dx * height, top + dy * height, size * height, size * height, 0, tree.color);
+                        }
+                    } else {
+                        oval(tree.x + sway, top + height * 0.05, height * 0.22, height * 0.5, 0, tree.color);
+                    }
+                }
+            };
+        },
+
+        palms() {
+            return age => {
+                const grown = ease(age / 1000);
+                if (!grown) return;
+                oval(0, 10, 20 * grown, 20 * grown, 0, '#ffcf4a');
+                oval(0, 68, 88 * grown, 9 * grown, 0, '#f1d59a');
+                for (const side of [-1, 1]) {
+                    const x = side * (48 - 10 * grown) + Math.sin(age / 500 + side) * 3;
+                    const y = 66 - 58 * grown;
+                    context.strokeStyle = '#9a6a3f';
+                    context.lineWidth = 6;
+                    context.beginPath();
+                    context.moveTo(side * 44, 66);
+                    context.quadraticCurveTo(side * 54, 34, x, y);
+                    context.stroke();
+                    const open = ease((age - 600) / 800);
+                    for (let leaf = 0; open && leaf < 6; leaf++) {
+                        const angle = -Math.PI / 2 + (leaf - 2.5) * 0.85 + Math.sin(age / 300 + leaf) * 0.08;
+                        oval(x + Math.cos(angle) * 17 * open, y + Math.sin(angle) * 12 * open + 6 * open,
+                            19 * open, 5 * open, angle, greens[leaf % 3]);
+                    }
+                    for (const dx of [-4, 4]) oval(x + dx, y + 5, 4 * open, 4 * open, 0, '#7a4a26');
+                }
+            };
+        },
+
+        mountains() {
+            return age => {
+                const grown = ease(age / 900);
+                if (!grown) return;
+                const sun = ease((age - 500) / 1500);
+                oval(0, 44 - 42 * sun, 15, 15, 0, '#ffb52e');
+                for (const [x, height, wide, color] of [[-36, 58, 52, '#6b8f71'], [34, 70, 58, '#4f7a63']]) {
+                    const peak = 66 - height * grown;
+                    shape(color, [x - wide, 66], [x + wide, 66], [x, peak]);
+                    shape('#f7fbff', [x - wide * 0.24, peak + height * grown * 0.24], [x - wide * 0.08, peak + height * grown * 0.18],
+                        [x + wide * 0.05, peak + height * grown * 0.26], [x + wide * 0.24, peak + height * grown * 0.24], [x, peak]);
+                }
+                stroke('#77b255', 5, [-92 * grown, 67], [92 * grown, 67]);
+                for (const [x, y] of [[-46, -8], [-30, -18], [44, -14]]) {
+                    const fly = x + age / 120;
+                    const lift = Math.sin(age / 130 + x) * 3;
+                    stroke('#4a5a6a', 1.8, [fly - 6, y - lift], [fly, y], [fly + 6, y - lift]);
+                }
+            };
+        },
+
+        ocean() {
+            const fish = times(4, index => ({ x: random(-60, 60), delay: index * 350, way: index % 2 ? 1 : -1,
+                symbol: pick(['🐠', '🐟', '🐬', '🐡']) }));
+            return age => {
+                const grown = ease(age / 800);
+                if (!grown) return;
+                for (const one of fish) {
+                    const t = ((age - one.delay) % 1600) / 1600;
+                    if (age < one.delay) continue;
+                    emoji(one.symbol, one.x + one.way * (t - 0.5) * 50, 40 - Math.sin(t * Math.PI) * 52, 19 * grown,
+                        one.way * (t - 0.5) * 1.4);
+                }
+                ['#8fd3f4', '#4aa3df', '#2678b8'].forEach((color, row) => {
+                    const wave = times(23, index => {
+                        const x = (index - 11) * 9 * grown;
+                        return [x, 34 + row * 11 + Math.sin(index * 0.8 + age / (260 + row * 60) + row * 2) * 5];
+                    });
+                    shape(color, ...wave, [99 * grown, 70], [-99 * grown, 70]);
+                });
+            };
+        },
+
+        aurora() {
+            const sparks = times(16, () => ({ x: random(-90, 90), y: random(-34, 40), phase: random(0, 6) }));
+            return age => {
+                const grown = ease(age / 1200);
+                if (!grown) return;
+                const alpha = context.globalAlpha;
+                ['#4ade80', '#38bdf8', '#a78bfa'].forEach((color, row) => {
+                    context.globalAlpha = alpha * 0.38;
+                    for (let i = -10; i <= 10; i++) {
+                        const wave = Math.sin(i * 0.45 + age / 500 + row * 2);
+                        stroke(color, 5, [i * 9 * grown, -20 + row * 16 + wave * 10],
+                            [i * 9 * grown, 12 + row * 16 + wave * 16]);
+                    }
+                });
+                for (const spark of sparks) {
+                    context.globalAlpha = alpha * (0.5 + 0.5 * Math.sin(age / 220 + spark.phase));
+                    star(spark.x * grown, spark.y, 4, 1.2, 4, 0, '#fff4b0');
+                }
+                context.globalAlpha = alpha;
+            };
+        },
+
+        // Love and togetherness.
+        heartTree() {
+            const crown = times(26, index => {
+                const angle = index * 2.4;
+                const distance = Math.sqrt(index / 26) * 34;
+                return { x: Math.cos(angle) * distance * 1.25, y: -10 + Math.sin(angle) * distance * 0.8,
+                    size: random(5, 9), color: pick(['#e5484d', '#f4708c', '#f4a6c0', '#c2185b']), delay: 500 + index * 45 };
+            });
+            return age => {
+                const grown = ease(age / 800);
+                stroke('#8a5a36', 7, [0, 62], [0, 62 - 44 * grown]);
+                for (const side of [-1, 1]) stroke('#8a5a36', 3, [0, 34], [side * 20 * grown, 34 - 24 * grown]);
+                for (const leaf of crown) {
+                    heart(leaf.x, leaf.y, leaf.size * ease((age - leaf.delay) / 500) * (1 + 0.1 * Math.sin(age / 150 + leaf.x)),
+                        leaf.color);
+                }
+            };
+        },
+
+        lovebirds() {
+            return age => {
+                const near = ease(age / 1300);
+                stroke('#8a5a36', 5, [-70 * ease(age / 500), 40], [70 * ease(age / 500), 40]);
+                for (const side of [-1, 1]) {
+                    const x = side * (70 - 52 * near);
+                    const y = 28 - Math.abs(Math.sin(age / 180)) * 7 * (1 - near);
+                    oval(x, y, 13, 11, 0, side < 0 ? '#5aa9d6' : '#f48fb1');
+                    oval(x - side * 7, y - 9, 8, 8, 0, side < 0 ? '#5aa9d6' : '#f48fb1');
+                    shape('#f7b32b', [x - side * 14, y - 11], [x - side * 21, y - 9], [x - side * 14, y - 6]);
+                    oval(x - side * 9, y - 11, 1.6, near > 0.9 ? 0.5 : 1.8, 0, '#2c1b10');
+                    oval(x + side * 5, y + 1, 7, 5, side * 0.5, side < 0 ? '#3f8fbf' : '#ec6f99');
+                }
+                const love = ease((age - 1200) / 600);
+                heart(0, -8 - 10 * love, 13 * love * (1 + 0.12 * Math.sin(age / 130)), '#e5484d');
+                for (const [x, delay] of [[-24, 1700], [22, 2100]]) {
+                    const t = Math.max(0, age - delay) / 1000;
+                    if (t) heart(x + Math.sin(t * 4) * 5, -12 - t * 18, 5, '#f4708c');
+                }
+            };
+        },
+
+        kisses() {
+            return swarm(['💋', '😘', '💌', '💞', '💘'], 10, 22,
+                (one, t) => [one.x * ease(t) + Math.sin(t * 3 + one.phase) * 7, one.y - t * 18, Math.sin(t * 2 + one.phase) * 0.35]);
+        },
+
+        friends() {
+            const colorsOf = ['#e5484d', '#ff9f43', '#77b255', '#4aa8d8', '#9b7ede'];
+            return age => {
+                const people = colorsOf.map((color, index) => {
+                    const grown = ease((age - index * 130) / 600);
+                    // A wave that passes along the row, lifting one after another.
+                    const hop = Math.max(0, Math.sin(age / 190 - index * 0.9)) * 11 * ease((age - 900) / 400);
+                    return { x: (index - 2) * 34, y: 40 - hop, color, grown };
+                });
+                people.slice(1).forEach((person, index) => {
+                    const other = people[index];
+                    const joined = ease((age - 700 - index * 120) / 400);
+                    if (joined) {
+                        stroke(person.color, 3, [other.x + 5, other.y - 2],
+                            [other.x + 5 + (person.x - other.x - 10) * joined, other.y - 2 + (person.y - other.y) * joined - 4]);
+                    }
+                });
+                for (const { x, y, color, grown } of people) {
+                    if (!grown) continue;
+                    stroke(color, 4, [x - 7 * grown, y + 22 * grown], [x, y + 8 * grown], [x + 7 * grown, y + 22 * grown]);
+                    shape(color, [x - 9 * grown, y + 10 * grown], [x + 9 * grown, y + 10 * grown], [x, y - 10 * grown]);
+                    oval(x, y - 12 * grown, 8 * grown, 8 * grown, 0, '#ffd8b0');
+                    for (const dx of [-3, 3]) oval(x + dx * grown, y - 14 * grown, 1.2 * grown, 1.4 * grown, 0, '#4a2a17');
+                    ring(x, y - 11 * grown, 3.6 * grown, 0.3, Math.PI - 0.3, '#4a2a17', 1.2);
+                }
+                const love = ease((age - 1500) / 600);
+                heart(0, -2 - 6 * love, 9 * love, '#e5484d');
+            };
+        },
+
+        // Happy and disco.
+        smileys() {
+            const group = times(8, index => ({ x: random(-85, 85), size: random(9, 15), delay: index * 140,
+                phase: random(0, 6), wink: index % 3 === 0 }));
+            return age => group.forEach(one => {
+                const t = (age - one.delay) / 1000;
+                if (t <= 0) return;
+                const size = one.size * ease(t / 0.4);
+                const x = one.x * ease(t / 0.8);
+                const y = 52 - Math.abs(Math.sin(t * 4 + one.phase)) * 55 * Math.exp(-t / 3);
+                oval(x, y, size, size, 0, '#ffd23f');
+                oval(x - size * 0.35, y - size * 0.22, size * 0.12, size * 0.2, 0, '#5b3b12');
+                oval(x + size * 0.35, y - size * 0.22, size * 0.12, one.wink ? size * 0.04 : size * 0.2, 0, '#5b3b12');
+                ring(x, y + size * 0.08, size * 0.55, 0.25, Math.PI - 0.25, '#5b3b12', Math.max(1, size * 0.14));
+                for (const side of [-1, 1]) oval(x + side * size * 0.6, y + size * 0.2, size * 0.16, size * 0.1, 0, '#ff9f7a');
+            });
+        },
+
+        party() {
+            const ribbons = times(16, index => ({ side: index % 2 ? 1 : -1, angle: random(0.25, 1.35),
+                speed: random(70, 130), delay: random(0, 500), phase: random(0, 6),
+                color: pick(['#e5484d', '#ff9f43', '#ffd23f', '#4aa8d8', '#9b7ede', '#ec4899']) }));
+            return age => {
+                for (const side of [-1, 1]) emoji('🎉', side * 70, 56, 30 * ease(age / 400), side > 0 ? -Math.PI / 2 : 0);
+                for (const one of ribbons) {
+                    const t = Math.max(0, age - one.delay) / 1000;
+                    if (!t) continue;
+                    const out = ease(t / 1.1);
+                    const x = one.side * (64 - Math.cos(one.angle) * one.speed * out);
+                    const y = 50 - Math.sin(one.angle) * one.speed * out + t * t * 10;
+                    stroke(one.color, 3, ...times(6, step => [x + Math.sin(step * 1.7 + one.phase + age / 120) * 4,
+                        y + step * 3.4]));
+                }
+            };
+        },
+
+        discoball() {
+            const tiles = ['#dfe7f5', '#aab8d0', '#f7f9ff', '#8c9ab5'];
+            const spots = times(12, index => ({ angle: index * Math.PI / 6, reach: random(45, 95), phase: random(0, 6),
+                color: pick(['#ff2e93', '#00e5ff', '#ffe600', '#7c4dff', '#00e676']) }));
+            return age => {
+                const grown = ease(age / 800);
+                if (!grown) return;
+                const alpha = context.globalAlpha;
+                const y = -34 + 44 * grown;
+                context.globalAlpha = alpha * 0.28;
+                spots.forEach(spot => {
+                    const angle = spot.angle + age / 1400;
+                    shape(spot.color, [0, y], [Math.cos(angle - 0.09) * spot.reach, y + Math.sin(angle - 0.09) * spot.reach],
+                        [Math.cos(angle + 0.09) * spot.reach, y + Math.sin(angle + 0.09) * spot.reach]);
+                });
+                context.globalAlpha = alpha;
+                stroke('#6b7280', 2, [0, -44], [0, y - 20 * grown]);
+                oval(0, y, 22 * grown, 22 * grown, 0, '#6b7794');
+                for (let row = -3; row <= 3; row++) {
+                    const wide = Math.sqrt(Math.max(0, 1 - (row / 3.6) ** 2)) * 20;
+                    for (let i = 0; i < 6; i++) {
+                        const turn = ((i + age / 260) % 6) / 6 * Math.PI;
+                        const x = -Math.cos(turn) * wide;
+                        oval(x * grown, y + row * 5.6 * grown, 3 * Math.sin(turn) * grown, 2.4 * grown, 0,
+                            tiles[(i + row + 6) % 4]);
+                    }
+                }
+                for (const spot of spots) {
+                    const angle = spot.angle + age / 1400;
+                    context.globalAlpha = alpha * (0.5 + 0.5 * Math.sin(age / 240 + spot.phase));
+                    star(Math.cos(angle) * spot.reach * grown, y + Math.sin(angle) * spot.reach * grown * 0.7, 6, 2, 4, 0,
+                        spot.color);
+                }
+                context.globalAlpha = alpha;
+            };
+        },
+
+        lasers() {
+            const beams = ['#ff2e93', '#00e5ff', '#39ff14', '#ffe600', '#b14cff', '#ff7a00'];
+            return age => {
+                const grown = ease(age / 600);
+                if (!grown) return;
+                const alpha = context.globalAlpha;
+                beams.forEach((color, index) => {
+                    const angle = Math.PI / 2 + Math.sin(age / (380 + index * 45) + index * 1.9) * 1.35;
+                    const end = [Math.cos(angle) * 95 * grown, -6 + Math.sin(angle) * 85 * grown];
+                    context.globalAlpha = alpha * 0.3;
+                    stroke(color, 9, [0, -6], end);
+                    context.globalAlpha = alpha;
+                    stroke(color, 2.5, [0, -6], end);
+                    oval(...end, 5, 5, 0, color);
+                });
+                oval(0, -6, 8 * grown, 8 * grown, 0, '#fff');
+            };
+        },
+
+        equalizer() {
+            const bars = times(13, index => ({ x: (index - 6) * 12, phase: random(0, 6), speed: random(80, 170),
+                color: `hsl(${index * 27} 90% 58%)` }));
+            return age => {
+                const grown = ease(age / 500);
+                if (!grown) return;
+                for (const bar of bars) {
+                    const level = 2 + Math.floor(Math.abs(Math.sin(age / bar.speed + bar.phase)) * 8 * grown);
+                    for (let i = 0; i < level; i++) {
+                        stroke(bar.color, 5, [bar.x - 3, 62 - i * 7], [bar.x + 3, 62 - i * 7]);
+                    }
+                }
+            };
+        },
+
+        dancers() {
+            const group = [-50, 0, 50].map((x, index) => ({ x, color: ['#ff2e93', '#7c4dff', '#00b8d4'][index],
+                phase: index * 2.1 }));
+            return age => {
+                const grown = ease(age / 700);
+                if (!grown) return;
+                for (const { x, color, phase } of group) {
+                    const beat = age / 170 + phase;
+                    const lean = Math.sin(beat) * 8 * grown;
+                    const hip = [x - lean / 2, 36 - Math.abs(Math.cos(beat)) * 6];
+                    const neck = [x + lean, hip[1] - 26 * grown];
+                    stroke(color, 4.5, hip, neck);
+                    for (const side of [-1, 1]) {
+                        stroke(color, 4, hip, [x + side * (8 + 4 * Math.sin(beat * side)) * grown, hip[1] + 13],
+                            [x + side * 11 * grown, 64]);
+                        stroke(color, 3.5, neck, [neck[0] + side * 12 * grown, neck[1] + 6 - Math.sin(beat + side) * 9],
+                            [neck[0] + side * 19 * grown, neck[1] - Math.sin(beat * 1.4 + side * 2) * 18]);
+                    }
+                    oval(neck[0], neck[1] - 9 * grown, 8 * grown, 8 * grown, 0, color);
+                }
+                for (const [x, delay] of [[-76, 0], [26, 300], [78, 600]]) {
+                    const t = Math.max(0, age - delay) % 1200 / 1200;
+                    emoji('🎵', x, 20 - t * 45, 13 * grown, Math.sin(t * 6) * 0.3);
+                }
+            };
+        },
+
+        // Emoji crowds.
+        pets() {
+            return swarm(['🐶', '🐱', '🐰', '🦊', '🐼', '🐥', '🐾'], 10, 24,
+                (one, t) => [one.x * ease(t / 0.8), one.y - Math.abs(Math.sin(t * 5 + one.phase)) * 18,
+                    Math.sin(t * 5 + one.phase) * 0.25]);
+        },
+
+        sweets() {
+            return swarm(['🍦', '🍩', '🍭', '🧁', '🍓', '🍉', '🍕', '🍟'], 12, 22,
+                (one, t) => [one.x * ease(t / 0.7), one.y * ease(t / 0.7) + t * t * 9, t * (one.index % 2 ? 1.6 : -1.6)]);
+        },
+
+        space() {
+            return swarm(['🚀', '🪐', '🌍', '🌙', '⭐', '👽', '🛸', '☄️'], 10, 23, orbit);
+        },
+
+        magic() {
+            return swarm(['✨', '🦄', '🔮', '🪄', '🌟', '🧚', '✨'], 11, 22,
+                (one, t) => [one.x * ease(t) + Math.sin(t * 2.5 + one.phase) * 14, one.y - t * 22,
+                    Math.sin(t * 3 + one.phase) * 0.4]);
         }
     };
 
@@ -551,7 +1064,7 @@
             context = canvas.getContext('2d');
         }
         canvas.style.display = '';
-        const scale = Math.min(window.devicePixelRatio || 1, 2);
+        const scale = Math.min(window.devicePixelRatio || 1, window.powerSaver?.limits().scale || 2);
         const width = Math.round(canvas.clientWidth * scale);
         const height = Math.round(canvas.clientHeight * scale);
         if (canvas.width !== width || canvas.height !== height) {
@@ -584,9 +1097,50 @@
     // A released spring: shoots past 1, then brakes with smaller and smaller bounces. Stronger ones bounce longer.
     const bounce = (time, strength) => 1 - Math.exp(-(6 - 3 * strength) * time) * Math.cos(14 * time);
 
+    // Where the moving animations are now, the newest counting the most.
+    function lure(now) {
+        let x = 0;
+        let y = 0;
+        let total = 0;
+        for (const item of items) {
+            const age = now - item.born;
+            if (!item.moving || age < 0) continue;
+            const weight = 1 / (1 + (age / 300) ** 2);
+            x += item.at[0] * weight;
+            y += item.at[1] * weight;
+            total += weight;
+        }
+        return total ? [x / total, y / total] : null;
+    }
+
+    // A loose spring pulls a standing animation towards the moving ones, and back when they are gone.
+    function sway(item, target, seconds) {
+        let pull = [0, 0];
+        if (target) {
+            const dx = target[0] - item.at[0];
+            const dy = target[1] - item.at[1];
+            const distance = Math.hypot(dx, dy);
+            const strength = 55 * item.react * Math.min(1, distance / 60) / (1 + (distance / 400) ** 2);
+            if (distance) pull = [dx / distance * strength, dy / distance * strength];
+        }
+        item.swing ||= { x: 0, y: 0, vx: 0, vy: 0 };
+        const swing = item.swing;
+        swing.vx += ((pull[0] - swing.x) * 120 - swing.vx * 8) * seconds;
+        swing.vy += ((pull[1] - swing.y) * 120 - swing.vy * 8) * seconds;
+        swing.x += swing.vx * seconds;
+        swing.y += swing.vy * seconds;
+        return swing;
+    }
+
     function draw() {
         frame = 0;
         const now = performance.now();
+        const fps = window.powerSaver?.limits().fps || 60;
+        // Below the screen's rate, frames are skipped; the slack absorbs uneven frame timing.
+        if (fps < 60 && now - drawnAt < 1000 / fps - 4) {
+            frame = requestAnimationFrame(draw);
+            return;
+        }
         context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
         for (let i = items.length - 1; i >= 0; i--) {
             if (now - items[i].born >= items[i].life) items.splice(i, 1);
@@ -602,16 +1156,27 @@
                 item.x += (targetX - item.x) * pull;
                 item.y += (targetY - item.y) * pull;
             }
+            const [moveX, moveY] = item.move?.(Math.max(0, now - item.born) / 1000) || [0, 0];
+            item.at = [item.x + moveX, item.y + moveY];
+        }
+        const target = lure(now);
+        for (const item of items) {
             const age = now - item.born;
             if (age < 0) continue;
             context.save();
             context.globalAlpha = Math.max(0, Math.min(1, item.fadeIn ? age / item.fadeIn : 1,
                 item.fadeOut ? (item.life - age) / item.fadeOut : 1));
-            const [moveX, moveY] = item.move?.(age / 1000) || [0, 0];
-            context.translate(item.x + moveX, item.y + moveY);
+            const swing = !item.moving && item.react ? sway(item, target, step / 1000) : null;
+            context.translate(item.at[0] + (swing?.x || 0) / 2, item.at[1] + (swing?.y || 0) / 2);
             const spring = item.spring ? bounce(age / item.springTime, item.spring) - 1 : 0;
             const scale = item.size * Math.max(0.05, 1 + spring * item.spring);
             context.scale(scale, scale);
+            if (swing) {
+                // The foot (y = 62) stays put while the top leans and stretches.
+                const lean = Math.max(-0.8, Math.min(0.8, swing.x / 60));
+                const stretch = Math.max(-0.25, Math.min(0.35, -swing.y / 110));
+                context.transform(1, 0, -lean, 1 + stretch, 62 * lean, -62 * stretch);
+            }
             // The spring also rushes the growth itself, so it accelerates hard and then brakes.
             item.draw(Math.max(0, age * item.tempo + (item.spring ? 900 * item.spring * (1 + spring) : 0)));
             context.restore();
@@ -622,7 +1187,7 @@
 
     function add(...added) {
         items.push(...added);
-        items.splice(0, items.length - 40);
+        items.splice(0, items.length - (window.powerSaver?.limits().items || 80));
         if (!frame) frame = requestAnimationFrame(draw);
     }
 
@@ -630,16 +1195,16 @@
     const dragStyle = (settings, style) => settings.dragStyle === 'mix' ? pick(settings.styles) : style;
 
     // Smaller, quicker copies left behind along the finger's path.
-    function trail(settings, x, y) {
-        const [fromX, fromY] = pressed.last;
+    function trail(settings, finger, x, y) {
+        const [fromX, fromY] = finger.last;
         const distance = Math.hypot(x - fromX, y - fromY);
         if (distance < settings.dragGap) return;
         const now = performance.now();
-        const speed = distance / Math.max(16, now - pressed.movedAt);
+        const speed = distance / Math.max(16, now - finger.movedAt);
         const grow = 1 + settings.dragSpeed * Math.min(2, speed);
         const count = Math.min(6, Math.floor(distance / settings.dragGap));
-        pressed.last = [x, y];
-        pressed.movedAt = now;
+        finger.last = [x, y];
+        finger.movedAt = now;
         prepare();
         if (!context) return;
         const move = motions[settings.dragMotion] || motions.stay;
@@ -649,27 +1214,26 @@
             const part = (index + 1) / count;
             const [left, top] = scattered(fromX + (x - fromX) * part, fromY + (y - fromY) * part,
                 settings.dragScatter);
-            return { x: left, y: top, born: now, fadeIn, fadeOut, tempo: random(1.5, 2.2),
+            return { x: left, y: top, born: now, fadeIn, fadeOut, tempo: random(1.5, 2.2), moving: true,
                 life: fadeIn + settings.dragLife * 1000 + fadeOut, size: settings.dragSize * random(0.85, 1.15) * grow,
                 move: move((x - fromX) / distance, (y - fromY) / distance),
-                draw: animations[dragStyle(settings, pressed.dragKind)]() };
+                draw: animations[dragStyle(settings, finger.dragKind)]() };
         }));
     }
 
     // A chain that stays with the finger until it is let go.
-    function follow(settings, x, y) {
-        pressed.last = [x, y];
-        if (pressed.followers) return;
-        if (Math.hypot(x - pressed.start[0], y - pressed.start[1]) < 10) return;
+    function follow(settings, gesture, x, y) {
+        gesture.last = [x, y];
+        if (gesture.followers) return;
+        if (Math.hypot(x - gesture.start[0], y - gesture.start[1]) < 10) return;
         prepare();
         if (!context) return;
-        const gesture = pressed;
         const now = performance.now();
         const followers = [];
         times(settings.followCount, index => {
             const [offsetX, offsetY] = scattered(0, 0, settings.dragScatter);
             const ahead = followers[index - 1];
-            followers.push({ x: gesture.start[0], y: gesture.start[1], born: now, fadeIn: 150,
+            followers.push({ x: gesture.start[0], y: gesture.start[1], born: now, fadeIn: 150, moving: true,
                 fadeOut: Math.min(settings.fadeOut, 1) * 1000, life: Infinity, tempo: 1.5,
                 size: settings.dragSize * Math.max(0.4, 1 - index * 0.08), lag: 20 + settings.followLag * 180,
                 chase: () => ahead && gesture.followers ? [ahead.x + offsetX / 3, ahead.y + offsetY / 3]
@@ -704,78 +1268,186 @@
             const size = echo ? random(0.45, 0.65) : index ? random(0.7, 0.95) : 1;
             return { x: left, y: top, born: now + delay, fadeIn, fadeOut, tempo: tempo * (index ? random(0.8, 1.25) : 1),
                 life: fadeIn + duration + fadeOut, size: size * (0.75 + power * 0.7), draw: animations[style](),
-                spring: settings.spring * power, springTime: settings.springTime * 1000 };
+                spring: settings.spring * power, springTime: settings.springTime * 1000, react: settings.react };
         });
         add(...added);
         return added;
     }
 
-    function lift() {
-        // Followers fade away where the finger left them.
-        pressed?.followers?.forEach(item => { item.life = performance.now() - item.born + item.fadeOut; });
-        pressed?.button.classList.remove('pressed');
-        pressed = null;
+    function showNag(settings, held) {
+        naggedAt = performance.now();
+        const moving = document.body.dataset.shopMotion !== 'off' && !reducedMotion?.matches;
+        window.touchNag?.show(settings, { moving, held, bloom: (style, x, y) => {
+            const off = animations[style] ? Object.keys(animations).filter(name => name !== style) : settings.off;
+            play(x, y, { ...settings, off, spread: 'near' }, 1);
+        } });
     }
+
+    // The hold is timed from when enough fingers are down, and starts over if one of them lifts.
+    function watchNag(button) {
+        const settings = resolve(savedFor(button));
+        const needed = Math.max(2, Math.min(settings.nagFingers, settings.maxFingers));
+        const on = settings.nag === 'on' && (button.bloomSettings || document.body.dataset.touchEffect !== 'off');
+        if (!on || fingers.size < needed) {
+            clearTimeout(nagTimer);
+            nagTimer = 0;
+        } else if (!nagTimer) {
+            nagTimer = setTimeout(() => {
+                // A game in progress is not replaced, and the preview button ignores the pause.
+                if (window.touchNag?.active()) return;
+                if (button.bloomSettings || performance.now() - naggedAt >= settings.nagPause * 1000) {
+                    const original = [...fingers.keys()];
+                    const down = id => fingers.has(id);
+                    showNag(settings, () => settings.nagHold === 'all' ? original.every(down) : original.some(down));
+                }
+            }, settings.nagSeconds * 1000);
+        }
+    }
+
+    function lift(finger) {
+        // Followers fade away where the finger left them.
+        finger.followers?.forEach(item => { item.life = performance.now() - item.born + item.fadeOut; });
+        fingers.delete(finger.id);
+        watchNag(finger.button);
+        if (!fingers.size) finger.button.classList.remove('pressed');
+    }
+
+    const liftAll = () => fingers.forEach(lift);
 
     const savedFor = button => button.bloomSettings ? button.bloomSettings() : window.latestUiConfig?.touchAnimation;
     const options = { passive: true, capture: true };
     window.addEventListener('pointerdown', event => {
-        if (event.isPrimary === false || event.button) return;
+        // Fingers on the message or its game belong to it.
+        if (event.button || event.target.closest?.('.touchNag')) return;
+        // A new first finger means the last gesture's release was never reported.
+        if (event.isPrimary !== false) liftAll();
+        const first = fingers.values().next().value;
         // A `data-bloom-pad` element previews its own, unsaved settings.
-        const button = event.target.closest?.('#divHeader #headerText, [data-bloom-pad]');
+        // Once the button is held, further fingers may touch anywhere.
+        const button = first?.button || event.target.closest?.('#divHeader #headerText, [data-bloom-pad]');
         if (!button) return;
-        lift();
+        const { styles, dragStyle: chosen, maxFingers, multiStyle } = resolve(savedFor(button));
+        if (fingers.size >= maxFingers) return;
         const now = performance.now();
         const start = [event.clientX, event.clientY];
-        const { styles, dragStyle: chosen } = resolve(savedFor(button));
-        const style = pick(styles);
+        const used = [...fingers.values()].map(finger => finger.style);
+        const unused = styles.filter(name => !used.includes(name));
+        const copy = first && multiStyle === 'same';
+        const style = copy ? first.style : pick(unused.length ? unused : styles);
         // The drag plays the chosen animation, or else a different one from the tap's.
         const others = styles.filter(name => name !== style);
-        const dragKind = Object.hasOwn(animations, chosen) ? chosen : others.length ? pick(others) : style;
-        pressed = { button, id: event.pointerId, at: now, movedAt: now, start, last: start, style, dragKind };
+        const dragKind = Object.hasOwn(animations, chosen) ? chosen : copy ? first.dragKind
+            : others.length ? pick(others) : style;
+        // `crowd.size` is the most fingers this gesture has held at once.
+        const crowd = first?.crowd || { size: 0 };
+        fingers.set(event.pointerId, { button, id: event.pointerId, at: now, movedAt: now, start, last: start,
+            style, dragKind, crowd, extra: Boolean(first) });
+        crowd.size = Math.max(crowd.size, fingers.size);
         button.classList.add('pressed');
+        watchNag(button);
     }, options);
+    // Holding fingers down must not open the browser's long-press menu.
+    window.addEventListener('contextmenu', event => {
+        if (fingers.size || event.target.closest?.('.touchNag')) event.preventDefault();
+    }, true);
     // Once pressed on the button, the gesture stays with it wherever the finger goes.
     window.addEventListener('pointermove', event => {
-        if (!pressed || event.pointerId !== pressed.id || !(pressed.button.bloomSettings || enabled())) return;
-        const settings = resolve(savedFor(pressed.button));
+        const finger = fingers.get(event.pointerId);
+        if (!finger || !(finger.button.bloomSettings || enabled())) return;
+        const settings = resolve(savedFor(finger.button));
         const react = { trail, follow }[settings.dragMode];
         if (!react) return;
-        const dx = event.clientX - pressed.start[0];
-        const dy = event.clientY - pressed.start[1];
+        const dx = event.clientX - finger.start[0];
+        const dy = event.clientY - finger.start[1];
         const distance = Math.hypot(dx, dy);
         // The first real movement sets where the drag animation flies on release.
-        if (!pressed.direction && distance >= 12) pressed.direction = [dx / distance, dy / distance];
-        react(settings, event.clientX, event.clientY);
+        if (!finger.direction && distance >= 12) finger.direction = [dx / distance, dy / distance];
+        react(settings, finger, event.clientX, event.clientY);
     }, options);
     window.addEventListener('pointerup', event => {
-        if (!pressed || event.pointerId !== pressed.id) return;
-        const { button, at, style, dragKind, start, direction } = pressed;
-        lift();
+        const finger = fingers.get(event.pointerId);
+        if (!finger) return;
+        const { button, at, style, dragKind, start, direction, crowd, extra } = finger;
+        lift(finger);
         if (!(button.bloomSettings || enabled())) return;
         const saved = savedFor(button);
         const settings = resolve(saved);
         const power = Math.min(1, (performance.now() - at) / (settings.pressTime * 1000));
-        // First animation: the press and release, on the button.
-        play(start[0], start[1], saved, power, style);
+        const grow = 1 + settings.multiBoost * (crowd.size - 1) / 2;
+        const enlarge = item => { item.size *= grow; };
+        // First animation: the press and release, where the finger pressed.
+        // Only the first finger spreads around the page, so that many fingers do not flood it.
+        play(start[0], start[1], extra ? { ...saved, spread: 'near' } : saved, power, style).forEach(enlarge);
         // Second animation: only after a drag, sent off the way the finger first went.
         if (!direction || settings.releaseAt === 'none') return;
         const [x, y] = settings.releaseAt === 'header' ? start : [event.clientX, event.clientY];
         const swipe = Math.hypot(event.clientX - start[0], event.clientY - start[1]);
         const reach = settings.dragReach * (0.5 + Math.min(1, swipe / 200) / 2);
         play(x, y, { ...saved, spread: 'near' }, power, dragKind).forEach(item => {
+            enlarge(item);
+            item.moving = true;
             item.move = t => {
                 const travelled = reach * (1 - Math.exp(-t / 0.5));
                 return [direction[0] * travelled, direction[1] * travelled];
             };
         });
     }, options);
-    window.addEventListener('pointercancel', lift, options);
-    window.addEventListener('blur', lift);
+    window.addEventListener('pointercancel', event => {
+        const finger = fingers.get(event.pointerId);
+        if (finger) lift(finger);
+    }, options);
+    window.addEventListener('blur', liftAll);
     // For browsers that pull to refresh despite `touch-action: none`; must not be passive.
+    // The top bar is the header, its buttons, the page padding around them and the top of the forum.
+    const inTopBar = target => target.closest?.('#divHeader, .floatMenuDiv, .openSideMenu, [data-sound-toggle], [data-bloom-pad], .touchNag, '
+        + '.messageBoardWindow .mBoardHeader, .messageBoardWindow > .closeButton')
+        || target.classList?.contains('divFullPage');
     window.addEventListener('touchmove', event => {
-        if (event.cancelable && event.target.closest?.('#divHeader, [data-bloom-pad]')) event.preventDefault();
+        // Extra fingers anywhere on the page must not scroll it while the button is held.
+        if (event.cancelable && (fingers.size || inTopBar(event.target))) event.preventDefault();
     }, { passive: false });
+    // A mouse drag must not pick up the bar's text or icons either.
+    window.addEventListener('dragstart', event => {
+        if (inTopBar(event.target.nodeType === 3 ? event.target.parentElement : event.target)) event.preventDefault();
+    });
 
-    window.headerBloom = { defaults, names: Object.keys(animations), play };
+    // Ready-made looks for the design page: each is the defaults with these changes.
+    const preset = (key, label, only, changes) => ({ key, label, settings: { ...defaults, ...changes,
+        off: only.length ? Object.keys(animations).filter(name => !only.includes(name)) : [] } });
+    const presets = [
+        preset('garden', '🌸 גן פורח', ['flowers', 'petals', 'butterflies', 'bees', 'ladybugs', 'dandelion', 'spiral'],
+            { spread: 'medium', duration: 3, dragStyle: 'petals', dragGap: 45, dragLife: 1 }),
+        preset('forest', '🌲 יער', ['tree', 'pines', 'mushrooms', 'leaves', 'birds', 'bear'],
+            { spread: 'wide', duration: 3.5, fadeIn: 0.7, dragMode: 'follow', dragStyle: 'birds', followCount: 4 }),
+        preset('tavern', '🍺 פונדק', ['beers', 'music', 'campfire', 'bubbles', 'confetti'],
+            { spread: 'medium', spring: 0.85, dragStyle: 'bubbles', dragMotion: 'rise', dragLife: 1.2, dragGap: 40 }),
+        preset('party', '🎉 מסיבה', ['confetti', 'fireworks', 'balloons', 'music', 'rainbow', 'stars'],
+            { spread: 'page', spring: 1, springTime: 1.5, dragStyle: 'mix', dragMotion: 'fling', dragReach: 320 }),
+        preset('night', '🌙 לילה קסום', ['fireflies', 'stars', 'fireworks', 'campfire'],
+            { spread: 'wide', duration: 4, fadeIn: 0.9, fadeOut: 2, spring: 0.3, dragMode: 'follow',
+                dragStyle: 'fireflies', followCount: 7, followLag: 0.8 }),
+        preset('winter', '❄️ חורף', ['snow', 'rain', 'pines', 'stars'],
+            { spread: 'page', duration: 4, fadeOut: 1.8, spring: 0.2, dragStyle: 'snow', dragMotion: 'fall' }),
+        preset('autumn', '🍂 סתיו', ['leaves', 'mushrooms', 'rain', 'bear', 'campfire'],
+            { spread: 'medium', duration: 3.5, dragStyle: 'leaves', dragMotion: 'fall', dragLife: 1.2 }),
+        preset('love', '💗 אהבה', ['hearts', 'heartTree', 'lovebirds', 'kisses', 'flowers', 'petals', 'balloons'],
+            { spread: 'medium', duration: 3, dragStyle: 'hearts', dragMotion: 'rise', dragGap: 35 }),
+        preset('nature', '🏞️ טבע', ['mountains', 'ocean', 'aurora', 'sunshine', 'birds', 'butterflies', 'rainbow'],
+            { spread: 'medium', duration: 4, fadeIn: 0.7, dragStyle: 'butterflies', dragLife: 1.2 }),
+        preset('trees', '🌳 עצים', ['tree', 'grove', 'pines', 'palms', 'sakura', 'leaves'],
+            { spread: 'wide', duration: 3.5, dragStyle: 'leaves', dragMotion: 'fall', dragLife: 1.2 }),
+        preset('together', '🤝 ביחד', ['friends', 'beers', 'heartTree', 'lovebirds', 'campfire', 'music'],
+            { spread: 'medium', duration: 3.5, dragStyle: 'hearts', dragMotion: 'rise' }),
+        preset('happy', '😄 שמח', ['smileys', 'party', 'rainbow', 'balloons', 'sunshine', 'pets', 'sweets'],
+            { spread: 'wide', spring: 0.9, dragStyle: 'smileys', dragMotion: 'fling' }),
+        preset('disco', '🪩 דיסקו', ['discoball', 'lasers', 'equalizer', 'dancers', 'music', 'confetti'],
+            { spread: 'page', duration: 3.5, spring: 1, dragStyle: 'mix', dragMotion: 'fling', dragReach: 320 }),
+        preset('space', '🚀 חלל וקסם', ['space', 'magic', 'stars', 'aurora', 'fireworks'],
+            { spread: 'page', duration: 4, fadeOut: 1.8, dragStyle: 'magic', dragMotion: 'rise' }),
+        preset('calm', '🍃 רגוע', ['leaves', 'dandelion', 'butterflies', 'spiral'],
+            { fadeIn: 1, duration: 3.5, fadeOut: 2, spring: 0.15, dragMode: 'off' }),
+        preset('everything', '✨ הכול', [], { spread: 'medium', dragStyle: 'mix' })
+    ];
+
+    window.headerBloom = { defaults, presets, names: Object.keys(animations), play };
 }());

@@ -1,0 +1,131 @@
+/* What the elements pack (ui-elements.js) changes besides the icons themselves. */
+
+/* Fewer pictures: no trees, leaves or butterflies around the messages. */
+body[data-ui-decor="off"] #userIndic :is(p, button).indicHint.indicHint.indicHint::before,
+body[data-ui-decor="off"] #userIndic :is(p, button).indicHint.indicHint.indicHint::after,
+body[data-ui-decor="off"] #userIndic::after,
+body[data-ui-decor="off"] #divContent > #guideHint[data-step]::before,
+body[data-ui-decor="off"] #divContent > #guideHint[data-step="order"]::after,
+body[data-ui-decor="off"] #searchBoxDiv > #nameHint::before,
+body[data-ui-decor="off"] .usageCoach::before,
+body[data-ui-decor="off"] .usageCoach::after,
+body[data-ui-decor="off"] .usageCoach .coachIcon,
+body[data-ui-decor="off"] .messageBoardWindow .mBoardHeader::before,
+body[data-ui-decor="off"] .orderConfirmHeader h2::after,
+body[data-ui-decor="off"] .order-confirm-dialog #orderConfirmButtonYes::after { display: none !important; }
+
+/* Lighter and calmer colours. */
+body.shop-page[data-ui-tone="soft"] #divContent > #buttons button {
+    border-width: 1px;
+    box-shadow: 0 2px 6px rgb(40 70 50 / 12%);
+    text-shadow: none;
+}
+body.shop-page[data-ui-tone="soft"] #divContent > #buttons .placeOrder {
+    border-color: #6f9f7c;
+    background: #6f9f7c;
+    color: #fff;
+}
+body.shop-page[data-ui-tone="soft"] #divContent > #buttons .cancel {
+    border-color: #e2d6d0;
+    background: #fbf6f3;
+    color: #8a5346;
+}
+body.shop-page[data-ui-tone="soft"] #userIndic :is(p, button).indicHint.indicHint.indicHint {
+    border: 1px solid #d5e2d3;
+    border-radius: 999px;
+    background: #fffefb;
+    color: #35503f;
+    text-shadow: none;
+    box-shadow: 0 2px 8px rgb(40 70 50 / 8%);
+}
+body.shop-page[data-ui-tone="soft"] #userIndic :is(p, button).indicHint.indicHint.error { border-color: #e59a62; background: #fff6ee; color: #8a3d0a; }
+body.userColored.shop-page[data-ui-tone="soft"] #userIndic :is(p, button).indicHint.indicHint.indicHint.logged { border: 2px solid var(--user-color); }
+body.shop-page[data-ui-tone="soft"] .searchBox { box-shadow: 0 2px 8px rgb(40 70 50 / 8%); }
+body.shop-page[data-ui-tone="soft"] .nameField[data-frame]:not([data-frame="theme"]) .searchBox { border-width: 1px; }
+body.shop-page[data-ui-tone="soft"] #productsDiv > .item { box-shadow: 0 2px 8px rgb(40 70 50 / 8%); }
+/* The cards' own colour, paler. */
+body.shop-page[data-cards][data-ui-tone="soft"] #productsDiv > .item {
+    border-color: color-mix(in srgb, var(--card-edge, #4f9d5d) 40%, #fff);
+    border-width: min(var(--card-border, 2px), 2px);
+}
+body.shop-page[data-ui-tone="soft"] #productsDiv > .item > :is(.itemAdd, .itemDec) { filter: saturate(0.6) brightness(1.08); box-shadow: none; }
+body.shop-page[data-ui-tone="soft"] .sideMenu .sideMenuDiv button { border-width: 1px; box-shadow: none; font-weight: 600; }
+
+/* A thin, quiet scrollbar. */
+[data-cards-scroll="soft"] .scrollRail::before { width: 3px; background: rgb(60 90 70 / 12%); }
+[data-cards-scroll="soft"] .scrollThumb {
+    width: min(var(--card-scroll, 16px), 10px);
+    border: 0;
+    background: color-mix(in srgb, var(--card-edge, #4f9d5d) 55%, #fff);
+    box-shadow: none;
+}
+
+.elementsPreview { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0; }
+.elementsChip { padding: 6px 14px; border: 2px solid #2f6b3f; border-radius: 999px; background: #3f8f4f; color: #fff; font-weight: 700; }
+.elementsPreview[data-ui-tone="soft"] .elementsChip { border: 1px solid #d5e2d3; background: #fffefb; color: #35503f; }
+
+@property --ui-border-x { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --ui-border-y { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --ui-border-glow { syntax: '<color>'; inherits: true; initial-value: #55aa77; }
+@property --ui-border-strength { syntax: '<number>'; inherits: true; initial-value: 1; }
+
+/* Animate one shared set of properties rather than running an animation on each item. */
+:is(body.shop-page, .borderPreview)[data-border-effect]:not([data-border-effect="none"]) {
+    --ui-border-x: 0;
+    --ui-border-y: 0;
+    --ui-border-glow: var(--ui-border-color);
+    --ui-border-strength: 1;
+    animation-duration: var(--ui-border-speed);
+    animation-direction: var(--ui-border-direction);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+:is(body.shop-page, .borderPreview)[data-border-effect="orbit"] { animation-name: uiBorderOrbit; }
+:is(body.shop-page, .borderPreview)[data-border-effect="breathe"] { animation-name: uiBorderBreathe; }
+:is(body.shop-page, .borderPreview)[data-border-effect="heartbeat"] { animation-name: uiBorderHeartbeat; }
+:is(body.shop-page, .borderPreview)[data-border-effect="rainbow"] { animation-name: uiBorderRainbow; }
+:is(body.shop-page, .borderPreview)[data-border-effect="flicker"] { animation-name: uiBorderFlicker; }
+
+body.shop-page[data-border-effect]:not([data-border-effect="none"]) :is(
+    button, .indicHint, input:not([type="hidden"]), select, textarea, [role="dialog"],
+    #productsDiv > .item, .messageBoardWindow, .messageWindow, .order-confirm-dialog,
+    .autocomplete-items, .usageCoach
+):not(:focus-visible),
+.borderPreview[data-border-effect]:not([data-border-effect="none"]) .borderSample {
+    outline: var(--ui-border-width) solid var(--ui-border-glow);
+    outline-offset: 1px;
+    box-shadow: calc(var(--ui-border-x) * var(--ui-border-width))
+        calc(var(--ui-border-y) * var(--ui-border-width))
+        calc(var(--ui-border-strength) * var(--ui-border-width) * 4)
+        var(--ui-border-glow);
+}
+@keyframes uiBorderOrbit {
+    0%, 100% { --ui-border-x: 0; --ui-border-y: -2; }
+    25% { --ui-border-x: 2; --ui-border-y: 0; }
+    50% { --ui-border-x: 0; --ui-border-y: 2; }
+    75% { --ui-border-x: -2; --ui-border-y: 0; }
+}
+@keyframes uiBorderBreathe { 0%, 100% { --ui-border-strength: 0.3; } 50% { --ui-border-strength: 2; } }
+@keyframes uiBorderHeartbeat {
+    0%, 40%, 100% { --ui-border-strength: 0.3; }
+    10%, 25% { --ui-border-strength: 2; }
+    17% { --ui-border-strength: 0.6; }
+}
+@keyframes uiBorderRainbow {
+    0%, 100% { --ui-border-glow: #ed5b83; }
+    25% { --ui-border-glow: #ffd45c; }
+    50% { --ui-border-glow: #55aa77; }
+    75% { --ui-border-glow: #36b9ed; }
+}
+@keyframes uiBorderFlicker {
+    0%, 100% { --ui-border-strength: 0.5; }
+    20%, 60% { --ui-border-strength: 1.8; }
+    40%, 75% { --ui-border-strength: 0.8; }
+}
+html[data-power="eco"] :is(body.shop-page, .borderPreview)[data-border-effect] { animation-timing-function: steps(16, end); }
+html[data-power="saver"] :is(body.shop-page, .borderPreview)[data-border-effect],
+body.shop-page[data-shop-motion="off"][data-border-effect] { animation: none; }
+html.power-rest :is(body.shop-page, .borderPreview)[data-border-effect] { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+    :is(body.shop-page, .borderPreview)[data-border-effect] { animation: none; }
+}

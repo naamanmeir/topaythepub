@@ -10,9 +10,11 @@ const botConfigStore = require('../module/tools/botConfigStore');
 const boardInstructions = require('../module/tools/boardInstructions');
 const adminEvents = require('../module/tools/adminEvents');
 const botErrors = require('../module/tools/botErrors');
+const botAlerts = require('../module/tools/botAlerts');
 const forumPresence = require('../module/html/messageBoard/presence');
 const busyNotice = require('../module/html/messageBoard/busyNotice');
 const chatFollowUp = require('../module/html/messageBoard/chatFollowUp');
+const painterFollowUp = chatFollowUp.createTracker('Painter');
 
 function getMessages(req) {
     const lang = req.session && req.session.lang ? req.session.lang : 'he';
@@ -75,14 +77,18 @@ routerMessageBoard.post('/insertPost/', async(req, res) => {
         .some(code => findReferences(post, code));
     const explicitChat = findReferences(post, messageUi.chatbotName1Variations);
     let chatRequested = explicitChat;
+    let previousPainting;
     try {
-        if (botSettings.chatbotEnabled && !chatRequested && !painterCommand && !instruction) {
+        if (botSettings.painterEnabled && !explicitChat && !painterCommand && !instruction) {
+            previousPainting = await painterFollowUp.getReply(req.sessionID, dbResponse?.insertId, botSettings.painterFollowUp);
+        }
+        if (botSettings.chatbotEnabled && !chatRequested && !painterCommand && !instruction && !previousPainting) {
             chatRequested = await chatFollowUp.shouldReply(req.sessionID, dbResponse?.insertId, botSettings.chatbotFollowUp);
         }
     } catch (error) {
-        botErrors.logBotError('chatbot-follow-up', error);
+        botErrors.logBotError('bot-follow-up', error);
         sendRefreshPostsEventToAllClients();
-        return res.status(500).send('Unable to check chatbot conversation');
+        return res.status(500).send('Unable to check bot conversation');
     }
     if (botSettings.chatbotEnabled && chatRequested) {
         if (chatBusyAtArrival) busyNotice.notify('chatbot', botSettings.chatbotBusy, messageUi.chatbotBusy, botSettings.lang, chatGeneration);
@@ -94,9 +100,14 @@ routerMessageBoard.post('/insertPost/', async(req, res) => {
             { code: messageUi.photobotCodeActivatePainting, mode: 2 },
             { code: messageUi.photobotCodeActivateItemImage, item: true }
         ].filter(entry => findReferences(post, entry.code)).sort((a, b) => b.code.length - a.code.length)[0];
-        if (command && painterBusyAtArrival) busyNotice.notify('painter', botSettings.painterBusy, messageUi.photobotBusy, botSettings.lang, painterGeneration);
-        else if (command?.item) sendPostToPhotobotItemPhoto(post, messageUi, botSettings);
-        else if (command) sendPostToPhotobot(command.mode, post, messageUi, botSettings);
+        if ((command || previousPainting) && painterBusyAtArrival) busyNotice.notify('painter', botSettings.painterBusy, messageUi.photobotBusy, botSettings.lang, painterGeneration);
+        else if (command?.item) sendPostToPhotobotItemPhoto(post, messageUi, botSettings, req.sessionID);
+        else if (command) sendPostToPhotobot(command.mode, post, messageUi, botSettings, req.sessionID);
+        else if (previousPainting) {
+            const context = previousPainting.context;
+            const prompt = `${context.prompt}\n\nAdditional request:\n${post.trim()}`;
+            generatePainting({ ...context, prompt }, messageUi, botSettings, req.sessionID, true);
+        }
     }
     if (instruction) sendInstructionAsChatbot(instruction);
     var funcTime = getTime();
@@ -214,13 +225,18 @@ function findReferencesWithIndex(source, target) {
     return -1;
 };
 
-async function sendPostToPhotobot(mode, post, messageUi, settings) {
+function sendPostToPhotobot(mode, post, messageUi, settings, sessionId) {
+    const code = mode == 2 ? messageUi.photobotCodeActivatePainting : messageUi.photobotCodeActivate;
+    const prompt = post.substring(findReferencesWithIndex(post, code) + code.length).trim();
+    return generatePainting({ mode, prompt }, messageUi, settings, sessionId);
+}
+
+async function generatePainting(context, messageUi, settings, sessionId, followUp = false) {
     if (photobot.photobotIsBusy == 1) {
         busyNotice.notify('painter', settings.painterBusy, messageUi.photobotBusy, settings.lang);
         return;
     }
-    const code = mode == 2 ? messageUi.photobotCodeActivatePainting : messageUi.photobotCodeActivate;
-    post = post.substring(findReferencesWithIndex(post, code) + code.length).trim();
+    const { mode, prompt, item } = context;
     photobot.photobotIsBusy = 1;
     busyNotice.begin('painter');
     forumPresence.setBotTyping('painter', true, mode);
@@ -228,12 +244,15 @@ async function sendPostToPhotobot(mode, post, messageUi, settings) {
         sendPhotobotIsNotPaintingToAllClients();
         if (mode == 1) sendPhotobotIsPaintingToAllClients();
         else sendPhotobotIsPaintingApaintingToAllClients();
-        const photo = await photobot.askForPhoto(mode, post);
+        const input = followUp ? `${settings.painterFollowUp.prompt}\n\nPrevious image description:\n${prompt}` : prompt;
+        const photo = await photobot.askForPhoto(mode, input, item);
+        botAlerts.resolve('painter');
         adminEvents.notify('painterImageCreated');
-        await db.dbInsertPost('', 76, JSON.stringify(photo));
+        const result = await db.dbInsertPost('', 76, JSON.stringify(photo));
+        painterFollowUp.recordReply(sessionId, result?.insertId, context);
         notifyNewPost();
     } catch (error) {
-        await reportBotError(error, messageUi.photobotError, 76);
+        await reportBotError(error, messageUi, 76);
     } finally {
         photobot.photobotIsBusy = 0;
         forumPresence.setBotTyping('painter', false);
@@ -243,37 +262,14 @@ async function sendPostToPhotobot(mode, post, messageUi, settings) {
     return;
 };
 
-async function sendPostToPhotobotItemPhoto(post, messageUi, settings) {
-    if (photobot.photobotIsBusy == 1) {
-        busyNotice.notify('painter', settings.painterBusy, messageUi.photobotBusy, settings.lang);
-        return;
-    }
+function sendPostToPhotobotItemPhoto(post, messageUi, settings, sessionId) {
     let messageStart = findReferencesWithIndex(post, messageUi.photobotCodeActivateItemImage);
     messageStart = messageStart + messageUi.photobotCodeActivateItemImage.length;
     post = post.substring(messageStart);
     post = post.indexOf(' ') == 0 ? post.substring(1) : post;
     let isPainting = findReferencesWithIndex(post, messageUi.photobotCodeActivateItemImagePainting);
     let mode = (isPainting >= 0) ? 2 : 1;
-    photobot.photobotIsBusy = 1;
-    busyNotice.begin('painter');
-    forumPresence.setBotTyping('painter', true, mode);
-    try {
-        sendPhotobotIsNotPaintingToAllClients();
-        if (mode == 1) sendPhotobotIsPaintingToAllClients();
-        else sendPhotobotIsPaintingApaintingToAllClients();
-        const photo = await photobot.askForPhoto(mode, post, 1);
-        adminEvents.notify('painterImageCreated');
-        await db.dbInsertPost('', 76, JSON.stringify(photo));
-        notifyNewPost();
-    } catch (error) {
-        await reportBotError(error, messageUi.photobotError, 76);
-    } finally {
-        photobot.photobotIsBusy = 0;
-        forumPresence.setBotTyping('painter', false);
-        busyNotice.finished('painter');
-        sendPhotobotIsNotPaintingToAllClients();
-    }
-    return;
+    return generatePainting({ mode, prompt: post, item: 1 }, messageUi, settings, sessionId);
 };
 
 let instructionsInProgress = 0;
@@ -325,11 +321,12 @@ async function sendPostToChatbot(post, messageUi, settings, sessionId, followUp,
         sendChatBotIsNotTypingToAllClients();
         sendChatBotIsTypingToAllClients();
         const chatbotPost = await chatbot.talkToDavid(post, { followUp, postId });
+        botAlerts.resolve('chatbot');
         const result = await db.dbInsertPost(chatbotPost, 75);
         chatFollowUp.recordReply(sessionId, result?.insertId);
         notifyNewPost();
     } catch (error) {
-        await reportBotError(error, messageUi.chatbotError, 75);
+        await reportBotError(error, messageUi, 75);
     } finally {
         chatbot.chatbotIsBusy = 0;
         if (instructionsInProgress === 0) forumPresence.setBotTyping('chatbot', false);
@@ -339,8 +336,11 @@ async function sendPostToChatbot(post, messageUi, settings, sessionId, followUp,
     return;
 };
 
-async function reportBotError(error, message, user) {
-    botErrors.logBotError(user === 75 ? 'chatbot' : 'painter', error);
+async function reportBotError(error, messageUi, user) {
+    const bot = user === 75 ? 'chatbot' : 'painter';
+    botErrors.logBotError(bot, error);
+    const prefix = bot === 'chatbot' ? 'chatbot' : 'photobot';
+    const message = messageUi[prefix + (botAlerts.classify(error, bot) ? 'NoCredit' : 'Error')];
     try {
         await db.dbInsertPost(message, user);
         notifyNewPost();

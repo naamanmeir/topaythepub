@@ -2,6 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const ejs = require('ejs');
+
+test('the kiosk audio toggle stays outside the refreshed message and greeting row', () => {
+    const render = ejs.compile(fs.readFileSync(require.resolve('../views/index.ejs'), 'utf8'), { client: true });
+    const topMenuHtml = require('../module/html/main/topMenu').buildHtml({});
+    for (const lang of ['he', 'en']) {
+        const html = render({ lang, uiConfigJson: '{}', headerHtml: '', footerHtml: '', topMenuHtml,
+            labels: { muteMessages: 'Hide messages', showMessages: 'Show messages',
+                messageMuteLoadError: 'Load failed', messageMuteSaveError: 'Save failed' } },
+        undefined, () => '');
+        const topRow = html.match(/id="divFullPage">([\s\S]*?)<div class="messageGreetingRow"/)?.[1];
+        assert.match(topRow, /<button type="button" data-sound-toggle><\/button>/);
+        assert.equal((html.match(/data-sound-toggle/g) || []).length, 1);
+        assert.doesNotMatch(topMenuHtml, /data-sound-toggle/);
+    }
+});
 
 function setup(initial = null, path = '/personal/', fetchSettings) {
     const listeners = {};
@@ -14,8 +30,23 @@ function setup(initial = null, path = '/personal/', fetchSettings) {
     };
     const oscillators = [];
     const clips = [];
+    const buffers = [];
+    const sources = [];
     class AudioContext {
-        constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+        constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 44100; this.destination = {}; }
+        createBuffer(channels, length, sampleRate) {
+            const samples = new Float32Array(length);
+            const buffer = { duration: length / sampleRate, getChannelData: () => samples };
+            buffers.push(buffer);
+            return buffer;
+        }
+        createBufferSource() {
+            const source = { connect() {}, start() { this.started = true; },
+                stop(at) { this.stops = (this.stops || 0) + 1; this.stopAt = at; } };
+            sources.push(source);
+            return source;
+        }
+        createBiquadFilter() { return { frequency: {}, connect() {} }; }
         createOscillator() {
             const oscillator = { frequency: {}, connect() {}, start() { this.started = true; }, stop() { this.stops = (this.stops || 0) + 1; } };
             oscillators.push(oscillator);
@@ -46,7 +77,7 @@ function setup(initial = null, path = '/personal/', fetchSettings) {
         }) }))
     });
 
-    return { window, listeners, windowListeners, stored, button, oscillators, clips };
+    return { window, listeners, windowListeners, stored, button, oscillators, clips, buffers, sources };
 }
 
 test('sound toggle persists, mutes active playback and blocks further sounds', () => {
@@ -111,7 +142,7 @@ test('newest configuration wins and saved messages respect mute and playback fai
     env.window.pubSound.play('interaction');
     assert.equal(env.oscillators.length, 0);
     env.window.pubSound.play('order');
-    assert.equal(env.clips[0].src, `/personal/api/sound/${id}`);
+    assert.match(env.clips[0].src, new RegExp(`^/personal/api/sound/${id}\\?v=`));
     let failed = false;
     assert.equal(env.window.pubSound.playSavedMessage(12, () => { failed = true; }), true);
     assert.equal(env.clips[0].paused, true);
@@ -122,5 +153,28 @@ test('newest configuration wins and saved messages respect mute and playback fai
     assert.equal(failed, true);
     env.listeners.click({ target: env.button });
     assert.equal(env.window.pubSound.playSavedMessage(12), false);
+});
+
+test('the breaking cue uses a short cached crack instead of the order chime and respects mute', () => {
+    const env = setup();
+    env.listeners.pointerdown();
+    env.window.pubSound.play('break');
+    assert.equal(env.oscillators.length, 0);
+    assert.equal(env.sources.length, 1);
+    assert.ok(env.sources[0].started);
+    assert.equal(env.sources[0].stopAt, 0.45);
+    const samples = env.buffers[0].getChannelData(0);
+    const rms = values => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / values.length);
+    assert.ok(rms(samples.slice(0, 441)) > 0.1);
+    assert.ok(rms(samples.slice(-441)) < rms(samples.slice(0, 441)) * 0.02);
+    assert.ok(samples.every(value => Number.isFinite(value) && Math.abs(value) <= 1));
+    env.window.pubSound.play('break');
+    assert.equal(env.buffers.length, 1);
+    assert.equal(env.sources.length, 2);
+    env.window.pubSound.play('order');
+    assert.equal(env.oscillators[0].frequency.value, 660);
+    env.listeners.click({ target: env.button });
+    env.window.pubSound.play('break');
+    assert.equal(env.sources.length, 2);
 });
 

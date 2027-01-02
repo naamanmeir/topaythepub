@@ -1,17 +1,28 @@
-exports.buildHtml = function (messageUi,userInfo, userData) {
-        let html = ``;
-        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        html += `
+const userWindowConfig = require('../../tools/userWindowConfig');
+const gameScores = require('./userGameScores');
+const userAccount = require('../../../public/js/user-account');
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function infoCard(messageUi, userInfo, look) {
+    return userAccount.infoCard(messageUi, userInfo, look, gameScores.buildHtml(messageUi, userInfo.gameScores, look));
+}
+
+function historyTable(messageUi, userData, look) {
+    return userAccount.historyTable(messageUi, userData.map(order => ({
+        id: order.orderid, sign: order.sign, sum: order.sum, info: order.info, time: order.formatted_date
+    })), look);
+}
+
+exports.buildHtml = function (messageUi, userInfo, userData, settings) {
+        const look = userWindowConfig.resolve(settings);
+        let html = `
             <div class="userInfoCloseButton" id="userPageCloseButton">X</div>
-            <div class="windowTop userInfoChips">
-            <div class="userInfoChip"><span>${messageUi.userPageName}</span><b>${esc(userInfo.name)}</b></div>
-            <div class="userInfoChip"><span>${messageUi.userPageAccount}</span><b>${esc(userInfo.account)}</b></div>
-            <div class="userInfoChip"><span>${messageUi.userPageId}</span><b>${esc(userInfo.id)}</b></div>
+            ${infoCard(messageUi, userInfo, look)}
+            <div class="userInfoActions">
             <div id="userRgbPicker" data-title="${esc(messageUi.userPageColor)}"
                 data-save="${esc(messageUi.userPageColorSave)}" data-default="${esc(messageUi.userPageColorDefault)}"
                 data-saved="${esc(messageUi.userPageColorSaved)}" data-error="${esc(messageUi.userPageColorError)}"></div>
-            </div>
-            <div class="userInfoActions">
             <details class="userInfoPop nickPop" name="accountEdit">
             <summary>${messageUi.userPageNickButtonYes}</summary>
             <div class="userInfoPopPanel userInfoChangeNickDiv">
@@ -45,21 +56,7 @@ exports.buildHtml = function (messageUi,userInfo, userData) {
             </details>
             </div>
             `;
-        html += `<div id="userInfoTableDiv" class="userInfoTableDiv">
-            <table id="userInfoTable" class="userInfoTable"><tbody>`
-        html += `<tr class="tableHead"><th>${messageUi.userPageTableSign}</th><th>${messageUi.userPageTableSum}</th>
-            <th>${messageUi.userPageTableDetails}</th><th>${messageUi.userPageTableDate}</th>
-            <th>${messageUi.userPageTableId}</th></tr>`
-        userData.forEach((order, i) => {
-                var bg;
-                var sign = order.sign == 1 ? messageUi.userPageOrderSignYes:messageUi.userPageOrderSignNo;                
-                // Already in the system time zone; only reorder to day.month.year.
-                let time = String(order.formatted_date).replace(/^(\d{4})-(\d\d)-(\d\d) /, '$3.$2.$1, ');
-                bg = `class="${i % 2 === 0 ? 'tableEven' : 'tableOdd'} ${order.sign == 1 ? 'orderSignYes' : 'orderSignNo'}"`;
-                html += `<tr ${bg}><td>${sign}</td><td class="orderSum">${order.sum}</td><td>${order.info}</td><td>${time}</td><td>${order.orderid}</td>                
-                </tr>`
-        });
-        html += `</tbody></table></div>`;
+        html += historyTable(messageUi, userData, look);
         html += `<div id="windowButtons">
                 <div class="windowButton yes row" id="closeWindowButton">${messageUi.userPageButtonCloseWindow}</div>
                 <div class="windowButton no row" id="deleteOrderButton">${messageUi.userPageButtonDeleteOrder}</div>

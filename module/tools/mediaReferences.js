@@ -3,6 +3,7 @@ const path = require('node:path');
 const db = require('../database/db');
 const uiConfigStore = require('./uiConfigStore');
 const themeScenes = require('./themeScenes');
+const uiPresets = require('./uiPresets');
 
 const root = path.resolve(__dirname, '../..');
 const codeFolders = [['public/css', '.css'], ['public/js', '.js'], ['views', '.ejs']];
@@ -93,6 +94,7 @@ async function usage() {
         .forEach(value => bump(fromBackground(value), 'background'));
     bump(config.loader?.image, 'loader');
     themeScenes.images(config.themeScenes).forEach(value => bump(fromBackground(value), 'background'));
+    uiPresets.images().forEach(value => bump(fromBackground(value), 'background'));
     for (const { design } of await db.dbListQrDesigns()) {
         new Set(posterImages(JSON.parse(design))).forEach(value => bump(value, 'posters'));
     }
@@ -160,6 +162,8 @@ async function apply(from, to) {
             uiConfigStore.setConfig(next);
             done.push(async () => uiConfigStore.setConfig(config));
         }
+        const restorePresets = uiPresets.mapImages(rel => rel === from ? to ?? '' : rel);
+        if (restorePresets) done.push(async () => restorePresets());
     } catch (error) {
         await undo();
         throw error;
@@ -167,4 +171,4 @@ async function apply(from, to) {
     return undo;
 }
 
-module.exports = { usage, total, canMove, apply };
+module.exports = { usage, total, canMove, apply, fromProduct, fromPost };

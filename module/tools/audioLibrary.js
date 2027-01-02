@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { decodeWav } = require('./audioClips');
 const defaultAudio = require('./defaultAudio');
 
@@ -14,6 +14,8 @@ const defaults = Object.freeze({
 });
 const tones = new Set(['tone:interaction', 'tone:order', 'tone:message', 'off']);
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const maxAudioBytes = 10 * 1024 * 1024;
+const revision = data => createHash('sha256').update(data).digest('hex');
 
 function validStorageName(name) {
     return typeof name === 'string' && Buffer.byteLength(name) <= 200 &&
@@ -55,7 +57,8 @@ function createAudioLibrary(directory = path.join(__dirname, '../../data/audio')
                 index.files.filter(file => !file.preset).length ||
             Object.keys(index.events).length !== Object.keys(defaults).length ||
             Object.keys(defaults).some(key => !validChoice(index.events[key], index.files)) ||
-            (index.order !== undefined && !validOrder(index.order, index.files))) {
+            (index.order !== undefined && !validOrder(index.order, index.files)) ||
+            (index.maxDuration !== undefined && (!Number.isInteger(index.maxDuration) || index.maxDuration < 1 || index.maxDuration > 300))) {
             throw new Error('Invalid audio library index');
         }
         const existing = new Set(index.files.map(file => file.id));
@@ -123,7 +126,7 @@ function createAudioLibrary(directory = path.join(__dirname, '../../data/audio')
         await pending;
         const index = await readIndex();
         const files = new Map(index.files.map(({ storageName, ...file }, uploadedOrder) => [file.id, { ...file, uploadedOrder }]));
-        return { files: activeOrder(index).map(id => files.get(id)), events: index.events,
+        return { files: activeOrder(index).map(id => files.get(id)), events: index.events, maxDuration: index.maxDuration ?? 60,
             legacyFiles: index.files.filter(file => !file.preset && !file.storageName).length };
     }
 
@@ -176,10 +179,10 @@ function createAudioLibrary(directory = path.join(__dirname, '../../data/audio')
     }
 
     async function add(encoded, name) {
-        const data = decodeWav(encoded);
         if (!validName(name)) throw new TypeError('Invalid audio name');
         return change(async () => {
             const index = await readIndex();
+            const data = decodeWav(encoded, { maxDuration: index.maxDuration ?? 60, maxSize: maxAudioBytes });
             if (index.files.filter(file => !file.archived && !file.preset).length >= 200) throw new RangeError('Audio library is full');
             await ensureDirectory();
             let id;
@@ -193,6 +196,44 @@ function createAudioLibrary(directory = path.join(__dirname, '../../data/audio')
                 await writeIndex(index);
             } catch (error) {
                 await cleanupFile(storageName, error);
+                throw error;
+            }
+            return { id: file.id, name: file.name };
+        });
+    }
+
+    function setMaxDuration(maxDuration) {
+        if (!Number.isInteger(maxDuration) || maxDuration < 1 || maxDuration > 300) throw new TypeError('Invalid audio duration');
+        return change(async () => {
+            const index = await readIndex();
+            index.maxDuration = maxDuration;
+            await writeIndex(index);
+            return maxDuration;
+        });
+    }
+
+    function replace(id, encoded, expectedRevision) {
+        if (typeof id !== 'string' || !idPattern.test(id) || !/^[a-f0-9]{64}$/.test(expectedRevision || '')) {
+            throw new TypeError('Invalid audio file or revision');
+        }
+        return change(async () => {
+            const index = await readIndex();
+            const file = index.files.find(entry => entry.id === id && !entry.archived);
+            if (!file) return null;
+            if (file.preset) throw new TypeError('Cannot replace a preset');
+            const data = decodeWav(encoded, { maxDuration: index.maxDuration ?? 60, maxSize: maxAudioBytes });
+            const filename = path.join(directory, file.storageName || `${id}.wav`);
+            if (revision(await fs.readFile(filename)) !== expectedRevision) {
+                const error = new Error('Audio clip changed');
+                error.code = 'AUDIO_CHANGED';
+                throw error;
+            }
+            const temporary = path.join(directory, `.${randomUUID()}.tmp`);
+            await writeNewFile(temporary, data);
+            try {
+                await fs.rename(temporary, filename);
+            } catch (error) {
+                await cleanupFile(path.basename(temporary), error);
                 throw error;
             }
             return { id: file.id, name: file.name };
@@ -312,7 +353,16 @@ function createAudioLibrary(directory = path.join(__dirname, '../../data/audio')
         });
     }
 
-    return { list, add, saveEvents, rename, reorder, archive, organize,
+    // Every recorded or uploaded clip with its file name on disk, including removed ones.
+    async function storedFiles() {
+        await pending;
+        const index = await readIndex();
+        return index.files.filter(file => !file.preset).map(file => ({
+            name: file.name, filename: file.storageName || `${file.id}.wav`, archived: file.archived === true
+        }));
+    }
+
+    return { list, storedFiles, add, replace, setMaxDuration, saveEvents, rename, reorder, archive, organize,
         read: (id, configuredOnly) => readFile(id, configuredOnly),
         readSaved: id => readFile(id, false, true) };
 }
@@ -320,3 +370,4 @@ function createAudioLibrary(directory = path.join(__dirname, '../../data/audio')
 module.exports = createAudioLibrary();
 module.exports.createAudioLibrary = createAudioLibrary;
 module.exports.defaults = defaults;
+module.exports.revision = revision;

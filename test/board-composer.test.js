@@ -162,7 +162,8 @@ test('board keeps the original bot messages inside the composer', () => {
     assert.ok(html.includes(`data-chatbot="${tools.escapeHtml(ui.otherSideIsTypingMessage)}"`));
     assert.ok(html.includes(`data-painter="${tools.escapeHtml(ui.photobotIsPainting)}"`));
     assert.ok(html.includes(`data-painting="${tools.escapeHtml(ui.photobotIsPaintingPainting)}"`));
-    assert.match(html, /<select id="boardFontSize" aria-label="גודל טקסט">/);
+    assert.match(html, /class="mBoardHeader center">[\s\S]*?id="boardFontSize" role="group" aria-label="גודל טקסט">/);
     assert.doesNotMatch(html, /<label[^>]*>גודל טקסט<\/label>/);
-    assert.match(html, /class="mBoardHelpButton"[^>]*aria-label="עזרה בפורום"[^>]*>\?<\/button>/);
+    assert.match(html, /class="mBoardHelpButton"[^>]*aria-label="עזרה בפורום"[^>]*>i<\/button>/);
+    assert.match(html, /class="boardBloomButton" aria-label="לפזר פריחה"/);
 });

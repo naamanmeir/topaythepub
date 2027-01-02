@@ -43,6 +43,7 @@ const tableSpotifyRequests = tableOrders ? tableOrders + '_spotify_requests' : n
 const tableQrLogins = tableOrders ? tableOrders + '_qr_logins' : null;
 const tableQrVisits = tableOrders ? tableOrders + '_qr_visits' : null;
 const tableQrOrders = tableOrders ? tableOrders + '_qr_orders' : null;
+const tableGameScores = tableOrders ? tableOrders + '_game_scores' : null;
 let supplyStore;
 function getSupplyStore() {
     if (!supplyStore) supplyStore = require('./supply').createSupplyStore(pool, tableOrders, tableProducts);
@@ -491,6 +492,48 @@ const schemaSteps = [
 schemaSteps.push({ name: 'supply tables', run: async () => {
     for (const sql of getSupplyStore().schema) await pool.query(sql);
 } });
+schemaSteps.push({ name: 'game scores', run: () => pool.query(`CREATE TABLE IF NOT EXISTS ${quoteTable(tableGameScores)} (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    client_id INT NOT NULL,
+    game VARCHAR(32) NOT NULL,
+    score INT NOT NULL,
+    items INT NOT NULL DEFAULT 0,
+    combo INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY client_game (client_id, game, score),
+    KEY game_score (game, score)
+) ENGINE=InnoDB`) });
+schemaSteps.push({ name: 'game progress', run: () => pool.query(`ALTER TABLE ${quoteTable(tableGameScores)}
+    ADD COLUMN IF NOT EXISTS level INT NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS cleared BOOLEAN NOT NULL DEFAULT FALSE`) });
+
+// A customer's standing in one game, from all of their rounds.
+async function gameSummary(clientId, game) {
+    const rows = await pool.query(`SELECT COUNT(*) AS rounds, COALESCE(SUM(score), 0) AS total,
+        COALESCE(MAX(score), 0) AS best, COALESCE(MAX(level + IF(cleared, 1, 0)), 1) AS level
+        FROM ${quoteTable(tableGameScores)} WHERE client_id = ? AND game = ?`,
+    [clientId, game]);
+    return { rounds: Number(rows[0].rounds), total: Number(rows[0].total), best: Number(rows[0].best),
+        ...(game === 'picking' ? { level: Number(rows[0].level) } : {}) };
+}
+
+// A customer's saved standing in each game.
+exports.dbGetGameScores = async function(clientId) {
+    const rows = await pool.query(`SELECT game, COUNT(*) AS rounds, COALESCE(SUM(score), 0) AS total,
+        COALESCE(MAX(score), 0) AS best, COALESCE(MAX(level + IF(cleared, 1, 0)), 1) AS level FROM ${quoteTable(tableGameScores)}
+        WHERE client_id = ? GROUP BY game ORDER BY game`, [clientId]);
+    return rows.map(row => ({ game: row.game, rounds: Number(row.rounds), total: Number(row.total), best: Number(row.best),
+        ...(row.game === 'picking' ? { level: Number(row.level) } : {}) }));
+};
+
+// Saves a scored round; null when the customer no longer exists.
+exports.dbAddGameScore = async function(clientId, game, { score, items, combo, level = 1, cleared = false }) {
+    const before = await gameSummary(clientId, game);
+    const result = await pool.query(`INSERT INTO ${quoteTable(tableGameScores)} (client_id, game, score, items, combo, level, cleared)
+        SELECT id, ?, ?, ?, ?, ?, ? FROM ${quoteTable(tableClients)} WHERE id = ?`, [game, score, items, combo, level, cleared, clientId]);
+    if (!result.affectedRows) return null;
+    return { ...await gameSummary(clientId, game), isBest: before.rounds > 0 && score > before.best };
+};
 
 async function ensureDefaultAdmin() {
     const rows = await pool.query("SELECT COUNT(*) AS count FROM `" + tableUsers + "`;");
@@ -659,7 +702,7 @@ exports.dbPersonalSearchClients = function(query) {
 };
 
 exports.dbPersonalClient = async function(id) {
-    const rows = await pool.query(`SELECT id, name, nick, \`sum\` AS balance
+    const rows = await pool.query(`SELECT id, name, nick, account, \`sum\` AS balance
         FROM ${quoteTable(tableClients)} WHERE id = ?`, [id]);
     return rows[0] || null;
 };
@@ -925,7 +968,7 @@ exports.dbDeletePersonalLastOrder = async function(clientId, expectedOrderId, gl
             throw error;
         }
         const clients = await connection.query(`SELECT \`sum\` FROM ${quoteTable(tableClients)} WHERE id = ? FOR UPDATE`, [clientId]);
-        const orders = await connection.query(`SELECT orderid, \`sum\` FROM ${quoteTable(tableOrders)}
+        const orders = await connection.query(`SELECT orderid, \`sum\`, info FROM ${quoteTable(tableOrders)}
             WHERE clientid = ? ORDER BY orderid DESC LIMIT 1 FOR UPDATE`, [clientId]);
         if (!clients.length || !orders.length || Number(orders[0].orderid) !== expectedOrderId) {
             const error = new Error('Last order changed');
@@ -942,6 +985,7 @@ exports.dbDeletePersonalLastOrder = async function(clientId, expectedOrderId, gl
         await getSupplyStore().restoreOrder(connection, expectedOrderId);
         await connection.query(`DELETE FROM ${quoteTable(tableOrders)} WHERE orderid = ? AND clientid = ?`, [expectedOrderId, clientId]);
         await connection.commit();
+        return { orderId: expectedOrderId, info: orders[0].info, total: amount };
     } catch (error) {
         if (started) await connection.rollback();
         throw error;
@@ -1621,6 +1665,7 @@ exports.dbDeleteClient = async function(clientId) {
         await connection.query(`DELETE FROM ${quoteTable(tableSpotifyPlaylists)} WHERE client_id = ?`, [clientId]);
         await connection.query(`UPDATE ${quoteTable(tableSpotifyRequests)} SET status = 'skipped', error_code = 'customer_removed'
             WHERE client_id = ? AND status = 'pending'`, [clientId]);
+        await connection.query(`DELETE FROM ${quoteTable(tableGameScores)} WHERE client_id = ?`, [clientId]);
         await connection.query(`DELETE FROM ${quoteTable(tableClients)} WHERE id = ?`, [clientId]);
         await connection.commit();
         return 'REMOVED FROM DATABASE -- NO PROOF YET';
@@ -1769,6 +1814,11 @@ exports.dbGetNameByNick = function(query) {
         " WHERE nick LIKE ? OR nick LIKE ? OR nick LIKE ? OR nick LIKE ? OR name LIKE ? OR name LIKE ? OR name LIKE ? OR name LIKE ? ORDER BY last_action DESC;",
         ['%' + queryList[0] + '%', '%' + queryList[1] + '%', '%' + queryList[2] + '%', '%' + queryList[3] + '%',
          '%' + queryList[0] + '%', '%' + queryList[1] + '%', '%' + queryList[2] + '%', '%' + queryList[3] + '%']);
+};
+
+//-----------------------ALL NAMES FOR THE KIOSK'S SEARCH, MOST RECENTLY ACTIVE FIRST----------------------//
+exports.dbGetSearchableNames = function() {
+    return pool.query("SELECT id,nick,name FROM " + tableClients + " ORDER BY last_action DESC;");
 };
 
 //-----------------------GET ID NICK AND NAME FROM DB BY EXACT NICK ----------------------//
@@ -2096,7 +2146,9 @@ exports.dbIsPostPindById = async function(postid) {
 };
 
 exports.dbPinPostById = async function(pin, postid) {
-    let sql = (`UPDATE ${tablePosts} SET pin=? WHERE postid=?;`);
+    // A fresh pin shows again even if an earlier time limit hid the message.
+    const revive = pin ? ', display_enabled=1, display_is_temporary=0, display_expires_at=NULL' : '';
+    let sql = (`UPDATE ${tablePosts} SET pin=?${revive} WHERE postid=?;`);
     return await pool.query(sql, [pin, postid]);
 };
 
@@ -2160,6 +2212,14 @@ exports.dbRemovePostImage = async function(postid) {
     const sql = `UPDATE ${tablePosts} SET img = '0'
         WHERE postid = ? AND img IS NOT NULL AND img <> '' AND img <> '0';`;
     return await pool.query(sql, [postid]);
+};
+
+// Sizes and row counts are the server's estimates.
+exports.dbGetStorageUsage = async function() {
+    const rows = await pool.query(`SELECT TABLE_NAME AS name, TABLE_ROWS AS row_count,
+        COALESCE(DATA_LENGTH, 0) + COALESCE(INDEX_LENGTH, 0) AS bytes
+        FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE';`);
+    return rows.map(row => ({ name: row.name, rows: Number(row.row_count), bytes: Number(row.bytes) }));
 };
 
 exports.dbGetImageReferences = async function() {

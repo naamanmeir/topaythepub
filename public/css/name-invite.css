@@ -1,0 +1,399 @@
+/* The living name field and its invitation; name-invite.js sets the classes and data attributes. */
+@import url('/css/hebrew-fonts.css');
+
+.nameField {
+    position: relative;
+}
+
+/* Themed frames, also used by the messages around the field */
+.nameField[data-frame="nature"], body[data-name-frame="nature"] { --frame-edge: #4f9d5d; --frame-bg: #f6fbea; --frame-ink: #1f4d2b; --frame-radius: 28px 10px; --corner-a: "🌿"; --corner-b: "🌸"; }
+.nameField[data-frame="flowers"], body[data-name-frame="flowers"] { --frame-edge: #e0699f; --frame-bg: #fff5f9; --frame-ink: #7a1f4d; --frame-radius: 30px; --corner-a: "🌷"; --corner-b: "🌼"; }
+.nameField[data-frame="pub"], body[data-name-frame="pub"] { --frame-edge: #8a5428; --frame-bg: #fff4dc; --frame-ink: #4a2a0c; --frame-radius: 14px; --corner-a: "🍺"; --corner-b: "🥨"; }
+.nameField[data-frame="party"], body[data-name-frame="party"] { --frame-edge: #7b4dff; --frame-bg: #fffdf2; --frame-ink: #3b1670; --frame-radius: 999px; --corner-a: "🎉"; --corner-b: "🎈"; }
+.nameField[data-frame="love"], body[data-name-frame="love"] { --frame-edge: #e3245b; --frame-bg: #fff0f4; --frame-ink: #8a0f36; --frame-radius: 999px; --corner-a: "💕"; --corner-b: "💌"; }
+.nameField[data-frame="night"], body[data-name-frame="night"] { --frame-edge: #8f7bff; --frame-bg: #1b1f4b; --frame-ink: #fff4c2; --frame-radius: 20px; --corner-a: "🌙"; --corner-b: "⭐"; }
+.nameField[data-frame="ocean"], body[data-name-frame="ocean"] { --frame-edge: #0a8fc4; --frame-bg: #eafaff; --frame-ink: #06435f; --frame-radius: 12px 30px; --corner-a: "🐠"; --corner-b: "🐚"; }
+
+.nameField[data-frame]:not([data-frame="theme"]) .searchBox {
+    border: 3px solid var(--frame-edge);
+    border-radius: var(--frame-radius);
+    background: var(--frame-bg);
+    color: var(--frame-ink);
+    caret-color: var(--frame-edge);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--frame-edge) 22%, transparent), 0 5px 14px color-mix(in srgb, var(--frame-edge) 28%, transparent);
+    padding-inline: 38px;
+    text-align: center;
+}
+
+.nameField[data-frame]:not([data-frame="theme"]) .searchBox::placeholder {
+    color: color-mix(in srgb, var(--frame-ink) 78%, transparent);
+}
+
+.nameField[data-frame]:not([data-frame="theme"]) .searchBox:focus {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--frame-edge) 40%, transparent), 0 0 18px var(--frame-edge);
+}
+
+.nameField[data-frame]:not([data-frame="theme"])::before,
+.nameField[data-frame]:not([data-frame="theme"])::after {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    translate: 0 -50%;
+    font-size: 1.35rem;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.nameField[data-frame]:not([data-frame="theme"])::before {
+    content: var(--ui-corner-a, var(--corner-a));
+    inset-inline-start: 9px;
+}
+
+.nameField[data-frame]:not([data-frame="theme"])::after {
+    content: var(--ui-corner-b, var(--corner-b));
+    inset-inline-end: 9px;
+}
+
+/* The clear button takes the end of the row while there is text. */
+.nameField[data-frame]:has(> .searchBox:not(:placeholder-shown) ~ .searchClear:not([data-state="disconnect"], [data-state="exit"]))::after {
+    content: none;
+}
+
+/* Fonts for the field, its tip and the messages */
+[data-font="fredoka"], [data-name-font="fredoka"] { --invite-font: 'Fredoka'; }
+[data-font="suez"], [data-name-font="suez"] { --invite-font: 'Suez One'; }
+[data-font="secular"], [data-name-font="secular"] { --invite-font: 'Secular One'; }
+[data-font="karantina"], [data-name-font="karantina"] { --invite-font: 'Karantina'; }
+[data-font="amatic"], [data-name-font="amatic"] { --invite-font: 'Amatic SC'; }
+
+/* The messages around the field ("choose", "welcome", "not found", order errors) in the same style.
+   The doubled classes outrank the older hint styles in shop.css. */
+body[data-name-tips="living"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #searchBoxDiv > #nameHint, #divContent > #itemsHint.indicHint) {
+    --tip-edge: var(--frame-edge, var(--text04));
+    gap: 8px;
+    padding: 6px 16px;
+    border: 3px solid var(--tip-edge);
+    border-radius: var(--frame-radius, 999px);
+    background: var(--frame-bg, var(--bg03));
+    color: var(--frame-ink, var(--text01));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tip-edge) 22%, transparent), 0 5px 14px rgb(0 0 0 / 22%);
+    text-shadow: none;
+    font-family: var(--invite-font, var(--main-font)), var(--main-font, sans-serif);
+    font-size: calc(1.05rem * var(--shop-font-scale, 1) * var(--invite-tip-size, 1));
+    font-weight: 700;
+    animation: indicPop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both, inviteFloat 2.4s 0.6s ease-in-out infinite;
+}
+
+body[data-name-tips="living"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #divContent > #itemsHint.indicHint)::before,
+body[data-name-tips="living"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #divContent > #itemsHint.indicHint)::after {
+    content: var(--tip-icon, "✨");
+    width: auto;
+    height: auto;
+    background: none;
+    -webkit-mask: none;
+    mask: none;
+    font-size: 1.25em;
+    line-height: 1;
+    text-shadow: none;
+    animation: inviteNudge 0.7s ease-in-out infinite alternate;
+}
+
+body[data-name-tips="living"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #divContent > #itemsHint.indicHint)::after {
+    content: var(--corner-b, "✨");
+    animation-delay: -0.35s;
+}
+
+body[data-name-tips="living"] #userIndic :is(p, button).indicHint.choose { --tip-icon: "🔎"; }
+body[data-name-tips="living"] #userIndic :is(p, button).indicHint.logged { --tip-icon: "🎉"; }
+body[data-name-tips="living"] #userIndic :is(p, button).indicHint.error { --tip-icon: "🙋"; }
+body[data-name-tips="living"] #divContent > #itemsHint { --tip-icon: "🛒"; }
+
+/* Things that are missing stand out in warm colours, whatever the frame. */
+body[data-name-tips="living"] :is(#userIndic :is(p, button).indicHint.indicHint.error, #divContent > #itemsHint.indicHint) {
+    --tip-edge: #e8590c;
+    background: #fff1e0;
+    color: #7a2a00;
+    animation: indicPop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both, indicShake 0.5s 0.4s ease-in-out 2;
+}
+
+body[data-name-tips="living"] #searchBoxDiv > #nameHint {
+    --tip-edge: #f08c00;
+}
+
+body[data-name-tips="living"] #searchBoxDiv > #nameHint::before {
+    content: "🤔 ";
+}
+
+body[data-name-tips="living"] #searchBoxDiv > #nameHint::after {
+    border-top-color: var(--tip-edge);
+}
+
+body.userColored[data-name-tips="living"] #userIndic :is(p, button).indicHint.indicHint.logged {
+    border-color: var(--user-color) !important;
+}
+
+/* The old falling leaves belong to the classic tips. */
+body[data-name-tips="living"] #userIndic.userIndicInsert::after {
+    display: none !important;
+}
+
+/* How messages appear: fading in, or unrolling as if being written. */
+body[data-name-appear="fade"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #searchBoxDiv > #nameHint, #divContent > #itemsHint.indicHint) {
+    animation: tipFade var(--invite-tip-time, 0.5s) ease both;
+}
+
+body[data-name-appear="unroll"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #searchBoxDiv > #nameHint, #divContent > #itemsHint.indicHint) {
+    animation: tipReveal var(--invite-tip-time, 0.5s) steps(18) both;
+}
+
+body[data-name-appear="fade"] :is(#userIndic :is(p, button).indicHint.indicHint.error, #divContent > #itemsHint.indicHint) {
+    animation: tipFade var(--invite-tip-time, 0.5s) ease both, indicShake 0.5s var(--invite-tip-time, 0.5s) ease-in-out 2;
+}
+
+body[data-name-appear="unroll"] :is(#userIndic :is(p, button).indicHint.indicHint.error, #divContent > #itemsHint.indicHint) {
+    animation: tipReveal var(--invite-tip-time, 0.5s) steps(18) both, indicShake 0.5s var(--invite-tip-time, 0.5s) ease-in-out 2;
+}
+
+body[data-name-appear="none"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #searchBoxDiv > #nameHint, #divContent > #itemsHint.indicHint) {
+    animation: none;
+}
+
+/* A pill hidden behind the "not found" answer fades in once that is gone. */
+body.shop-page[data-name-appear]:has(#nameHint) #userIndic :is(p, button).indicHint {
+    animation: none !important;
+}
+
+@keyframes tipFade {
+    from { opacity: 0; }
+}
+
+@keyframes tipReveal {
+    from { clip-path: inset(-20px -20px -20px 100%); }
+    to { clip-path: inset(-20px); }
+}
+
+body[data-shop-motion="off"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #searchBoxDiv > #nameHint, #divContent > #itemsHint.indicHint),
+body[data-name-tips="living"][data-shop-motion="off"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #divContent > #itemsHint.indicHint)::before,
+body[data-name-tips="living"][data-shop-motion="off"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #divContent > #itemsHint.indicHint)::after {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #searchBoxDiv > #nameHint, #divContent > #itemsHint.indicHint),
+    body[data-name-tips="living"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #divContent > #itemsHint.indicHint)::before,
+    body[data-name-tips="living"] :is(#userIndic :is(p, button).indicHint.indicHint.indicHint, #divContent > #itemsHint.indicHint)::after {
+        animation: none !important;
+    }
+}
+
+html.power-rest :is(#userIndic .indicHint, #nameHint, #itemsHint),
+html.power-rest :is(#userIndic .indicHint, #nameHint, #itemsHint)::before,
+html.power-rest :is(#userIndic .indicHint, #nameHint, #itemsHint)::after {
+    animation-play-state: paused !important;
+}
+
+.nameField[data-font]:not([data-font="theme"]) .searchBox {
+    font-family: var(--invite-font), var(--main-font, sans-serif);
+    letter-spacing: 0.02em;
+}
+
+.nameField.nameSized .searchBox {
+    font-size: calc(var(--shop-search-size, calc(var(--shop-search-height, 60px) * 0.46 * var(--shop-font-scale, 1))) * var(--invite-font-scale, 1));
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite {
+    position: relative;
+    --invite-color: #ff9f1c;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite .searchBox {
+    border: 3px solid var(--frame-edge, var(--invite-color));
+    cursor: text;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="breathe"] .searchBox {
+    animation: inviteBreathe calc(2.6s / var(--invite-speed, 1)) ease-in-out infinite;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="heartbeat"] .searchBox {
+    animation: inviteHeartbeat calc(1.8s / var(--invite-speed, 1)) ease-in-out infinite;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="swing"] .searchBox {
+    transform-origin: 50% -40px;
+    animation: inviteSwing calc(2.8s / var(--invite-speed, 1)) ease-in-out infinite;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="glow"] .searchBox {
+    animation: inviteGlow calc(1.6s / var(--invite-speed, 1)) ease-out infinite;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="rainbow"] .searchBox {
+    animation: inviteRainbow calc(2.4s / var(--invite-speed, 1)) linear infinite;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="jump"] .searchBox {
+    box-shadow: 0 4px 9px color-mix(in srgb, var(--invite-color) 35%, transparent);
+    animation: inviteJump calc(2s / var(--invite-speed, 1)) ease-in-out infinite;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="wiggle"] .searchBox {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--invite-color) 30%, transparent);
+    animation: inviteWiggle calc(2.2s / var(--invite-speed, 1)) ease-in-out infinite;
+}
+
+:is(#searchBoxDiv, #nameInvitePreview).nameInvite[data-effect="float"] .searchBox {
+    animation: inviteFieldFloat calc(3s / var(--invite-speed, 1)) ease-in-out infinite;
+}
+
+/* Decorations around the waiting field. Each item's box is the size of the field, so that
+   percentage moves travel along its edges using only transforms. */
+.nameInviteDecor {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    direction: ltr;
+}
+
+.nameInviteDecor > span {
+    position: absolute;
+    inset: 0;
+    font-size: calc(1.05rem * var(--invite-size, 1));
+    line-height: 1;
+    animation: inviteOrbit 9s linear infinite;
+}
+
+.nameInviteDecor:not([data-decor="orbit"]) > span {
+    inset: auto;
+    top: 0;
+    left: var(--at);
+}
+
+.nameInviteDecor[data-decor="orbit"] > span {
+    width: 100%;
+    height: 100%;
+    text-indent: -0.6em;
+    margin-top: -0.5em;
+}
+
+.nameInviteDecor[data-decor="peek"] > span { animation: invitePeek 2.6s ease-in-out infinite; }
+.nameInviteDecor[data-decor="wave"] > span { animation: inviteWave 1.8s ease-in-out infinite; }
+.nameInviteDecor[data-decor="rise"] > span { animation: inviteRise 3.2s ease-out infinite; }
+
+.nameInviteSpark {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    font-size: calc(1.1rem * var(--invite-size, 1));
+    line-height: 1;
+    pointer-events: none;
+}
+
+/* Management preview */
+#nameInvitePreview {
+    position: relative;
+    max-width: 360px;
+    margin: 8px auto;
+    padding: 48px 16px;
+}
+
+#nameInvitePreview .searchBox {
+    box-sizing: border-box;
+    width: 100%;
+    height: 54px;
+    padding: 0 16px;
+    border-radius: 16px;
+    background: #fff;
+    color: #222;
+    font: 700 1.2rem var(--main-font, sans-serif);
+    text-align: start;
+}
+
+@keyframes inviteGlow {
+    from { box-shadow: 0 0 0 0 var(--invite-color), 0 0 7px var(--invite-color); }
+    to { box-shadow: 0 0 0 calc(6px * var(--invite-strength, 1)) transparent, 0 0 7px var(--invite-color); }
+}
+
+@keyframes inviteRainbow {
+    0%, 100% { border-color: #ff4d6d; box-shadow: 0 0 8px 1px #ff4d6d; }
+    25% { border-color: #ffb703; box-shadow: 0 0 8px 1px #ffb703; }
+    50% { border-color: #38b000; box-shadow: 0 0 8px 1px #38b000; }
+    75% { border-color: #3a86ff; box-shadow: 0 0 8px 1px #3a86ff; }
+}
+
+@keyframes inviteJump {
+    0%, 55%, 100% { translate: 0 0; }
+    70% { translate: 0 calc(-4px * var(--invite-strength, 1)); }
+    80% { translate: 0 0; }
+    88% { translate: 0 calc(-2px * var(--invite-strength, 1)); }
+}
+
+@keyframes inviteWiggle {
+    0%, 60%, 100% { rotate: 0deg; }
+    65%, 75%, 85% { rotate: calc(-0.6deg * var(--invite-strength, 1)); }
+    70%, 80%, 90% { rotate: calc(0.6deg * var(--invite-strength, 1)); }
+}
+
+@keyframes inviteBreathe {
+    50% { scale: calc(1 + 0.03 * var(--invite-strength, 1)); box-shadow: 0 0 14px 2px var(--invite-color); }
+}
+
+@keyframes inviteHeartbeat {
+    0%, 40%, 100% { scale: 1; }
+    10%, 30% { scale: calc(1 + 0.035 * var(--invite-strength, 1)); box-shadow: 0 0 12px 2px var(--invite-color); }
+}
+
+@keyframes inviteSwing {
+    0%, 100% { rotate: 0deg; }
+    20% { rotate: calc(1.2deg * var(--invite-strength, 1)); }
+    50% { rotate: calc(-1deg * var(--invite-strength, 1)); }
+    75% { rotate: calc(0.5deg * var(--invite-strength, 1)); }
+}
+
+@keyframes inviteFieldFloat {
+    50% { translate: 0 calc(-3px * var(--invite-strength, 1)); }
+}
+
+@keyframes inviteOrbit {
+    0% { translate: 0 0; }
+    40% { translate: 100% 0; }
+    50% { translate: 100% 100%; }
+    90% { translate: 0 100%; }
+    100% { translate: 0 0; }
+}
+
+@keyframes invitePeek {
+    0%, 100% { translate: -50% -25%; scale: 0.6; opacity: 0; }
+    30%, 70% { translate: -50% -85%; scale: 1; opacity: 1; }
+    50% { translate: -50% -70%; rotate: 14deg; }
+}
+
+@keyframes inviteWave {
+    0%, 55%, 100% { translate: -50% -60%; }
+    25% { translate: -50% -140%; scale: 1.25; }
+}
+
+@keyframes inviteRise {
+    0% { translate: -50% 0; scale: 0.4; opacity: 0; }
+    20% { opacity: 1; }
+    100% { translate: -50% -260%; scale: 1.1; rotate: 40deg; opacity: 0; }
+}
+
+@keyframes inviteFloat {
+    50% { transform: translateY(2px); }
+}
+
+@keyframes inviteNudge {
+    to { translate: 0 -2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(#searchBoxDiv, #nameInvitePreview).nameInvite .searchBox {
+        animation: none !important;
+    }
+
+    .nameInviteDecor {
+        display: none;
+    }
+}

@@ -14,6 +14,11 @@
         file: root.querySelector('[data-audio-file]'),
         upload: root.querySelector('[data-audio-upload]'),
         record: root.querySelector('[data-audio-record]'),
+        pause: root.querySelector('[data-audio-pause]'),
+        duration: root.querySelector('[data-audio-duration]'),
+        durationSave: root.querySelector('[data-audio-duration-save]'),
+        editorRoot: root.querySelector('[data-audio-editor]'),
+        editorHome: root.querySelector('[data-audio-editor-home]'),
         organize: root.querySelector('[data-audio-organize]'),
         sort: root.querySelector('[data-audio-sort]'),
         search: root.querySelector('[data-audio-search]'),
@@ -53,8 +58,13 @@
     let libraryLoadFailed = false;
     let recipientSequence = 0;
     let recorder;
+    let recordingPanel;
     let recordingStream;
     let recordTimer;
+    let recordingStartedAt;
+    let recordingElapsed = 0;
+    let loadingRecording = false;
+    let maxDuration = 60;
     let startingRecording = false;
     let uploadingPanel;
     let libraryMutation = false;
@@ -66,9 +76,156 @@
     let previewTone;
     let previewClip;
     let previewSequence = 0;
+    const waveformCache = new Map();
+    const waveformEntries = new WeakMap();
+    const waveformQueue = new Set();
+    let waveformJob;
+    const waveformObserver = window.IntersectionObserver && new window.IntersectionObserver(changes => {
+        for (const change of changes) {
+            const entry = waveformEntries.get(change.target);
+            if (!entry) continue;
+            entry.visible = change.isIntersecting;
+            if (entry.visible && !entry.item.hidden && !entry.audio.paused && !entry.audio.ended) entry.playhead.start();
+            else entry.playhead.stop();
+            if (entry.visible && !entry.item.hidden) queueWaveform(entry);
+            else {
+                waveformQueue.delete(entry);
+                if (waveformJob?.entry === entry) cancelWaveform();
+            }
+        }
+        runWaveforms();
+    });
     const delivery = () => form.querySelector('input[name="audioDelivery"]:checked').value;
     const audience = () => form.querySelector('input[name="audioAudience"]:checked').value;
     const boxes = () => Array.from($('audioRecipients').querySelectorAll('input[type="checkbox"]'));
+
+    function drawWaveform(entry, waveform) {
+        if (document.hidden) return;
+        const context = entry.canvas.getContext('2d');
+        if (!context) {
+            entry.waveText.textContent = 'לא ניתן להציג גל';
+            console.error('Unable to draw audio waveform: canvas unavailable');
+            return;
+        }
+        const { width, height } = entry.canvas;
+        context.clearRect(0, 0, width, height);
+        context.strokeStyle = '#70e0a4';
+        context.beginPath();
+        for (let x = 0; x < width; x++) {
+            context.moveTo(x, height / 2 - waveform.peaks[x * 2 + 1] * height * 0.46);
+            context.lineTo(x, height / 2 - waveform.peaks[x * 2] * height * 0.46);
+        }
+        context.stroke();
+        entry.waveText.textContent = `${waveform.duration.toFixed(1)}s`;
+    }
+
+    function cancelWaveform() {
+        if (!waveformJob) return;
+        waveformJob.entry.waveText.textContent = 'הצגת גל';
+        waveformJob.worker.terminate();
+        waveformJob = null;
+    }
+
+    function queueWaveform(entry, requested = false) {
+        if (entry.item.hidden) return;
+        const cached = waveformCache.get(entry.id);
+        if (cached) {
+            drawWaveform(entry, cached);
+            return;
+        }
+        if (requested) entry.waveFailed = false;
+        if (!entry.waveFailed && (entry.visible || requested)) {
+            entry.waveRequested = requested;
+            waveformQueue.add(entry);
+        }
+    }
+
+    function runWaveforms() {
+        if (waveformJob || document.hidden || window.powerSaver?.resting || leavingPage) return;
+        while (waveformQueue.size) {
+            const entry = waveformQueue.values().next().value;
+            waveformQueue.delete(entry);
+            if (entry.item.hidden || (!entry.visible && !entry.waveRequested)) continue;
+            entry.waveRequested = false;
+            if (waveformCache.has(entry.id)) {
+                drawWaveform(entry, waveformCache.get(entry.id));
+                continue;
+            }
+            try {
+                if (!window.Worker) throw new Error('worker_unsupported');
+                const worker = new window.Worker('/js/audio-waveform.js');
+                const job = { worker, entry };
+                waveformJob = job;
+                entry.waveText.textContent = 'טוען גל...';
+                const finish = (data, error) => {
+                    if (waveformJob !== job) return;
+                    cancelWaveform();
+                    if (error || data?.error) {
+                        entry.waveFailed = true;
+                        entry.waveText.textContent = 'טעינת הגל נכשלה';
+                        console.error('Unable to load audio waveform:', error || data.error);
+                    } else {
+                        const waveform = { peaks: new Float32Array(data.peaks), duration: data.duration };
+                        waveformCache.set(entry.id, waveform);
+                        for (const panel of panels) {
+                            const same = panel.items?.get(entry.id);
+                            if (same && !same.item.hidden) drawWaveform(same, waveform);
+                        }
+                    }
+                    runWaveforms();
+                };
+                worker.onmessage = event => finish(event.data);
+                worker.onerror = event => finish(null, event.message || 'worker_error');
+                worker.postMessage({ id: entry.id });
+                return;
+            } catch (error) {
+                cancelWaveform();
+                entry.waveFailed = true;
+                entry.waveText.textContent = 'טעינת הגל נכשלה';
+                console.error('Unable to load audio waveform:', error);
+            }
+        }
+    }
+
+    function invalidateWaveforms() {
+        waveformCache.clear();
+        if (waveformJob) {
+            const entry = waveformJob.entry;
+            cancelWaveform();
+            if (entry.visible) waveformQueue.add(entry);
+        }
+        for (const panel of panels) {
+            for (const entry of panel.items?.values() || []) {
+                entry.waveFailed = false;
+                entry.waveText.textContent = 'הצגת גל';
+                entry.canvas.getContext('2d')?.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+                if (entry.visible && !entry.item.hidden) waveformQueue.add(entry);
+            }
+        }
+        runWaveforms();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && waveformJob) {
+            const entry = waveformJob.entry;
+            cancelWaveform();
+            if (entry.visible) waveformQueue.add(entry);
+        }
+        if (!document.hidden) {
+            for (const panel of panels) {
+                for (const entry of panel.items?.values() || []) {
+                    if (entry.visible && !entry.item.hidden) {
+                        entry.playhead.refresh();
+                        queueWaveform(entry);
+                    }
+                }
+            }
+            runWaveforms();
+        }
+    });
+    for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) {
+        window.addEventListener(type, runWaveforms, { passive: true });
+    }
 
     async function request(url, body) {
         const response = await fetch(url, body === undefined ? { cache: 'no-store' } : {
@@ -97,11 +254,12 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
-    function updatePreview() {
+    function updatePreview(force = false) {
         const audio = $('audioBroadcastPreview');
         const id = $('audioBroadcastFile').value;
         $('audioBroadcastPlay').disabled = !id;
-        if (id === previewId) return;
+        $('audioBroadcastEdit').disabled = !id;
+        if (id === previewId && !force) return;
         previewId = id;
         if (previewClip === audio) stopPreview();
         audio.pause();
@@ -187,11 +345,28 @@
         }
         const present = new Set(sorted.map(file => file.id));
         for (const id of panel.selected) if (!present.has(id)) panel.selected.delete(id);
-        const visible = sorted.filter(file => file.name.toLocaleLowerCase('he').includes(term));
+        const visible = sorted.filter(file => file.name.toLocaleLowerCase('he').includes(term) ||
+            (panel.editingId === file.id && !panel.editorRoot.hidden));
+        const visibleIds = new Set(visible.map(file => file.id));
         panel.count.textContent = `${visible.length} מתוך ${files.length} צלילים`;
         updateSelection(panel);
         for (const [id, entry] of panel.items) {
             if (!present.has(id)) {
+                if (panel.editorRoot.parentElement === entry.editorHost) {
+                    panel.editorHome.append(panel.editorRoot);
+                    if (!panel.editorRoot.hidden) {
+                        const uploadDetails = panel.editorRoot.closest('details.mediaUpload');
+                        if (uploadDetails) uploadDetails.open = true;
+                        panel.editorOrphaned = true;
+                    }
+                    panel.editingId = null;
+                }
+                waveformObserver?.unobserve(entry.wave);
+                waveformQueue.delete(entry);
+                if (waveformJob?.entry === entry) cancelWaveform();
+                waveformCache.delete(id);
+                entry.audio.pause();
+                entry.playhead.dispose();
                 entry.item.remove();
                 panel.items.delete(id);
             }
@@ -215,21 +390,29 @@
                 audio.src = `/manage/audio/file/${file.id}`;
                 const rename = document.createElement('button');
                 rename.type = 'button';
-                rename.textContent = 'שינוי שם';
+                rename.className = 'audioIconButton';
+                rename.textContent = 'Aa';
                 rename.addEventListener('click', () => changeLibrary(panel, rename, '/manage/audio/rename',
                     { id: file.id, name: name.value }, 'שם הצליל עודכן.'));
+                const edit = document.createElement('button');
+                edit.type = 'button';
+                edit.className = 'audioIconButton';
+                edit.textContent = '✎';
+                edit.addEventListener('click', () => openAudioEditor(panel, file.id));
                 const remove = document.createElement('button');
                 remove.type = 'button';
-                remove.textContent = 'הסרה';
-                remove.addEventListener('click', () => {
-                    if (!window.confirm('להסיר את הצליל מהספרייה? פעולות שמשתמשות בו יחזרו לצליל ברירת המחדל. הודעות שמע שנשלחו יישמרו.')) return;
+                remove.className = 'audioIconButton';
+                remove.textContent = '🗑';
+                remove.addEventListener('click', async () => {
+                    if (!await window.uiConfirm('להסיר את הצליל מהספרייה? פעולות שמשתמשות בו יחזרו לצליל ברירת המחדל. הודעות שמע שנשלחו יישמרו.', { danger: true })) return;
                     changeLibrary(panel, remove, '/manage/audio/delete', { id: file.id }, 'הצליל הוסר מהספרייה.');
                 });
                 const up = document.createElement('button');
                 const down = document.createElement('button');
-                for (const [button, label, offset] of [[up, 'למעלה', -1], [down, 'למטה', 1]]) {
+                for (const [button, icon, offset] of [[up, '↑', -1], [down, '↓', 1]]) {
                     button.type = 'button';
-                    button.textContent = label;
+                    button.className = 'audioIconButton';
+                    button.textContent = icon;
                     button.addEventListener('click', () => {
                         const expected = files.map(entry => entry.id);
                         const position = expected.indexOf(file.id);
@@ -248,29 +431,132 @@
                     item.classList.toggle('is-selected', check.checked);
                     updateSelection(panel);
                 });
-                item.append(name, audio, rename, remove, up, down, check);
-                entry = { item, name, rename, remove, up, down, check, serverName: file.name };
+                const wave = document.createElement('button');
+                wave.type = 'button';
+                wave.className = 'audioLibraryWave';
+                const canvas = document.createElement('canvas');
+                canvas.width = 320;
+                canvas.height = 50;
+                canvas.setAttribute('aria-hidden', 'true');
+                const waveText = document.createElement('span');
+                waveText.className = 'audioWaveText';
+                waveText.textContent = 'הצגת גל';
+                const marker = document.createElement('span');
+                marker.className = 'audioPlayhead';
+                marker.hidden = true;
+                marker.setAttribute('aria-hidden', 'true');
+                wave.append(canvas, waveText, marker);
+                const editorHost = document.createElement('div');
+                editorHost.className = 'audioInlineEditor';
+                const play = document.createElement('button');
+                play.type = 'button';
+                play.className = 'audioClipPlay audioIconButton';
+                const playback = document.createElement('div');
+                playback.className = 'audioLibraryPlayback';
+                playback.dir = 'ltr';
+                playback.append(play, wave);
+                item.append(name, audio, rename, remove, up, down, check, edit, playback, editorHost);
+                entry = { id: file.id, item, name, rename, remove, up, down, check, edit, audio, wave, canvas,
+                    waveText, editorHost, play, serverName: file.name, visible: false };
+                entry.playhead = window.createAudioPlayhead(marker, () => {
+                    if (!Number.isFinite(audio.duration) || audio.duration <= 0 || !Number.isFinite(audio.currentTime)) return null;
+                    return Math.max(0, Math.min(1, audio.currentTime / audio.duration));
+                }, () => !item.hidden && (!waveformObserver || entry.visible) &&
+                    Number.isFinite(audio.duration) && audio.duration > 0 && wave.getClientRects().length > 0);
+                const updatePlay = () => {
+                    const playing = !audio.paused && !audio.ended;
+                    play.textContent = playing ? '⏸' : '▶';
+                    const label = `${playing ? 'השהיית' : 'השמעת'} ${entry.serverName}`;
+                    play.setAttribute('aria-label', label);
+                    play.title = label;
+                };
+                entry.updatePlay = updatePlay;
+                const playAudio = () => audio.play().catch(error => {
+                    console.error('Unable to play audio preview:', error);
+                    panel.status.textContent = 'לא ניתן להשמיע את הצליל.';
+                    updatePlay();
+                });
+                play.addEventListener('click', () => {
+                    if (audio.paused || audio.ended) return playAudio();
+                    audio.pause();
+                });
+                for (const event of ['play', 'pause', 'ended', 'emptied']) audio.addEventListener(event, () => {
+                    updatePlay();
+                    if (!audio.paused && !audio.ended) entry.playhead.start();
+                    else entry.playhead.stop();
+                });
+                for (const event of ['seeking', 'seeked']) {
+                    audio.addEventListener(event, () => entry.playhead.refresh());
+                }
+                audio.addEventListener('durationchange', () => {
+                    if (!audio.paused && !audio.ended) entry.playhead.start();
+                    else entry.playhead.refresh();
+                });
+                audio.addEventListener('timeupdate', () => {
+                    if (audio.paused || audio.ended) entry.playhead.refresh();
+                });
+                waveformEntries.set(wave, entry);
+                wave.addEventListener('click', event => {
+                    queueWaveform(entry, true);
+                    runWaveforms();
+                    const bounds = wave.getBoundingClientRect();
+                    const fraction = event.detail === 0 ? 0 : Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+                    entry.pendingSeek = fraction;
+                    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+                        audio.currentTime = audio.duration * fraction;
+                        entry.pendingSeek = null;
+                        if (!audio.paused && !audio.ended) entry.playhead.start();
+                        else entry.playhead.refresh();
+                    }
+                    return playAudio();
+                });
+                audio.addEventListener('loadedmetadata', () => {
+                    if (entry.pendingSeek !== null && entry.pendingSeek !== undefined && Number.isFinite(audio.duration)) {
+                        audio.currentTime = audio.duration * entry.pendingSeek;
+                        entry.pendingSeek = null;
+                    }
+                    if (!audio.paused && !audio.ended) entry.playhead.start();
+                    else entry.playhead.refresh();
+                });
                 name.value = file.name;
                 panel.items.set(file.id, entry);
             }
             if (entry.name.value === entry.serverName) entry.name.value = file.name;
             entry.serverName = file.name;
             entry.name.setAttribute('aria-label', `שם הצליל ${file.name}`);
-            entry.rename.setAttribute('aria-label', `שינוי שם: ${file.name}`);
-            entry.remove.setAttribute('aria-label', `הסרה: ${file.name}`);
-            entry.up.setAttribute('aria-label', `למעלה: ${file.name}`);
-            entry.down.setAttribute('aria-label', `למטה: ${file.name}`);
+            for (const [button, label] of [
+                [entry.rename, `שינוי שם: ${file.name}`], [entry.remove, `הסרה: ${file.name}`],
+                [entry.up, `למעלה: ${file.name}`], [entry.down, `למטה: ${file.name}`],
+                [entry.edit, `עריכת שמע: ${file.name}`]
+            ]) {
+                button.setAttribute('aria-label', label);
+                button.title = label;
+            }
             entry.check.checked = panel.selected.has(file.id);
             entry.check.setAttribute('aria-label', `בחירת ${file.name}`);
+            entry.updatePlay();
+            entry.wave.setAttribute('aria-label', `השמעה ומיקום בגל: ${file.name}`);
             entry.item.classList.toggle('is-selected', entry.check.checked);
-            entry.item.hidden = !file.name.toLocaleLowerCase('he').includes(term);
+            entry.item.hidden = !visibleIds.has(file.id);
+            if (entry.item.hidden) {
+                waveformQueue.delete(entry);
+                if (waveformJob?.entry === entry) cancelWaveform();
+                entry.playhead.stop();
+            } else if (entry.visible && !entry.audio.paused && !entry.audio.ended) {
+                entry.playhead.start();
+            }
             entry.up.disabled = Boolean(term) || panel.sort.value !== 'manual' || position === 0;
             entry.down.disabled = Boolean(term) || panel.sort.value !== 'manual' || position === sorted.length - 1;
             if (panel.list.children[position] !== entry.item) {
                 panel.list.insertBefore(entry.item, panel.list.children[position] || null);
             }
+            if (!entry.observed && waveformObserver) {
+                waveformObserver.observe(entry.wave);
+                entry.observed = true;
+            } else if (entry.visible && !entry.item.hidden) queueWaveform(entry);
         }
         if (scroll.scrollTop !== scrollTop) scroll.scrollTop = scrollTop;
+        runWaveforms();
     }
 
     function updateSelection(panel) {
@@ -290,7 +576,7 @@
             panel.status.textContent = 'יש להזין שם משותף תקין.';
             return;
         }
-        if (action === 'delete' && !window.confirm(`להסיר ${selected.length} צלילים? פעולות שמשתמשות בהם יחזרו לברירת המחדל, והודעות שנשלחו יישמרו.`)) return;
+        if (action === 'delete' && !await window.uiConfirm(`להסיר ${selected.length} צלילים? פעולות שמשתמשות בהם יחזרו לברירת המחדל, והודעות שנשלחו יישמרו.`, { danger: true })) return;
         libraryMutation = true;
         panel.bulkRename.disabled = true;
         panel.bulkDelete.disabled = true;
@@ -418,6 +704,7 @@
                             preview.className = 'audioPreviewButton';
                             preview.textContent = '▶';
                             preview.setAttribute('aria-label', `השמעת צליל: ${label}`);
+                            preview.title = `השמעת צליל: ${label}`;
                             preview.addEventListener('click', () => playPreview(select.value, panel.status));
                             wrapper.append(title, select, preview);
                             panel.rows.append(wrapper);
@@ -438,15 +725,22 @@
                     else if (libraryLoadFailed) panel.status.textContent = 'ספריית הצלילים עודכנה.';
                 }
                 const picker = $('audioBroadcastFile');
+                if (Number.isInteger(data.maxDuration)) maxDuration = data.maxDuration;
                 syncOptions(picker, [['', 'בחרו קובץ שמע'], ...files.map(file => [file.id, file.name])],
                     files.some(file => file.id === currentFile) ? currentFile : '');
                 updatePreview();
                 panels.forEach(renderLibrary);
                 panels.forEach(panel => {
                     if (panel.organize) panel.organize.hidden = !data.legacyFiles;
+                    if (document.activeElement !== panel.duration) panel.duration.value = String(maxDuration);
                 });
                 if (libraryChanged || libraryLoadFailed) {
-                    panels.forEach(panel => { panel.status.textContent = 'ספריית הצלילים עודכנה.'; });
+                    panels.forEach(panel => {
+                        panel.status.textContent = panel.editorOrphaned
+                            ? 'הצליל הוסר מהספרייה. העריכה עדיין פתוחה וניתן לשמור אותה כקובץ חדש.'
+                            : 'ספריית הצלילים עודכנה.';
+                        panel.editorOrphaned = false;
+                    });
                     $('audioBroadcastStatus').textContent = currentFile && !picker.value
                         ? 'הצליל שנבחר הוסר. יש לבחור צליל אחר.' : 'ספריית הצלילים עודכנה.';
                 }
@@ -469,6 +763,7 @@
     window.refreshAudioManager = async () => {
         if (!settingsDraft && !loadingLibrary) return;
         if (loadingLibrary) await loadingLibrary;
+        invalidateWaveforms();
         return loadAudioManager();
     };
 
@@ -521,9 +816,9 @@
         } finally {
             await context.close();
         }
-        if (!decoded.duration || decoded.duration > (recording ? 11 : 10)) throw new Error('audio_duration');
+        if (!decoded.duration || decoded.duration > maxDuration + (recording ? 1 : 0)) throw new Error('audio_duration');
         const sampleRate = 16000;
-        const frames = Math.min(sampleRate * 10, Math.ceil(decoded.duration * sampleRate));
+        const frames = Math.min(sampleRate * maxDuration, Math.ceil(decoded.duration * sampleRate));
         const offline = new OfflineContext(1, frames, sampleRate);
         const source = offline.createBufferSource();
         source.buffer = decoded;
@@ -552,6 +847,7 @@
             const sample = Math.max(-1, Math.min(1, samples[i]));
             view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
         }
+        if (buffer.byteLength > 700 * 1024) return new Blob([buffer], { type: 'audio/wav' });
         const bytes = new Uint8Array(buffer);
         let binary = '';
         for (let i = 0; i < bytes.length; i += 8192) {
@@ -562,11 +858,23 @@
 
     function updateRecordingControls() {
         for (const panel of panels) {
-            panel.upload.disabled = Boolean(uploadingPanel || recorder || startingRecording);
-            panel.record.disabled = Boolean(uploadingPanel || startingRecording);
-            panel.record.textContent = recorder ? 'עצירת הקלטה ושמירה' : 'התחלת הקלטה';
+            panel.upload.disabled = Boolean(uploadingPanel || recorder || startingRecording || loadingRecording);
+            panel.record.disabled = Boolean(uploadingPanel || startingRecording || loadingRecording || (recorder && recordingPanel !== panel));
+            const recording = recorder && recordingPanel === panel;
+            const recordLabel = recording ? 'עצירת הקלטה ועריכה' : 'התחלת הקלטה';
+            panel.record.textContent = recording ? '⏹' : '⏺';
+            panel.record.setAttribute('aria-label', recordLabel);
+            panel.record.title = recordLabel;
+            panel.pause.hidden = !recorder || recordingPanel !== panel;
+            panel.pause.disabled = !recorder || recordingPanel !== panel;
+            const paused = recorder?.state === 'paused' && recordingPanel === panel;
+            const pauseLabel = paused ? 'המשך הקלטה' : 'השהיית הקלטה';
+            panel.pause.textContent = paused ? '▶' : '⏸';
+            panel.pause.setAttribute('aria-label', pauseLabel);
+            panel.pause.title = pauseLabel;
+            panel.durationSave.disabled = Boolean(recorder || startingRecording || uploadingPanel || loadingRecording);
         }
-        $('audioBroadcastSend').disabled = Boolean(uploadingPanel || recorder || startingRecording || broadcastSending);
+        $('audioBroadcastSend').disabled = Boolean(uploadingPanel || recorder || startingRecording || loadingRecording || broadcastSending);
     }
 
     async function upload(panel, blobs, recording = false) {
@@ -584,7 +892,14 @@
                     let result;
                     try {
                         const wav = await toWav(blob, recording);
-                        result = await request('/manage/audio/upload', { name: name.slice(0, 80), wav });
+                        if (wav instanceof Blob) {
+                            const response = await fetch('/manage/audio/upload', {
+                                method: 'POST', headers: { 'Content-Type': 'application/octet-stream',
+                                    'X-Audio-Name': encodeURIComponent(name.slice(0, 80)) }, body: wav
+                            });
+                            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                            result = await response.json();
+                        } else result = await request('/manage/audio/upload', { name: name.slice(0, 80), wav });
                     } catch (error) {
                         if (error.message !== 'audio_decode') throw error;
                         const response = await fetch('/manage/audio/upload', {
@@ -613,7 +928,7 @@
                 panel.status.textContent = `נשמרו ${saved.length} קבצים; רענון הספרייה נכשל.${failed.length ? ` לא אושרה שמירת ${failed.length}: ${failed.map(file => file.name).join(', ')}.` : ''}`;
             } else if (failed.length) {
                 panel.status.textContent = blobs.length === 1
-                    ? (failed[0].duration ? 'יש לבחור קובץ באורך של עד 10 שניות.' :
+                    ? (failed[0].duration ? `יש לבחור קובץ באורך של עד ${maxDuration} שניות.` :
                         failed[0].decoder ? 'מפענח השמע אינו מותקן בשרת.' :
                         failed[0].busy ? 'שרת השמע עסוק. נסו שוב בעוד רגע.' :
                         failed[0].format ? 'פורמט השמע אינו נתמך או שהקובץ פגום.' : 'לא ניתן לשמור את השמע. בדקו את הקובץ או הרשאות ההקלטה.')
@@ -638,25 +953,176 @@
         }
     }
 
+    async function openAudioEditor(panel, id) {
+        if (recorder || startingRecording || loadingRecording || uploadingPanel || panel.editor.isBusy()) {
+            panel.status.textContent = 'יש להמתין לסיום הפעולה הנוכחית.';
+            return;
+        }
+        if (panel.editor.hasDraft() && !await window.uiConfirm('לסגור את העריכה הקיימת בלי לשמור?', { danger: true })) return;
+        if (recorder || startingRecording || loadingRecording || uploadingPanel || panel.editor.isBusy() || leavingPage) return;
+        const file = files.find(item => item.id === id);
+        if (!file) {
+            panel.status.textContent = 'הצליל אינו נמצא בספרייה.';
+            return;
+        }
+        loadingRecording = true;
+        updateRecordingControls();
+        const previousParent = panel.editorRoot.parentElement;
+        const wasHidden = panel.editorRoot.hidden;
+        try {
+            const response = await fetch(`/manage/audio/file/${id}`, { cache: 'no-store' });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const revision = response.headers.get('X-Audio-Revision');
+            if (!revision) throw new Error('missing_audio_revision');
+            const blob = await response.blob();
+            if (!files.some(item => item.id === id)) throw new Error('audio_not_found');
+            const entry = panel.items?.get(id);
+            if (panel.list && !entry) throw new Error('audio_not_found');
+            if (entry) entry.editorHost.append(panel.editorRoot);
+            const uploadDetails = panel.editorRoot.closest('details.mediaUpload');
+            if (uploadDetails) uploadDetails.open = true;
+            await panel.editor.load(blob, { id, name: file.name, preset: Boolean(file.preset), revision });
+            if (entry && !files.some(item => item.id === id)) {
+                panel.editorHome.append(panel.editorRoot);
+                panel.editingId = null;
+                const homeDetails = panel.editorRoot.closest('details.mediaUpload');
+                if (homeDetails) homeDetails.open = true;
+                panel.status.textContent = 'הצליל הוסר מהספרייה. ניתן לשמור את העריכה כקובץ חדש.';
+                return;
+            }
+            panel.editingId = entry ? id : null;
+            if (entry) renderLibrary(panel);
+            panel.name.value = file.name;
+            panel.editorRoot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            panel.status.textContent = '';
+        } catch (error) {
+            if (previousParent && panel.editorRoot.parentElement !== previousParent) previousParent.append(panel.editorRoot);
+            panel.editorRoot.hidden = wasHidden;
+            console.error('Unable to load audio for editing:', error);
+            panel.status.textContent = 'לא ניתן לפתוח את הצליל לעריכה.';
+        } finally {
+            loadingRecording = false;
+            updateRecordingControls();
+        }
+    }
+
+    async function saveEditedAudio(panel, blob, metadata, asNew, promptName) {
+        if (recorder || startingRecording || uploadingPanel || loadingRecording) throw new Error('audio_busy');
+        if (!asNew && !await window.uiConfirm('שמירת העריכה תחליף את הצליל בכל מקום, כולל הודעות שנשלחו בעבר. להמשיך?', { danger: true })) return null;
+        let name = panel.name.value.trim() || metadata.name || 'הקלטה';
+        if (promptName) {
+            const entered = await window.uiPrompt('שם קובץ השמע החדש', name);
+            if (entered === null) return null;
+            name = entered.trim();
+            if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error('audio_name');
+        }
+        if (recorder || startingRecording || uploadingPanel || loadingRecording || leavingPage) throw new Error('audio_busy');
+        const headers = { 'Content-Type': 'application/octet-stream' };
+        if (asNew) headers['X-Audio-Name'] = encodeURIComponent(name.slice(0, 80));
+        else {
+            headers['X-Audio-Id'] = metadata.id;
+            headers['X-Audio-Revision'] = metadata.revision;
+        }
+        uploadingPanel = panel;
+        updateRecordingControls();
+        try {
+            const response = await fetch(asNew ? '/manage/audio/upload' : '/manage/audio/replace', {
+                method: 'POST', headers, body: blob
+            });
+            if (!response.ok) {
+                const error = new Error(`HTTP ${response.status}`);
+                error.status = response.status;
+                throw error;
+            }
+            const result = await response.json();
+            const revision = response.headers.get('X-Audio-Revision');
+            if (!result.file?.id || !revision) throw new Error('invalid_upload_response');
+            panel.name.value = result.file.name;
+            invalidateWaveforms();
+            if (loadingLibrary) await loadingLibrary;
+            const loaded = await loadAudioManager();
+            if (panel.list) {
+                const entry = panel.items?.get(result.file.id);
+                (entry?.editorHost || panel.editorHome).append(panel.editorRoot);
+                panel.editingId = entry ? result.file.id : null;
+                if (!entry) {
+                    const uploadDetails = panel.editorRoot.closest('details.mediaUpload');
+                    if (uploadDetails) uploadDetails.open = true;
+                }
+                renderLibrary(panel);
+            }
+            if (loaded && panel.root.dataset.audioSendRecorder !== undefined) {
+                $('audioBroadcastFile').value = result.file.id;
+                updatePreview(true);
+            } else if (loaded && $('audioBroadcastFile').value === result.file.id) {
+                updatePreview(true);
+            }
+            for (const other of panels) {
+                const entry = other.items?.get(result.file.id);
+                if (entry?.audio) { entry.audio.pause(); entry.audio.load(); }
+            }
+            panel.status.textContent = !loaded ? 'השמע נשמר, אך רענון הספרייה נכשל.' :
+                panel.root.dataset.audioSendRecorder !== undefined ? 'קובץ השמע נשמר ונבחר לשליחה.' : 'קובץ השמע נשמר.';
+            return { id: result.file.id, name: result.file.name, preset: false, revision };
+        } finally {
+            uploadingPanel = null;
+            updateRecordingControls();
+        }
+    }
+
     function releaseRecording() {
         clearTimeout(recordTimer);
         if (recordingStream) recordingStream.getTracks().forEach(track => track.stop());
         recordingStream = null;
         recorder = null;
+        recordingPanel = null;
         updateRecordingControls();
     }
 
+    function stopRecorder(panel) {
+        try { recorder.stop(); }
+        catch (error) {
+            console.error('Unable to stop recording:', error);
+            panel.status.textContent = 'לא ניתן לעצור את ההקלטה.';
+            panel.editor.stopMonitor().catch(cleanupError => console.error('Unable to release audio meter:', cleanupError));
+            releaseRecording();
+        }
+    }
+
     for (const panel of panels) {
+        panel.editor = window.createAudioEditor(panel.editorRoot, {
+            save: (blob, metadata, asNew, promptName) => saveEditedAudio(panel, blob, metadata, asNew, promptName),
+            getMaxDuration: () => maxDuration,
+            onClose: () => {
+                panel.editingId = null;
+                renderLibrary(panel);
+            }
+        });
+        panel.durationSave.addEventListener('click', async () => {
+            if (!panel.duration.reportValidity()) return;
+            panel.durationSave.disabled = true;
+            try {
+                const result = await request('/manage/audio/duration', { maxDuration: Number(panel.duration.value) });
+                maxDuration = result.maxDuration;
+                panels.forEach(entry => { entry.duration.value = String(maxDuration); });
+                panel.status.textContent = 'המשך המרבי נשמר.';
+            } catch (error) {
+                console.error('Unable to save audio duration:', error);
+                panel.status.textContent = 'שמירת המשך המרבי נכשלה.';
+            } finally { updateRecordingControls(); }
+        });
         if (panel.sort) panel.sort.addEventListener('change', () => renderLibrary(panel));
         if (panel.search) {
             panel.search.addEventListener('input', () => renderLibrary(panel));
             panel.refresh.addEventListener('click', async () => {
                 if (loadingLibrary) await loadingLibrary;
+                invalidateWaveforms();
                 await loadAudioManager();
             });
             panel.selectAll.addEventListener('click', () => {
                 const term = panel.search.value.trim().toLocaleLowerCase('he');
-                files.filter(file => file.name.toLocaleLowerCase('he').includes(term)).forEach(file => panel.selected.add(file.id));
+                files.filter(file => file.name.toLocaleLowerCase('he').includes(term) ||
+                    (panel.editingId === file.id && !panel.editorRoot.hidden)).forEach(file => panel.selected.add(file.id));
                 renderLibrary(panel);
             });
             panel.clearSelection.addEventListener('click', () => { panel.selected.clear(); renderLibrary(panel); });
@@ -670,12 +1136,36 @@
         });
         if (panel.organize) panel.organize.addEventListener('click', () =>
             changeLibrary(panel, panel.organize, '/manage/audio/organize', {}, 'שמות הקבצים הקיימים סודרו.'));
+        panel.pause.addEventListener('click', () => {
+            if (!recorder || recordingPanel !== panel) return;
+            try {
+                if (recorder.state === 'recording') {
+                    recorder.pause();
+                    recordingElapsed += Date.now() - recordingStartedAt;
+                    clearTimeout(recordTimer);
+                    panel.status.textContent = 'ההקלטה מושהית.';
+                } else if (recorder.state === 'paused') {
+                    recorder.resume();
+                    recordingStartedAt = Date.now();
+                    recordTimer = setTimeout(() => {
+                        if (recorder && recordingPanel === panel && recorder.state === 'recording') stopRecorder(panel);
+                    }, Math.max(0, maxDuration * 1000 - recordingElapsed));
+                    panel.status.textContent = 'מקליט...';
+                }
+            } catch (error) {
+                console.error('Unable to pause or resume recording:', error);
+                panel.status.textContent = 'לא ניתן להשהות או להמשיך את ההקלטה.';
+            }
+            updateRecordingControls();
+        });
         panel.record.addEventListener('click', async () => {
-            if (recorder && recorder.state === 'recording') {
-                recorder.stop();
+            if (recorder && recordingPanel === panel && ['recording', 'paused'].includes(recorder.state)) {
+                stopRecorder(panel);
                 return;
             }
-            if (startingRecording || uploadingPanel || recorder) return;
+            if (startingRecording || uploadingPanel || recorder || loadingRecording || panel.editor.isBusy()) return;
+            if (panel.editor.hasDraft() && !await window.uiConfirm('להחליף את העריכה הקיימת בהקלטה חדשה?', { danger: true })) return;
+            if (startingRecording || uploadingPanel || recorder || loadingRecording || leavingPage) return;
             startingRecording = true;
             updateRecordingControls();
             try {
@@ -688,27 +1178,59 @@
                 const chunks = [];
                 const activeRecorder = new MediaRecorder(recordingStream);
                 recorder = activeRecorder;
+                recordingPanel = panel;
                 let failed = false;
                 activeRecorder.addEventListener('dataavailable', event => { if (event.data.size) chunks.push(event.data); });
                 activeRecorder.addEventListener('error', event => {
                     failed = true;
                     console.error('Recording failed:', event.error);
                     panel.status.textContent = 'ההקלטה נכשלה.';
-                    if (recorder === activeRecorder) releaseRecording();
+                    if (recorder === activeRecorder) {
+                        panel.editor.stopMonitor().catch(error => console.error('Unable to release audio meter:', error));
+                        releaseRecording();
+                    }
                 });
-                activeRecorder.addEventListener('stop', () => {
+                activeRecorder.addEventListener('stop', async () => {
                     if (recorder !== activeRecorder) return;
                     const blob = new Blob(chunks, { type: activeRecorder.mimeType });
+                    loadingRecording = true;
                     releaseRecording();
-                    if (!failed && !leavingPage) upload(panel, [blob], true);
+                    try {
+                        await panel.editor.stopMonitor();
+                        if (!failed && !leavingPage) {
+                            await panel.editor.load(blob, { name: panel.name.value.trim() || 'הקלטה', recording: true });
+                            panel.status.textContent = 'ההקלטה מוכנה לעריכה.';
+                        }
+                    } catch (error) {
+                        console.error('Unable to prepare recorded audio:', error);
+                        panel.status.textContent = 'לא ניתן לפתוח את ההקלטה לעריכה.';
+                    } finally {
+                        loadingRecording = false;
+                        updateRecordingControls();
+                    }
                 }, { once: true });
+                recordingElapsed = 0;
+                recordingStartedAt = Date.now();
+                panel.editorHome.append(panel.editorRoot);
+                panel.editingId = null;
+                renderLibrary(panel);
+                await panel.editor.monitor(recordingStream, () =>
+                    recordingElapsed + (activeRecorder.state === 'recording' ? Date.now() - recordingStartedAt : 0));
+                if (leavingPage) {
+                    await panel.editor.stopMonitor();
+                    releaseRecording();
+                    return;
+                }
                 activeRecorder.start();
+                recordingStartedAt = Date.now();
                 panel.status.textContent = 'מקליט...';
-                recordTimer = setTimeout(() => { if (recorder === activeRecorder && recorder.state === 'recording') recorder.stop(); }, 10000);
+                recordTimer = setTimeout(() => { if (recorder === activeRecorder && recorder.state === 'recording') stopRecorder(panel); }, maxDuration * 1000);
             } catch (error) {
                 console.error('Unable to record audio:', error);
                 panel.status.textContent = 'לא ניתן להקליט. יש לאפשר מיקרופון ולהשתמש בחיבור מאובטח.';
-                releaseRecording();
+                try { await panel.editor.stopMonitor(); }
+                catch (cleanupError) { console.error('Unable to release audio meter:', cleanupError); }
+                finally { releaseRecording(); }
             } finally {
                 startingRecording = false;
                 updateRecordingControls();
@@ -717,11 +1239,14 @@
     }
     window.addEventListener('pagehide', () => {
         leavingPage = true;
+        if (waveformJob?.entry.visible) waveformQueue.add(waveformJob.entry);
+        cancelWaveform();
         stopPreview();
-        if (recorder && recorder.state === 'recording') recorder.stop();
+        panels.forEach(panel => panel.editor.dispose().catch(error => console.error('Unable to release audio editor:', error)));
+        if (recorder && ['recording', 'paused'].includes(recorder.state)) stopRecorder(recordingPanel);
         else releaseRecording();
     });
-    window.addEventListener('pageshow', () => { leavingPage = false; });
+    window.addEventListener('pageshow', () => { leavingPage = false; runWaveforms(); });
 
     async function getRecipients(mode) {
         const data = await request(mode === 'saved' ? '/manage/status/audio/users' : '/manage/status/audio/recipients');
@@ -769,7 +1294,11 @@
     $('audioRecipientsRefresh').addEventListener('click', loadRecipients);
     $('audioRecipientsAll').addEventListener('click', () => boxes().forEach(box => { box.checked = true; }));
     $('audioRecipientsNone').addEventListener('click', () => boxes().forEach(box => { box.checked = false; }));
-    $('audioBroadcastFile').addEventListener('change', updatePreview);
+    $('audioBroadcastFile').addEventListener('change', () => updatePreview());
+    $('audioBroadcastEdit').addEventListener('click', () => {
+        const panel = panels.find(item => item.root.dataset.audioSendRecorder !== undefined);
+        if (panel && $('audioBroadcastFile').value) openAudioEditor(panel, $('audioBroadcastFile').value);
+    });
     $('audioBroadcastPlay').addEventListener('click', () =>
         playPreview(`file:${$('audioBroadcastFile').value}`, $('audioBroadcastStatus'), $('audioBroadcastPreview')));
 

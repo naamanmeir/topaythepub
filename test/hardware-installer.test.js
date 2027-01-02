@@ -121,7 +121,7 @@ test('browser installer verifies images and chip before writing only specified r
     const context = {
         ESPLoader, Transport, crypto: webcrypto, Uint8Array, Object, TextEncoder,
         document: { getElementById: id => elements[id] },
-        window: { isSecureContext: true, confirm: () => true,
+        window: { isSecureContext: true, uiConfirm: () => true,
             location: { protocol: 'https:', hostname: 'pub.example', port: '8443' },
             async loadHardwareDevices(silent, afterCurrent) {
                 assert.equal(silent, false);

@@ -150,12 +150,12 @@
         });
         element.addEventListener('reset', () => { if (element.elements.id) element.elements.id.value = ''; });
     }
-    form('supplyCounting').addEventListener('change', event => {
+    form('supplyCounting').addEventListener('change', async event => {
         if (busy) {
             event.target.checked = data.counting;
             return;
         }
-        if (event.target.checked && !window.confirm('להפעיל ספירה? מוצרים ללא קישור אינם מפחיתים מלאי.')) {
+        if (event.target.checked && !await window.uiConfirm('להפעיל ספירה? מוצרים ללא קישור אינם מפחיתים מלאי.')) {
             event.target.checked = data.counting;
             return;
         }

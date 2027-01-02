@@ -16,6 +16,7 @@ const userIndic = document.getElementById("userIndic");
 
 let userWindow;
 let deleteOrderWindow;
+let deletingKioskOrder = false;
 let orderConfirmWindow;
 let orderBusy = false;
 let userPageButton = document.getElementById("userPageButton");
@@ -23,22 +24,22 @@ let userPageButton = document.getElementById("userPageButton");
 //-----------------FUNCTIONAL GLOBALS-----------------//
 let orderData = {};
 let autoLogoutTimer;
+window.productCard.bind(document.getElementById('productsDiv'), id => addItem(id));
 
 //------------------------ ELEMENTS ------------------------//
 
-searchBox1.placeholder = (messageClient.inputPlaceholder);
+// The field has no placeholder text or prompt; a blank one still tells CSS whether it holds text.
+searchBox1.placeholder = ' ';
 searchBox1.setAttribute('aria-label', messageClient.inputPlaceholder);
 
 function updateSearchPlaceholder() {
-    searchBox1.placeholder = document.activeElement === searchBox1
-        ? messageClient.inputPlaceholderFocus : messageClient.inputPlaceholder;
     searchBox1.setAttribute('aria-label', messageClient.inputPlaceholder);
 }
 
 function keyboardFocusMain(){
     if(document.getElementById("postInput") == null){
         window.onkeydown = function (event) {
-            if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1 ||
+            if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1 || searchBox1.readOnly ||
                 event.target.closest('input, textarea, select, button, [contenteditable="true"]')) {
                 return;
             }
@@ -54,9 +55,6 @@ searchBox1.addEventListener('focus', function () {
     clearFieldHint();
     monitorSwitch(1);
     bumpIndicHint(1.15);
-    searchBox1.placeholder = (messageClient.inputPlaceholderFocus);
-    if (searchBox1.value.length > 0) { searchBox1.placeholder = (""); };
-    if (searchBox1.value.length < 1) { searchBox1.placeholder = (messageClient.inputPlaceholderFocus); };
     let input = searchBox1.value;
     input = inputSanitize(input);
     searchBox1.value = input;
@@ -70,8 +68,7 @@ searchBox1.addEventListener('blur', function () {
     // console.log("blur");
     monitorSwitch(0);
     // setTimeout(()=>{
-        // monitorSwitch(0)},250);
-    searchBox1.placeholder = (messageClient.inputPlaceholder);
+    //     monitorSwitch(0)},250);
     let input = searchBox1.value;
     input = inputSanitize(input);
     searchBox1.value = input;
@@ -88,12 +85,12 @@ searchBox1.addEventListener('input', function () {
     input = inputSanitize(input);
     searchBox1.value = input;
     if (input == '' || input == null) {
-        searchBox1.placeholder = (messageClient.inputPlaceholderFocus);
         clearAutoComplete(autoCompleteDiv);
         userIndicState(0, null);
         return;
     };
-    if (searchBox1.value == '') { userIndicMessage('') };
+    // Typing takes the invitation down.
+    if (userIndic.firstElementChild?.classList.contains('point')) userIndicMessage(messageClient.notUsed);
     sendNameSearchQuery(input);
 });
 const searchClear = document.getElementById('searchClear');
@@ -105,6 +102,7 @@ function updateClearLabel() {
         ? { clear: ['נקה', 'ניקוי השם'], disconnect: ['נתק', 'ניתוק המשתמש'], exit: ['צא', 'יציאה וביטול ההזמנה'] }
         : { clear: ['Clear', 'Clear name'], disconnect: ['Log out', 'Log out'], exit: ['Exit', 'Exit and discard the order'] })[state];
     searchClear.textContent = text;
+    searchClear.dataset.state = state;
     searchClear.setAttribute('aria-label', label);
 }
 if (searchClear) {
@@ -113,9 +111,28 @@ if (searchClear) {
     searchClear.addEventListener('pointerdown', event => event.preventDefault());
     searchClear.addEventListener('click', clearName);
 }
+const searchBackspace = document.getElementById('searchBackspace');
+if (searchBackspace) {
+    searchBackspace.setAttribute('aria-label', document.documentElement.lang !== 'en' ? 'מחיקת תו' : 'Delete letter');
+    searchBackspace.addEventListener('pointerdown', event => event.preventDefault());
+    searchBackspace.addEventListener('click', backspaceName);
+}
+// Deletes the selection, or the letter before the caret, as the keyboard's key would.
+function backspaceName() {
+    searchBox1.focus();
+    let { selectionStart: start, selectionEnd: end } = searchBox1;
+    if (start === end) start -= Array.from(searchBox1.value.slice(0, end)).pop()?.length ?? 0;
+    if (start === end) return;
+    searchBox1.setRangeText('', start, end, 'end');
+    searchBox1.dispatchEvent(new Event('input'));
+};
 function clearName() {
+    endNameSession();
+    searchBox1.focus();
+};
+// Removing a logged-in customer's name also ends their session and order.
+function endNameSession() {
     clearFieldHint();
-    // Removing a logged-in customer's name also ends their session and order.
     if (currentUserLogged) {
         userLogout();
     } else {
@@ -123,7 +140,6 @@ function clearName() {
         clearAutoComplete(autoCompleteDiv);
         userIndicMessage(messageClient.notUsed);
     }
-    searchBox1.focus();
 };
 buttonOrder.addEventListener('click', function () {
     buttonOrderClick();
@@ -135,6 +151,25 @@ buttonCancel.addEventListener('click', function () {
 divFullPage.addEventListener('click',function (){
     resetAutoLogout();
 });
+// An open keyboard would cover the header animations.
+divFullPage.addEventListener('pointerdown', function (event) {
+    if (event.target.closest('#divHeader')) searchBox1.blur();
+});
+// A tap on the empty space between the header and the name field, including the scrolling messages,
+// opens the keyboard. The header is left to its animations. Once logged in it is left alone, so the
+// keyboard does not cover the products.
+divFullPage.addEventListener('click', function (event) {
+    const target = event.target;
+    if (currentUserLogged || orderBusy || contentDiv.classList.contains('hidden') ||
+        window.latestUiConfig?.usageCoach?.tapAbove === false ||
+        target.closest('a, button, input, textarea, select, label, [role="button"], [onclick]') ||
+        !(target === divFullPage || target.closest('#display, #divTopMenu, #divContent')) ||
+        event.clientY < document.getElementById('divHeader').getBoundingClientRect().bottom ||
+        event.clientY >= searchBox1.getBoundingClientRect().top) return;
+    // Focusing a field that already has focus does not bring a closed keyboard back.
+    searchBox1.blur();
+    searchBox1.focus();
+});
 
 //-------------------------AT LOAD CONTENT WINDOW-------------------------//
 function loadUtiliti() {    
@@ -145,8 +180,6 @@ function loadUtiliti() {
     buttonsMain.className = ("buttons");
     buttonOrder.className = ("placeOrder");
     buttonCancel.className = ("cancel");
-    // The tip starts hidden without a fade, and shows once the name field is used.
-    userIndic.style.opacity = '0';
 };
 loadUtiliti();
 
@@ -164,12 +197,20 @@ function parseNameSearchResponse(data) {
     if (data.errorClient) {
         // The only client error from a name search is "not found".
         userIndicMessage(messageClient.notUsed);
-        showNameHint(messageClient.notExist || data.errorClient);
+        showNameHint(tipText('notFoundText', messageClient.notExist || data.errorClient));
+        window.nameInvite?.react?.('oops');
         clearAutoComplete(autoCompleteDiv);
         return;
     }
 };
 function showNameHint(message) {
+    const old = document.getElementById('nameHint');
+    // The same answer to the next letter stays put instead of blinking.
+    if (old && old.textContent === message) {
+        window.nameInvite?.stay?.(old);
+        return;
+    }
+    old?.remove();
     const hint = document.createElement('p');
     hint.id = 'nameHint';
     hint.setAttribute('role', 'status');
@@ -186,31 +227,57 @@ function autoComplete(names) {
     if (names.length == 0) { userIndicState(1); return; };
     // The list animates only when it opens, not on every typed letter.
     autoCompleteDiv.className = wasOpen ? "autoCompleteSuggestions" : "autoCompleteSuggestions fresh";
-    for (i = 0; i < names.length && i < maxAutoCompleteResults; i++) {
+    const typed = searchBox1.value;
+    for (let i = 0; i < names.length && i < maxAutoCompleteResults + 3; i++) {
+        const { id, nick, near } = names[i];
+        if (near && !names[i - 1]?.near) {
+            const label = document.createElement("p");
+            label.className = "autocompleteNear";
+            label.textContent = window.latestUiConfig?.usageCoach?.nearText ||
+                (document.documentElement.lang !== 'en' ? 'אולי התכוונתם?' : 'Did you mean?');
+            autoCompleteDiv.appendChild(label);
+        }
         const row = document.createElement("button");
         row.type = "button";
-        row.className = "autocomplete-items";
+        row.className = near ? "autocomplete-items near" : "autocomplete-items";
         if (i % 2 === 0) { row.classList.add("autocomplete-itemsEven"); }
-        row.innerText = names[i].nick;
-        row.setAttribute('id', names[i].id);
+        row.dataset.initial = Array.from(nick)[0] || '';
+        row.append(markTyped(nick, near ? '' : typed));
+        row.setAttribute('id', id);
         autoCompleteDiv.appendChild(row);
         row.onclick = function () {
-            userIndicState(3, row.getAttribute('id'));
-            searchBox1.value = row.innerText;
+            userIndicState(3, id);
+            searchBox1.value = nick;
             clearAutoComplete(autoCompleteDiv);
         };
     };
-    if (names[0].nick == searchBox1.value || names[0].name == searchBox1.value) {
-        searchBox1.value = names[0].nick;
-        userIndicState(3, names[0].id);
+    // A whole name logs in by itself, unless it is also the beginning of someone else's.
+    const [first, ...others] = names;
+    if (typed && !first.near && (first.nick == typed || first.name == typed) &&
+        !others.some(other => !other.near && other.nick.startsWith(typed))) {
+        searchBox1.value = first.nick;
+        userIndicState(3, first.id);
         clearAutoComplete(autoCompleteDiv);
         searchBox1.blur();
-    };
-    if (names.length > 0 && names[0].nick != searchBox1.value || names[0].name != searchBox1.value){
-        userIndicState(2, names[0].id);
+    } else {
+        userIndicState(2, first.id);
     }
     if (searchBox1.value.length == 0) { userIndicState(0); };
     if (searchBox1.value == "") { clearAutoComplete(autoCompleteDiv); }
+};
+// The nick as one piece of text, with the typed letters marked.
+function markTyped(nick, typed) {
+    const plain = text => text.toLowerCase().replace(/[ךםןףץ]/g, letter => 'כמנפצ'['ךםןףץ'.indexOf(letter)]);
+    const text = document.createElement('span');
+    const at = typed ? plain(nick).indexOf(plain(typed)) : -1;
+    if (at < 0) {
+        text.textContent = nick;
+        return text;
+    }
+    const mark = document.createElement('mark');
+    mark.textContent = nick.slice(at, at + typed.length);
+    text.append(nick.slice(0, at), mark, nick.slice(at + typed.length));
+    return text;
 };
 function clearAutoComplete(autoCompleteDiv) {
     autoCompleteDiv.className = "autoCompleteNone";
@@ -241,14 +308,23 @@ function userIndicState(state, id) {
             break;
     };
 };
+// A signed-in customer's name only shows: the field takes no taps or typing until they leave.
+function lockNameField(locked) {
+    searchBox1.readOnly = locked;
+    searchBox1.tabIndex = locked ? -1 : 0;
+    if (locked) searchBox1.blur();
+};
 function userLogin(id) {
     currentUserLogged = null;
+    lockNameField(false);
     id = JSON.stringify({ "id": id });
     postRequest('./client/userLogin/', window.parent.userLogged, id);
 };
 function userLogged(data) {
     if (data == null || data == '') {  return; }
     currentUserLogged = data;
+    window.badgePick?.loadScores(data.id);
+    lockNameField(true);
     updateClearLabel();
     // console.log(`CURRENT USER LOGGED: 
     // ${currentUserLogged.nick} , 
@@ -257,6 +333,9 @@ function userLogged(data) {
     // ${currentUserLogged.id}`);
     displayUserPageButton();
     userIndicLogged();    
+    // The guide moves under the name field in the same frame, so the field never shifts.
+    window.usageCoach?.sync?.();
+    window.nameInvite?.react?.('welcome');
     resetAutoLogout();
 };
 
@@ -265,12 +344,14 @@ function userLogout(){
         let id = JSON.stringify({"id": currentUserLogged.id});
         postRequest('./client/userLogout/', window.parent.userLoggedOut, id);        
         currentUserLogged = null;
+        lockNameField(false);
         hideUserPageButton();
         searchBox1.value = '';
         userIndicMessage(messageClient.notUsed);
         clearCounts();
         orderClear();
         closeWindows();
+        window.usageCoach?.sync?.();
     };    
 };
 function userLoggedOut(data){
@@ -283,37 +364,72 @@ function userIndicLogged() {
     setTimeout(()=>{
         monitorSwitch(0)},2500);
 };
+// While the name field is empty and nobody is logged in, a still sign invites people to write their name.
 function userIndicMessage(message) {
-    showIndicHint(message, message === messageClient.notUsed ? 'point' :
-        message === messageClient.enterName ? 'choose' : '');
+    if (message === messageClient.notUsed) {
+        if (!currentUserLogged && !searchBox1.value) {
+            showIndicHint(tipText('inviteText', document.documentElement.lang !== 'en'
+                ? 'כתבו כאן את השם שלכם' : 'Write your name here'), 'point');
+            monitorSwitch(1);
+            return;
+        }
+        dismissHint(document.getElementById('nameHint'));
+        [...userIndic.children].forEach(dismissHint);
+        return;
+    }
+    showIndicHint(message, message === messageClient.enterName ? 'choose' : '');
 };
 function stripEmoji(text) {
     return String(text ?? '').replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200D\uFE0F]/gu, '').trim();
 };
+// A message as written on the design page, or the built-in one.
+function tipText(key, fallback) {
+    return window.latestUiConfig?.nameInvite?.[key]?.trim() || fallback;
+};
+// Fades a message away where that is set up, and otherwise removes it at once.
+function dismissHint(element) {
+    if (!element) return;
+    if (window.nameInvite?.leave) window.nameInvite.leave(element);
+    else element.remove();
+};
 // The hint pill above the name field; its icons are drawn in CSS, replacing the text's emojis.
 function showIndicHint(message, state) {
-    document.getElementById('nameHint')?.remove();
-    const text = stripEmoji(message)
-        || (state === 'point' ? String(messageClient.inputPlaceholderFocus ?? '').trim() : '');
+    dismissHint(document.getElementById('nameHint'));
+    const custom = state === 'choose' && tipText('chooseText', '');
+    const text = stripEmoji(custom || message);
     const className = `indicHint ${state}`;
     const shown = userIndic.firstElementChild;
     // Rebuilding an identical hint on every keystroke would restart its animation.
-    if (shown?.className === className && shown.innerText === text) return;
+    if (shown?.className === className && !shown.leaving && shown.innerText === text) return;
     let par = document.createElement("p");
     par.className = className;
     par.innerText = text;
-    userIndic.innerHTML = "";
-    userIndic.append(par);
+    if (window.nameInvite?.leave) {
+        // The old message fades behind the new one, which stays first.
+        [...userIndic.children].forEach(dismissHint);
+        userIndic.prepend(par);
+    } else {
+        userIndic.innerHTML = "";
+        userIndic.append(par);
+    }
+    // Every tip comes in from the right.
+    if (document.body.dataset.shopMotion !== 'off' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        par.animate?.([{ translate: '60% 0', opacity: 0 }, { translate: '0 0', opacity: 1 }],
+            { duration: 450, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    }
 };
 // Order errors point at what is missing instead of covering the page: the name field or the products.
 let fieldHintTimer;
 function showFieldHint(message, field) {
     clearFieldHint();
+    message = tipText(field === 'name' ? 'needNameText' : 'needItemsText', message);
+    window.nameInvite?.react?.('oops');
     void contentDiv.offsetWidth; // restart the animations on a repeated press
     if (field === 'name') {
         showIndicHint(message, 'error');
         monitorSwitch(1);
     } else {
+        document.getElementById('itemsHint')?.remove();
         const hint = document.createElement('p');
         hint.id = 'itemsHint';
         hint.className = 'indicHint error';
@@ -329,7 +445,7 @@ function showFieldHint(message, field) {
 };
 function clearFieldHint() {
     clearTimeout(fieldHintTimer);
-    document.getElementById('itemsHint')?.remove();
+    dismissHint(document.getElementById('itemsHint'));
     contentDiv.classList.remove('needName', 'needItems');
     if (userIndic.firstElementChild?.className === 'indicHint error') userIndicMessage(messageClient.notUsed);
 };
@@ -347,14 +463,17 @@ function addItem(item) {
     if (document.getElementById('itemsHint')) clearFieldHint();
     orderData[item] = (orderData[item] || 0) + 1;
     if (typeof updateClearLabel === 'function') updateClearLabel();
-    const count = document.getElementById(`itemCount${item}`)
-    if (count.innerText < (parseInt(1) )) {
-        count.innerText = 1;
-    } else {
-        let current = count.innerText;
-        if (current < 99) count.innerText = (parseInt(current) + 1);
-    };
+    window.productCard.quantity(document.getElementById(`item${item}`), orderData[item]);
     return;
+};
+// Takes one back from the order.
+function removeItem(item) {
+    if (orderBusy || !orderData[item]) return;
+    window.pubSound?.play('interaction');
+    orderData[item] -= 1;
+    if (!orderData[item]) delete orderData[item];
+    if (typeof updateClearLabel === 'function') updateClearLabel();
+    window.productCard.quantity(document.getElementById(`item${item}`), orderData[item] || 0);
 };
 function orderManage(data) {
     if (data === "abort") {  return; }
@@ -468,7 +587,7 @@ function clearCounts() {
     let counts = document.getElementsByClassName("itemCount");
     counts = Array.from(counts);
     counts.forEach(count => {
-        count.innerText = "";
+        window.productCard.quantity(count.closest('.item'), 0);
     });
     return;
 };
@@ -476,6 +595,7 @@ function orderComplete(content) {
     window.pubSound?.play('order');
     openMessageWindow(content, '', { card: true, duration: 6000 });
     userLogout();
+    window.usageCoach?.react?.('sent');
     return;
 };
 
@@ -534,6 +654,13 @@ function requestUserPage(id) {
     postRequest('./client/getUserPage/', window.parent.openUserPage, id);
     return;
 };
+let windowBackHandler;
+// Only the newest window answers the browser's back button.
+function onWindowBack(handler) {
+    window.removeEventListener('popstate', windowBackHandler);
+    windowBackHandler = handler;
+    window.addEventListener('popstate', windowBackHandler);
+}
 function openUserPage(content) {
     removeStaleWindows();
     userPageButton.style.pointerEvents = "none";
@@ -543,30 +670,56 @@ function openUserPage(content) {
     userWindow.innerHTML = (content);
     document.body.appendChild(userWindow);
     divContent.classList.add("hidden");
-    let userInfoChangeNickText = document.getElementById("userInfoChangeNickText");
-    let userInfoChangeNickButton = document.getElementById("userInfoChangeNickButton");
-    let closeButton = document.getElementById("userPageCloseButton");
-    let windowButtons = document.getElementById("windowButtons");
-    windowButtons.className = ("windowbuttons");
-    let userInfoTable = document.getElementById("userInfoTable");
-    let closeWindowButton = document.getElementById("closeWindowButton");
+    document.getElementById("windowButtons").className = ("windowbuttons");
+    const closeWindowButton = document.getElementById("closeWindowButton");
     closeWindowButton.className = ("windowButton yes");
-    let deleteOrderButton = document.getElementById("deleteOrderButton");
+    const deleteOrderButton = document.getElementById("deleteOrderButton");
     deleteOrderButton.className = ("windowButton no");
+    bindUserColor(currentUserLogged.id);
+    bindUserSpotify(currentUserLogged.id);
+    bindUserNick();
+    getRequest('./client/windowIsOpen/',null,null);
+    document.getElementById("userPageCloseButton").addEventListener('click', () => closeWindows());
+    closeWindowButton.addEventListener('click', () => closeWindows());
+    onWindowBack(() => closeWindows());
+    deleteOrderButton.addEventListener('click', function () {
+        return deleteLastOrderConfirm(currentUserLogged.id);
+    });
+    document.getElementById("userInfoTableDiv").addEventListener("scroll", resetAutoLogout);
+};
+// Replies that arrive after the window closed, or for another customer, are ignored.
+function userPageActive(element, customerId) {
+    return document.contains(element) && currentUserLogged?.id === customerId;
+}
+function bindUserColor(customerId) {
+    const colorPicker = document.getElementById('userRgbPicker');
+    window.createRgbPicker({ container: colorPicker, endpoint: '/client/rgb-color', customerId,
+        active: () => userPageActive(colorPicker, customerId), text: colorPicker.dataset,
+        notify: (message, saved) => {
+            showOrderNotice(message, saved ? 'success' : 'warning');
+            if (saved) applyUserColor();
+        } });
+}
+function bindUserNick() {
+    const field = document.getElementById("userInfoChangeNickText");
+    const button = document.getElementById("userInfoChangeNickButton");
+    field.addEventListener('input', resetAutoLogout);
+    field.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); button.click(); }
+    });
+    button.addEventListener('click', function () {
+        if (!field.value) return;
+        const data = JSON.stringify({ "newNick": inputSanitize(field.value), "id": currentUserLogged.id });
+        postRequest('./client/changeNick/', reply => showOrderNotice(reply.notice, reply.icon), data);
+    });
+}
+function bindUserSpotify(spotifyCustomerId) {
     const spotifyForm = document.getElementById('userSpotifyForm');
     const spotifyInput = document.getElementById('userSpotifyInput');
     const spotifyPreference = document.getElementById('userSpotifyPreference');
     const spotifySave = spotifyForm.querySelector('button[type="submit"]');
     const spotifyStatus = document.getElementById('userSpotifyStatus');
-    const spotifyCustomerId = currentUserLogged.id;
-    const spotifyPageActive = () => document.contains(spotifyForm) && currentUserLogged?.id === spotifyCustomerId;
-    const colorPicker = document.getElementById('userRgbPicker');
-    window.createRgbPicker({ container: colorPicker, endpoint: '/client/rgb-color', customerId: spotifyCustomerId,
-        active: spotifyPageActive, text: colorPicker.dataset,
-        notify: (message, saved) => {
-            showOrderNotice(message, saved ? 'success' : 'warning');
-            if (saved) applyUserColor();
-        } });
+    const spotifyPageActive = () => userPageActive(spotifyForm, spotifyCustomerId);
     (async () => {
         try {
             const response = await fetch('/client/spotify-playlist', { cache: 'no-store' });
@@ -610,75 +763,86 @@ function openUserPage(content) {
             }
         }
     });
-    getRequest('./client/windowIsOpen/',null,null);
-    closeButton.addEventListener('click', function () {
-        closeWindows();
-    });
-    closeWindowButton.addEventListener('click', function () {        
-        closeWindows();
-    });
-    window.addEventListener('popstate', function() {
-        closeWindows();
-    });
-    deleteOrderButton.addEventListener('click', function () {
-        closeWindows();
-        return deleteLastOrderConfirm(currentUserLogged.id);
-    });
-    userInfoTable.addEventListener("scroll",resetAutoLogout);    
-    userInfoTableDiv.addEventListener("scroll",resetAutoLogout);    
-    userInfoChangeNickText.addEventListener('input',resetAutoLogout);
-    userInfoChangeNickText.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); userInfoChangeNickButton.click(); }
-    });
-    userInfoChangeNickButton.addEventListener('click', function () {
-        if(userInfoChangeNickText.value == "" || userInfoChangeNickText.value == null || userInfoChangeNickText == null){return;}
-        let newNick = userInfoChangeNickText.value;
-        newNick = inputSanitize(newNick);
-        let data = JSON.stringify({ "newNick": newNick,"id":currentUserLogged.id})        
-        let requestResult = postRequest('./client/changeNick/', reply => showOrderNotice(reply.notice, reply.icon), data);
-        return;
-    });
 };
-function deleteLastOrderConfirm(id){
-    id = JSON.stringify({ "id": id });
-    let deleteOrderResponse = postRequest('./client/deleteLastOrderConfirm/', openDeleteOrderConfirm, id);    
-    return deleteOrderResponse;
+async function deleteLastOrderConfirm(id) {
+    if (deleteOrderWindow?.isConnected && deleteOrderWindow.open) return;
+    try {
+        const response = await fetch('./client/deleteLastOrderConfirm/', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const content = await response.json();
+        if (typeof content !== 'string') throw new Error('Invalid deletion confirmation');
+        if (currentUserLogged?.id !== id || !document.contains(userWindow)) return;
+        openDeleteOrderConfirm(content);
+    } catch (error) {
+        console.error('Unable to prepare order deletion:', error);
+        if (currentUserLogged?.id === id) showOrderNotice(messageError.deletePrepareFailed);
+    }
 };
 // Windows that are still fading out share element ids with the one about to open.
 function removeStaleWindows() {
     document.querySelectorAll('.window').forEach(staleWindow => staleWindow.remove());
 };
 function openDeleteOrderConfirm(content){
-    removeStaleWindows();
+    if (deleteOrderWindow?.isConnected && deleteOrderWindow.open) return;
     resetAutoLogout();
-    deleteOrderWindow = document.createElement('div');
-    deleteOrderWindow.className = ("window fontLarge");
+    deleteOrderWindow = document.createElement('dialog');
+    deleteOrderWindow.className = 'window order-confirm-dialog';
+    deleteOrderWindow.setAttribute('aria-labelledby', 'deleteOrderConfirmTitle');
     deleteOrderWindow.innerHTML = (content);
     document.body.appendChild(deleteOrderWindow);
-    let windowButtons = document.getElementById("windowButtons");
-    windowButtons.className = ("windowbuttons"); 
-    let deleteOrderConfirmButtonNo = document.getElementById("deleteOrderConfirmButtonNo");
-    deleteOrderConfirmButtonNo.className = ("windowButton yes");
-    let deleteOrderConfirmButtonYes = document.getElementById("deleteOrderConfirmButtonYes");
-    deleteOrderConfirmButtonYes?.classList.add("windowButton", "no");
-    getRequest('./client/windowIsOpen/',null,null);
-    deleteOrderConfirmButtonNo.addEventListener('click', function () {
-        closeWindows();
-        return requestUserPage(currentUserLogged.id);
-    });
-    deleteOrderConfirmButtonYes?.addEventListener('click', function () {
-        closeWindows();
-        return deleteLastOrder(currentUserLogged.id);
-    });
-    window.addEventListener('popstate', function() {
-        closeWindows();
-        return requestUserPage(currentUserLogged.id);
-    });
+    const customerId = currentUserLogged.id;
+    deletingKioskOrder = false;
+    window.orderReceipt.bindDeleteConfirm(deleteOrderWindow, closeDeleteOrderConfirm, () => deleteLastOrder(customerId));
+    onWindowBack(closeDeleteOrderConfirm);
+    deleteOrderWindow.showModal();
+    deleteOrderWindow.querySelector('#deleteOrderConfirmButtonNo').focus();
 };
-function deleteLastOrder(id) {
-    id = JSON.stringify({ "id": id });
-    let deleteOrderResponse = postRequest('./client/deleteLastOrder/', openDeleteOrderResults, id);    
-    return;
+function closeDeleteOrderConfirm() {
+    if (deletingKioskOrder || !deleteOrderWindow?.open) return;
+    deleteOrderWindow.close();
+    deleteOrderWindow.remove();
+    deleteOrderWindow = null;
+    onWindowBack(() => closeWindows());
+    userWindow.querySelector('#deleteOrderButton').focus();
+}
+async function deleteLastOrder(id) {
+    if (deletingKioskOrder || !deleteOrderWindow?.open) return;
+    deletingKioskOrder = true;
+    const dialog = deleteOrderWindow;
+    dialog.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    let content;
+    try {
+        const response = await fetch('./client/deleteLastOrder/', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        content = await response.json();
+        if (typeof content !== 'string' && (!content || typeof content.notice !== 'string')) {
+            throw new Error('Invalid deletion response');
+        }
+    } catch (error) {
+        console.error('Order deletion outcome is uncertain:', error);
+        if (currentUserLogged?.id === id && deleteOrderWindow === dialog && document.contains(dialog)) {
+            const status = document.createElement('p');
+            status.setAttribute('role', 'alert');
+            status.textContent = messageError.deleteSubmitUncertain;
+            dialog.appendChild(status);
+        }
+        return;
+    }
+    if (currentUserLogged?.id !== id || deleteOrderWindow !== dialog || !document.contains(dialog)) return;
+    deletingKioskOrder = false;
+    if (typeof content !== 'string') {
+        const status = document.createElement('p');
+        status.setAttribute('role', 'alert');
+        status.textContent = content.notice;
+        dialog.appendChild(status);
+        dialog.querySelector('#deleteOrderConfirmButtonNo').disabled = false;
+        dialog.querySelector('#deleteOrderConfirmCloseButton').disabled = false;
+        return;
+    }
+    closeDeleteOrderConfirm();
+    openDeleteOrderResults(content);
 };
 function openDeleteOrderResults(content){
     if (typeof content === 'string') openMessageWindow(content, '', { card: true, duration: 6000 });
@@ -702,14 +866,10 @@ function buttonOrderClick() {
 };
 function buttonCancelClick() {
     if (orderBusy) return;
-    if (Object.keys(orderData).length == 0) { 
-        // openMessageWindow(messageClient.noOrderToAbortButton);
-        return;
-    };
-    // console.log(orderData.length);
     orderClear();
     clearCounts();
-    // openMessageWindow(messageClient.orderAbortButton);
+    // Without focusing the name field, so a phone keyboard stays closed.
+    endNameSession();
 };
 
 //---------------------- LOGIN INTERACTIONS ----------------------//
@@ -762,7 +922,8 @@ function monitorSwitch(fnc){
     userIndic.style.transition = 'opacity '+fade+'s';
     switch (fnc) {
         case 0:
-            userIndic.style.opacity = '0';
+            // The invitation stays in view while the field is left alone.
+            userIndic.style.opacity = userIndic.firstElementChild?.classList.contains('point') ? '1' : '0';
             break;
         case 1:
             userIndic.style.opacity = '1';

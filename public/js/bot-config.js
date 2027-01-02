@@ -128,7 +128,7 @@ function renderBotFacts(facts) {
                 input.focus();
             } else {
                 actions.append(button('עריכה', () => showActions(true)));
-                if (id > 1) actions.append(button('מחיקה', () => { if (confirm('למחוק את העובדה?')) requestBotFacts('DELETE', id); }));
+                if (id > 1) actions.append(button('מחיקה', async () => { if (await window.uiConfirm('למחוק את העובדה?', { danger: true })) requestBotFacts('DELETE', id); }));
             }
         };
         input.addEventListener('keydown', event => {
@@ -350,6 +350,10 @@ function renderBotConfig() {
                 target.append(buildPairsField(section, field));
                 continue;
             }
+            if (field.type === 'relevanceRules') {
+                target.append(buildRelevanceRulesField(section, field));
+                continue;
+            }
             const label = document.createElement('label');
             label.className = `botConfigField${field.type === 'boolean' ? ' botConfigCheck' : ''}`;
             const name = document.createElement('span');
@@ -482,6 +486,79 @@ function setBotSaveState(dirty, text) {
     document.getElementById('botSaveState').textContent = text;
 }
 
+function readRelevanceRules(input) {
+    return Array.from(input.querySelectorAll('.botRelevanceRule'), row => ({
+        source: row.querySelector('[data-rule="source"]').value,
+        match: row.querySelector('[data-rule="match"]').value.trim(),
+        tags: row.querySelector('[data-rule="tags"]').value.split(',').map(tag => tag.trim()).filter(Boolean),
+        level: Number(row.querySelector('[data-rule="level"]').value)
+    }));
+}
+
+function buildRelevanceRulesField(section, field) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'botPairs';
+    wrapper.dataset.section = section.key;
+    wrapper.dataset.field = field.key;
+    wrapper.dataset.fieldType = field.type;
+    const title = document.createElement('span');
+    title.textContent = field.label;
+    const rows = document.createElement('div');
+    const addRow = (rule = { source: 'all', match: '', tags: [], level: 50 }) => {
+        const row = document.createElement('div');
+        row.className = 'botPairRow botRelevanceRule';
+        for (const [key, label] of [
+            ['source', 'מקור'], ['match', 'מילות מפתח מופרדות בפסיק, #מזהה או כתובת מקור'],
+            ['tags', 'תגיות מופרדות בפסיק'], ['level', 'רמה 0–100']
+        ]) {
+            const container = document.createElement('label');
+            const name = document.createElement('span');
+            name.textContent = label;
+            const input = document.createElement(key === 'source' ? 'select' : 'input');
+            input.dataset.rule = key;
+            if (key === 'source') {
+                for (const [value, text] of [['all', 'כל המקורות'], ['facts', 'עובדות'], ['forum', 'פורום'], ['search', 'חיפוש'], ['history', 'שיחה קודמת']]) {
+                    const option = document.createElement('option');
+                    option.value = value;
+                    option.textContent = text;
+                    input.append(option);
+                }
+                input.value = rule.source;
+            } else {
+                input.type = key === 'level' ? 'number' : 'text';
+                input.required = key !== 'tags';
+                if (key === 'level') {
+                    input.min = 0;
+                    input.max = 100;
+                    input.step = 1;
+                } else input.maxLength = key === 'match' ? 200 : 334;
+                input.value = key === 'tags' ? rule.tags.join(', ') : rule[key];
+            }
+            container.append(name, input);
+            row.append(container);
+        }
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'הסרה';
+        remove.addEventListener('click', () => {
+            row.remove();
+            document.getElementById('botConfigForm').dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        row.append(remove);
+        rows.append(row);
+    };
+    botConfigData.settings[section.key][field.key].forEach(addRow);
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.textContent = 'הוספת כלל';
+    add.addEventListener('click', () => {
+        addRow();
+        document.getElementById('botConfigForm').dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    wrapper.append(title, rows, add);
+    return wrapper;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const configForm = document.getElementById('botConfigForm');
     configForm.addEventListener('invalid', event => {
@@ -510,8 +587,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
     document.getElementById('botFactCleanup').addEventListener('click', async event => {
-        if (!confirm('למחוק את כל העובדות הריקות, כולל העובדה הראשונה אם היא ריקה?')) return;
         const button = event.currentTarget;
+        if (!await window.uiConfirm('למחוק את כל העובדות הריקות, כולל העובדה הראשונה אם היא ריקה?', { danger: true })) return;
         button.disabled = true;
         if (!(await requestBotFacts('POST', 'cleanup-empty', {}))) button.disabled = false;
     });
@@ -536,6 +613,7 @@ document.addEventListener('DOMContentLoaded', () => {
             settings[section][input.dataset.field] = input.dataset.fieldType === 'pairs'
                 ? Array.from(input.querySelectorAll('.botPairRow'), row => ({ command: row.querySelector('input[type="text"]').value.trim(), message: row.querySelector('textarea').value.trim(), send: row.querySelector('.botPairSend input').checked }))
                     .filter(item => item.command || item.message)
+                : input.dataset.fieldType === 'relevanceRules' ? readRelevanceRules(input)
                 : input.dataset.fieldType === 'boolean' ? input.checked
                 : ['number', 'optionalNumber', 'optionalDecimal'].includes(input.dataset.fieldType) ? (input.value === '' ? null : Number(input.value))
                 : input.dataset.fieldType === 'lines' ? input.value.split('\n').map(line => line.trim()).filter(Boolean)
